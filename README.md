@@ -16,7 +16,7 @@ board (browser, installable) ── factory server ── Agent SDK ── Plann
 |---|---|---|
 | ![The Builder stopped to ask a question, with the recommended answer picked](docs/screenshots/answer-a-question.png) | ![The Builder's live session, with Send and Interrupt and tell](docs/screenshots/agent-session.png) | ![The board in the dark theme](docs/screenshots/board-dark.png) |
 
-These screenshots come from the design prototype, with sample data. The board in `public/` still has its first, plainer style until the new look is ported.
+These screenshots come from the design prototype, with sample data; the board in `public/` now has the same look.
 
 ## Run it in a repo
 
@@ -39,15 +39,16 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
 - **Inbox:** every open issue (or only those with `inboxLabel`). It's sorted by a `P0`–`P3` label (`P1` or `priority:P1`); drag cards, or press Alt+↑/↓, to set your own order.
 - **The crew:** each agent works on one card at a time, so up to four cards are in flight. A card that needs a busy agent waits its turn ("Waiting for the Builder").
 - **Auto** takes the top Inbox card whenever the Planner is free, until `dailyBudgetUsd` is spent.
-- **Your desk** (the "You" tile) holds everything waiting on you:
+- **Your turn** (top right) holds everything waiting on you:
   - questions, with the recommended option already picked
   - plan approvals, for high-impact changes
   - PRs ready to merge, with their review, verification and CI state
   While a card waits on you, its agent moves on to other cards. Stops are posted on the issue too, so a reply in a GitHub comment works.
-- **A card** shows the station track, the spec (summary, tasks, QA matrix), the evidence, the PR, and the agent's live session:
+- **A card** opens in a side menu with the station track, the spec (summary, tasks, QA matrix), the evidence, the PR, and the agent's live session:
   - **Send** queues your message for after the agent's current step.
   - **Interrupt and tell** stops that step and delivers the message now.
   - **Pause**, **Continue**, and **Open in terminal**, which copies `claude --resume <session>`.
+- **Keys:** arrow keys move one cursor over the crew, your turn and the cards, Enter opens, Esc closes. The bar at the bottom says what the cursor is on. Light and dark themes switch from the header.
 - **Notifications:** turn them on once. You get a desktop notification whenever something lands on your desk. Install the board as an app from the browser's address bar for its own window and Dock icon.
 
 ## The pipeline
