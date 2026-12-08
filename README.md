@@ -33,13 +33,13 @@ On first run it:
 
 Then it serves the board at http://localhost:4400. You get one board per repo; give a second repo another `port` in its `factory.json`.
 
-## From an idea to issues
+## From an idea to an epic
 
 ```sh
 factory idea "let customers use discount codes"
 ```
 
-This opens your own Claude Code session with the factory's skills loaded, on `/factory:idea`. It questions the idea, writes a brief to `docs/ideas/<slug>.md`, and settles the screens and data decisions with you, one question at a time. Then it splits the work into stories with acceptance criteria and creates the GitHub issues: a parent issue and one sub-issue per story. A story that needs another one first says `Depends on: #n`, and Auto doesn't take it until that issue closes. To resume, run `/factory:idea <slug>`. On the board, **Ideas** in the header lists them; each idea has its own page with the brief in tabs (its diagrams drawn, its mockups linked) and where each story is.
+This opens your own Claude Code session with the factory's skills loaded, on `/factory:idea`. It questions the idea, writes a brief to `docs/epics/<slug>.md`, and settles the screens and data decisions with you, one question at a time. Then it splits the work into stories with acceptance criteria and creates an **epic**: a parent issue labelled `epic`, with one sub-issue per story. A story that needs another one first says `Depends on: #n`, and Auto doesn't take it until that issue closes. To resume, run `/factory:idea <slug>`. On the board, **Epics** in the header lists them; each epic has its own page with the brief in tabs (its diagrams drawn, its mockups linked) and where each story is. Parents labelled `idea`, from before epics had their name, still count.
 
 ## The board
 

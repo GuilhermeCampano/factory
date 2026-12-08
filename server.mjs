@@ -73,12 +73,15 @@ const repo = ['--repo', cfg.repo];
 const comment = (n, body) => gh('issue', 'comment', String(n), ...repo, '--body', body);
 const label = (n, add) => gh('issue', 'edit', String(n), ...repo, add ? '--add-label' : '--remove-label', 'factory:needs-human').catch(() => {});
 await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B').catch(() => {}); // already there
-// factory:idea labels its parent issue `idea` when it creates it; a missing label would leave the parent unlabelled, and Auto would build it as a story.
-await gh('label', 'create', 'idea', ...repo, '--color', '8B5CF6', '--description', 'A factory:idea parent: its sub-issues are the stories').catch(() => {});
+// factory:idea turns an idea into an epic: a parent issue labelled `epic`, whose sub-issues are the stories.
+// The label must exist before the skill creates the parent, or the parent lands unlabelled and Auto builds it as a story.
+await gh('label', 'create', 'epic', ...repo, '--color', '8B5CF6', '--description', 'A parent issue: its sub-issues are the stories').catch(() => {});
+// `idea` is the label epics had before; parents that still carry it count as epics.
+const isEpic = (i) => i.labels.includes('epic') || i.labels.includes('idea');
 
 const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 let issues = [];
-let ideas = [];
+let epics = [];
 async function refreshIssues() {
   const list = JSON.parse(await gh('issue', 'list', ...repo, '--state', 'open', '--limit', '500', '--json', 'number,title,url,labels,body'));
   const open = new Set(list.map((i) => i.number));
@@ -89,8 +92,8 @@ async function refreshIssues() {
     const deps = [...(i.body || '').matchAll(/^\s*Depends on:(.*)$/gim)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((d) => Number(d[1])));
     return { number: i.number, title: i.title, url: i.url, body: i.body || '', labels, priority: p ? `P${p[1]}` : '', waitsFor: deps.filter((d) => open.has(d)), dependsOn: deps };
   });
-  // An idea (factory:idea's parent issue, labelled `idea`) is not a card: its stories, its sub-issues, are.
-  ideas = await Promise.all(issues.filter((i) => i.labels.includes('idea')).map(async (i) => {
+  // An epic (factory:idea's parent issue) is not a card: its stories, its sub-issues, are.
+  epics = await Promise.all(issues.filter(isEpic).map(async (i) => {
     const subs = await gh('api', `repos/${cfg.repo}/issues/${i.number}/sub_issues`).then(JSON.parse).catch(() => []);
     return { number: i.number, title: i.title, url: i.url, body: i.body, stories: subs.map((x) => ({ number: x.number, title: x.title, closed: x.state === 'closed' })) };
   }));
@@ -463,7 +466,7 @@ async function drive(n) {
 function inboxCards() {
   const rank = (i) => { const k = state.order.indexOf(i.number); return k < 0 ? 1e6 : k; };
   return issues
-    .filter((i) => !state.cards[i.number] && !i.labels.includes('idea') && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
+    .filter((i) => !state.cards[i.number] && !isEpic(i) && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
     .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
 }
 
@@ -574,7 +577,7 @@ function boardView() {
       return { name, model: agents[name].model, effort: agents[name].effort, card: n ?? null, title: n != null ? state.cards[n]?.title : null, doing: n != null ? live.get(n)?.last || '' : '', queue: waiting[name].length };
     }),
     cards: cards.filter((c) => !oldDone.includes(c)),
-    ideas: ideas.map((d) => ({ ...d, body: undefined, stories: d.stories.map((x) => {
+    epics: epics.map((d) => ({ ...d, body: undefined, stories: d.stories.map((x) => {
       const card = cards.find((k) => k.number === x.number);
       return { ...x, column: card?.column || (x.closed ? 'Closed' : 'Inbox'), waitsFor: card?.waitsFor || [], dependsOn: issues.find((i) => i.number === x.number)?.dependsOn || [] };
     }) })),
@@ -584,8 +587,8 @@ function boardView() {
 function cardView(n) {
   const i = issues.find((x) => x.number === n) || { number: n };
   const c = state.cards[n];
-  const idea = ideas.find((d) => d.stories.some((x) => x.number === n));
-  const about = { body: i.body || '', idea: idea ? { number: idea.number, title: idea.title } : null, waitsForTitles: Object.fromEntries((i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || ''])) };
+  const epic = epics.find((d) => d.stories.some((x) => x.number === n));
+  const about = { body: i.body || '', epic: epic ? { number: epic.number, title: epic.title } : null, waitsForTitles: Object.fromEntries((i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || ''])) };
   if (!c) return { ...summary(i), ...about, tasks: [], qa: [], timeline: [] };
   const session = c.sessions[c.lastAgent];
   return {
@@ -619,15 +622,15 @@ const routes = {
     const { model, effort, tools, skills, mcp, prompt } = agents[name];
     json(res, 200, { name, model, effort, tools, skills, mcp, prompt });
   },
-  // An idea's page: its stories, and the brief factory:idea wrote (docs/ideas/<slug>.md, linked from the parent issue).
-  // The brief is read from the base checkout once its PR is merged, from the idea's branch before that.
-  'GET /api/idea': async (req, res, n) => {
-    const d = ideas.find((x) => x.number === n);
-    if (!d) return json(res, 404, { error: 'No such idea.' });
-    const file = d.body.match(/docs\/ideas\/[\w.-]+\.md/)?.[0];
+  // An epic's page: its stories, and the brief factory:idea wrote (docs/epics/<slug>.md, linked from the parent issue;
+  // docs/ideas/ for older epics). The brief is read from the base checkout once its PR is merged, from the epic's branch before that.
+  'GET /api/epic': async (req, res, n) => {
+    const d = epics.find((x) => x.number === n);
+    if (!d) return json(res, 404, { error: 'No such epic.' });
+    const file = d.body.match(/docs\/(?:epics|ideas)\/[\w.-]+\.md/)?.[0];
     let brief = '', ref = cfg.base || 'main';
     if (file && fs.existsSync(path.join(ROOT, file))) brief = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    else if (file) for (const r of [`origin/idea/${path.basename(file, '.md')}`, `idea/${path.basename(file, '.md')}`]) {
+    else if (file) for (const r of ['epic', 'idea'].flatMap((k) => [`origin/${k}/${path.basename(file, '.md')}`, `${k}/${path.basename(file, '.md')}`])) {
       brief = await sh('git', ['show', `${r}:${file}`]).catch(() => '');
       if (brief) { ref = r.replace(/^origin\//, ''); break; }
     }
