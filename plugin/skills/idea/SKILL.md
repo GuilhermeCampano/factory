@@ -32,11 +32,14 @@ Status: <the step you are on>
 
 ## Brief
 ## Screens
+## Architecture
 ## Data and contracts
 ## Stories
 ## Decisions (numbered, newest last: question → answer)
 ## Open questions
 ```
+
+The factory board shows this file as the idea's own page, a tab per section, so keep these headings. A ` ```mermaid ` block is drawn as a diagram there, and a `[name](link)` under `## Screens` shows as a mockup button.
 
 Work on a branch `idea/<slug>` from the base branch. If the working tree has uncommitted changes, stop and say so. Commit after each step with `docs(idea-<slug>): <step>`.
 
@@ -65,18 +68,20 @@ At each step, say in one line what it is for. When a step doesn't apply, say why
 4. **Screens.** Skip this if users won't see the change.
    - List every screen it touches. For each one, its states: empty, loading, failed, at a limit, signed out, phone and desktop.
    - If you can show mockups (for example as an artifact page), make two or three options so the owner can compare them. Otherwise describe the options in words.
-   - Write the chosen design under `## Screens`.
+   - Write the chosen design under `## Screens`. Link every mockup there as `[Option A: one list](<url>)`: an artifact's link, or a file you saved under `docs/ideas/<slug>/`, by its path from the repo root.
 
-5. **Data and contracts.** Only when the idea adds or changes data, an API or contract, sign-in, limits or quotas, money, infrastructure, or a new pattern in the code. These decisions are always the owner's: never take a recommended option silently here. Write them under `## Data and contracts`.
+5. **Architecture.** Skip this if the change stays inside one part of the code. Otherwise, under `## Architecture`, a few lines on the parts it touches and how they talk, with one ` ```mermaid ` diagram: a `flowchart` of the parts, or a `sequenceDiagram` of one request. Keep it to the parts this idea adds or changes, about ten boxes at most.
 
-6. **Stories.** Split the work into stories and write them under `## Stories`.
+6. **Data and contracts.** Only when the idea adds or changes data, an API or contract, sign-in, limits or quotas, money, infrastructure, or a new pattern in the code. These decisions are always the owner's: never take a recommended option silently here. Write them under `## Data and contracts`.
+
+7. **Stories.** Split the work into stories and write them under `## Stories`.
    - Make each story one layer where you can (data, API, UI). Keep each one small enough for one pull request of about 400 changed lines or fewer.
    - Each story has a title, one or two lines on its value, acceptance criteria as `Given …, when …, then …`, and `Depends on:` the stories it needs first.
    - Ask the owner the order, and what goes in the first release.
 
-7. **Hand-off.**
+8. **Hand-off.**
    1. Push the branch and open a PR titled `docs(idea-<slug>): plan`. The factory reads from the base branch, so wait for the owner to merge it, unless they say to go straight to the issues.
-   2. Create a parent issue for the idea, labelled `idea`: its summary and a link to the brief.
+   2. Create a parent issue for the idea, labelled `idea`: its summary and a link to the brief that names its path, `docs/ideas/<slug>.md` (the board finds the brief by that path).
    3. Create one issue per story, in order. Each body holds the story's value line, its acceptance criteria, `Depends on: #<n>` lines for its dependencies, and a link to the brief.
    4. Add each story as a sub-issue of the parent: `gh api repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<id>`. Get the id from `gh api repos/<owner>/<repo>/issues/<n> --jq .id`.
    5. If `factory.json` sets an `inboxLabel`, add it to each story.

@@ -39,7 +39,7 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
 factory idea "let customers use discount codes"
 ```
 
-This opens your own Claude Code session with the factory's skills loaded, on `/factory:idea`. It questions the idea, writes a brief to `docs/ideas/<slug>.md`, and settles the screens and data decisions with you, one question at a time. Then it splits the work into stories with acceptance criteria and creates the GitHub issues: a parent issue and one sub-issue per story. A story that needs another one first says `Depends on: #n`, and Auto doesn't take it until that issue closes. To resume, run `/factory:idea <slug>`.
+This opens your own Claude Code session with the factory's skills loaded, on `/factory:idea`. It questions the idea, writes a brief to `docs/ideas/<slug>.md`, and settles the screens and data decisions with you, one question at a time. Then it splits the work into stories with acceptance criteria and creates the GitHub issues: a parent issue and one sub-issue per story. A story that needs another one first says `Depends on: #n`, and Auto doesn't take it until that issue closes. To resume, run `/factory:idea <slug>`. On the board, **Ideas** in the header lists them; each idea has its own page with the brief in tabs (its diagrams drawn, its mockups linked) and where each story is.
 
 ## The board
 
@@ -67,7 +67,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 | Plan | Planner (Opus, high) | `factory:plan` writes the spec to `docs/specs/issue-<n>-<slug>.md`: acceptance criteria, tasks, a QA matrix; rates the impact |
 | Build | Builder (Opus, medium) | `factory:build`: one task at a time, a test per unit or component row, draft PR; it also fixes what review and verify send back |
 | Review | Reviewer (Sonnet, high) | `factory:review`: four reviewers in parallel (blind, edge cases, verification gaps, acceptance against the spec); it checks every finding itself and sends back only the real blockers; posts nits and a walkthrough for you |
-| Verify | Verifier (Sonnet, medium) | `factory:verify`: proves every criterion and QA case with the proof its check names, in a browser at phone and desktop widths when the UI changed; the score goes into the PR, and every case with its proof and screenshots onto the card's evidence page (`/evidence?n=<n>`) |
+| Verify | Verifier (Sonnet, medium) | `factory:verify`: proves every criterion and QA case with the proof its check names, in a browser at phone and desktop widths when the UI changed; the score goes into the PR, and every case with its proof, screenshots, requests and answers, and the data before and after onto the card's evidence page (`/evidence?n=<n>`), with the code that decides the outcomes |
 | Merge | You | the server has marked the PR ready; you merge on GitHub, and the card moves to Done. The spec stays in `docs/specs/` as the record |
 
 **Stops** (a `Factory · needs you` comment plus the `factory:needs-human` label):

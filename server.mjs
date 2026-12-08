@@ -76,6 +76,7 @@ await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B')
 
 const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 let issues = [];
+let ideas = [];
 async function refreshIssues() {
   const list = JSON.parse(await gh('issue', 'list', ...repo, '--state', 'open', '--limit', '500', '--json', 'number,title,url,labels,body'));
   const open = new Set(list.map((i) => i.number));
@@ -84,8 +85,13 @@ async function refreshIssues() {
     const p = labels.map((l) => l.match(PRIORITY)).find(Boolean);
     // "Depends on: #12, #14" lines (factory:idea writes them): the card waits until those issues close.
     const deps = [...(i.body || '').matchAll(/^\s*Depends on:(.*)$/gim)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((d) => Number(d[1])));
-    return { number: i.number, title: i.title, url: i.url, labels, priority: p ? `P${p[1]}` : '', waitsFor: deps.filter((d) => open.has(d)) };
+    return { number: i.number, title: i.title, url: i.url, body: i.body || '', labels, priority: p ? `P${p[1]}` : '', waitsFor: deps.filter((d) => open.has(d)), dependsOn: deps };
   });
+  // An idea (factory:idea's parent issue, labelled `idea`) is not a card: its stories, its sub-issues, are.
+  ideas = await Promise.all(issues.filter((i) => i.labels.includes('idea')).map(async (i) => {
+    const subs = await gh('api', `repos/${cfg.repo}/issues/${i.number}/sub_issues`).then(JSON.parse).catch(() => []);
+    return { number: i.number, title: i.title, url: i.url, body: i.body, stories: subs.map((x) => ({ number: x.number, title: x.title, closed: x.state === 'closed' })) };
+  }));
   // Cards the factory took keep their place after their issue closes (merged → Done).
   for (const c of Object.values(state.cards)) if (!issues.some((i) => i.number === c.number)) issues.push({ number: c.number, title: c.title, url: c.url, labels: [], priority: '' });
   broadcast({ type: 'board' });
@@ -180,11 +186,19 @@ const ANSWER = {
         required: ['id', 'kind', 'text', 'result'],
         properties: {
           id: { type: 'string' }, kind: { type: 'string', enum: ['happy', 'bad', 'edge'] }, text: { type: 'string' }, check: { type: 'string' },
-          result: { type: 'string', enum: ['pass', 'fail', 'manual'] }, proof: { type: 'string' }, shots: { type: 'array', items: { type: 'string' } }, wire: { type: 'string' },
+          result: { type: 'string', enum: ['pass', 'fail', 'manual'] }, proof: { type: 'string' }, shots: { type: 'array', items: { type: 'string' } },
+          wire: { type: 'string' }, // the requests and answers that prove it
+          data: { type: 'string' }, // what the store held before and after: rows, keys or files, only what changed
         },
       },
     },
     found: { type: 'array', items: { type: 'string' } },
+    // What the run used (commands, dev server, widths, stack), and the code that decides the outcomes.
+    ran: { type: 'array', items: { type: 'string' } },
+    code: {
+      type: 'array',
+      items: { type: 'object', required: ['file', 'snippet'], properties: { file: { type: 'string' }, why: { type: 'string' }, snippet: { type: 'string' } } },
+    },
     questions: {
       type: 'array',
       items: {
@@ -216,12 +230,14 @@ function inbox() {
 
 const live = new Map(); // card number -> { agent, q, input, last, started, keep }
 const brief = (i = {}) => String(i.command || i.file_path || i.pattern || i.skill || i.description || i.url || JSON.stringify(i)).slice(0, 160);
+// The whole of what a tool was given, for the log's expandable step: the command, the code, the helper's brief or report.
+const full = (i = {}) => String(i.command ?? i.code ?? i.message ?? i.summary ?? i.prompt ?? i.new_string ?? i.content ?? JSON.stringify(i, null, 2)).slice(0, 4000);
 
 function toEvents(m) {
   if (m.type === 'assistant') {
     return m.message.content.flatMap((b) =>
       b.type === 'text' && b.text.trim() ? [{ kind: 'text', text: b.text, sub: !!m.parent_tool_use_id }]
-      : b.type === 'tool_use' ? [{ kind: 'tool', text: `${b.name} · ${brief(b.input)}`, sub: !!m.parent_tool_use_id }]
+      : b.type === 'tool_use' ? [{ kind: 'tool', text: `${b.name} · ${brief(b.input)}`, about: b.input?.description, detail: full(b.input), sub: !!m.parent_tool_use_id }]
       : []);
   }
   if (m.type === 'system' && ['task_started', 'task_progress'].includes(m.subtype)) return [{ kind: 'progress', text: m.summary || m.description, sub: true }];
@@ -395,7 +411,7 @@ const STAGES = {
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
     fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify({
-      number: c.number, title: c.title, pr: c.pr, spec: specPath(c), at: new Date().toISOString(), round: c.fixRounds, status: r.status, summary: r.summary, cases: r.cases || [], found: r.found || [],
+      number: c.number, title: c.title, pr: c.pr, spec: specPath(c), at: new Date().toISOString(), round: c.fixRounds, status: r.status, summary: r.summary, cases: r.cases || [], found: r.found || [], ran: r.ran || [], code: r.code || [],
     }, null, 2));
     if (r.status !== 'pass') return fix(c, r.items || []);
     c.evidence = r.evidence;
@@ -441,7 +457,7 @@ async function drive(n) {
 function inboxCards() {
   const rank = (i) => { const k = state.order.indexOf(i.number); return k < 0 ? 1e6 : k; };
   return issues
-    .filter((i) => !state.cards[i.number] && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
+    .filter((i) => !state.cards[i.number] && !i.labels.includes('idea') && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
     .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
 }
 
@@ -460,7 +476,8 @@ async function tick() {
       }
       // A PR waiting for the merge: follow CI, and move the card to Done once merged.
       if (c.stage === 'merge' && c.pr) {
-        const pr = JSON.parse(await gh('pr', 'view', String(c.pr), ...repo, '--json', 'state,statusCheckRollup'));
+        const pr = JSON.parse(await gh('pr', 'view', String(c.pr), ...repo, '--json', 'state,statusCheckRollup,additions,deletions,changedFiles'));
+        c.diff = { added: pr.additions || 0, removed: pr.deletions || 0, files: pr.changedFiles || 0 };
         const checks = (pr.statusCheckRollup || []).map((k) => k.conclusion || k.state);
         c.ci = checks.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k)) ? 'failing'
           : checks.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k)) ? 'passing' : 'pending';
@@ -495,9 +512,10 @@ const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
 const COLUMN = { plan: 'Plan', build: 'Build', review: 'Review', verify: 'Verify', handoff: 'Merge', merge: 'Merge', done: 'Done' };
 
 // The planner's spec: "## Tasks" and "## QA matrix" are checklists; "## Why" is the summary.
+// The spec on the card's branch; once merged and its worktree is gone, the copy kept in the repo.
 function readSpec(c) {
-  const f = path.join(c.worktree, specPath(c));
-  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+  const f = [path.join(c.worktree, specPath(c)), path.join(ROOT, specPath(c))].find((x) => fs.existsSync(x));
+  return f ? fs.readFileSync(f, 'utf8') : '';
 }
 
 function readTasks(c) {
@@ -532,6 +550,7 @@ function summary(i) {
     waiting: c?.waiting || null, paused: !!c?.paused, error: c?.error || null,
     progress: t?.tasks.length ? { done: t.tasks.filter((x) => x.done).length, total: t.tasks.length } : null,
     pr: c?.pr || null, ci: c?.ci || null, impact: c?.impact || null, cost: c?.cost || 0, fixRounds: c?.fixRounds || 0, doneAt: c?.doneAt || 0,
+    reviews: c?.timeline.filter((x) => x.agent === 'reviewer').length || 0,
   };
 }
 
@@ -549,19 +568,25 @@ function boardView() {
       return { name, model: agents[name].model, effort: agents[name].effort, card: n ?? null, title: n != null ? state.cards[n]?.title : null, doing: n != null ? live.get(n)?.last || '' : '', queue: waiting[name].length };
     }),
     cards: cards.filter((c) => !oldDone.includes(c)),
+    ideas: ideas.map((d) => ({ ...d, body: undefined, stories: d.stories.map((x) => {
+      const card = cards.find((k) => k.number === x.number);
+      return { ...x, column: card?.column || (x.closed ? 'Closed' : 'Inbox'), waitsFor: card?.waitsFor || [], dependsOn: issues.find((i) => i.number === x.number)?.dependsOn || [] };
+    }) })),
   };
 }
 
 function cardView(n) {
   const i = issues.find((x) => x.number === n) || { number: n };
   const c = state.cards[n];
-  if (!c) return { ...summary(i), tasks: [], qa: [], timeline: [] };
+  const idea = ideas.find((d) => d.stories.some((x) => x.number === n));
+  const about = { body: i.body || '', idea: idea ? { number: idea.number, title: idea.title } : null, waitsForTitles: Object.fromEntries((i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || ''])) };
+  if (!c) return { ...summary(i), ...about, tasks: [], qa: [], timeline: [] };
   const session = c.sessions[c.lastAgent];
   return {
     ...summary(i), ...readTasks(c),
     change: c.change, spec: specPath(c), branch: c.branch, proposal: readProposal(c) || c.summary || '',
     timeline: c.timeline, evidence: c.evidence || '', evidencePage: !!readEvidence(n), review: c.review || '', verified: c.verified || '',
-    lastAgent: c.lastAgent || null,
+    lastAgent: c.lastAgent || null, ...about, specText: readSpec(c), diff: c.diff || null,
     resume: session ? `cd "${c.worktree}" && claude --resume ${session}` : null,
   };
 }
@@ -577,6 +602,8 @@ const STATIC = { '/': ['index.html', 'text/html'], '/evidence': ['evidence.html'
 
 const routes = {
   'GET /api/board': (req, res) => json(res, 200, boardView()),
+  // What factory.json and agents/*.md set, for the board's settings panel. Read-only: the files are the source.
+  'GET /api/settings': (req, res) => json(res, 200, { ...cfg, crew: CREW.map((name) => ({ name, model: agents[name].model, effort: agents[name].effort, tools: agents[name].tools, skills: agents[name].skills, mcp: agents[name].mcp })) }),
   'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
   'GET /api/log': (req, res, n) => json(res, 200, readLog(n)),
   // What an agent follows: its prompt and everything it can use, for the board's agent panel.
@@ -585,6 +612,21 @@ const routes = {
     if (!CREW.includes(name)) return json(res, 404, { error: 'No such agent.' });
     const { model, effort, tools, skills, mcp, prompt } = agents[name];
     json(res, 200, { name, model, effort, tools, skills, mcp, prompt });
+  },
+  // An idea's page: its stories, and the brief factory:idea wrote (docs/ideas/<slug>.md, linked from the parent issue).
+  // The brief is read from the base checkout once its PR is merged, from the idea's branch before that.
+  'GET /api/idea': async (req, res, n) => {
+    const d = ideas.find((x) => x.number === n);
+    if (!d) return json(res, 404, { error: 'No such idea.' });
+    const file = d.body.match(/docs\/ideas\/[\w.-]+\.md/)?.[0];
+    let brief = '', ref = cfg.base || 'main';
+    if (file && fs.existsSync(path.join(ROOT, file))) brief = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    else if (file) for (const r of [`origin/idea/${path.basename(file, '.md')}`, `idea/${path.basename(file, '.md')}`]) {
+      brief = await sh('git', ['show', `${r}:${file}`]).catch(() => '');
+      if (brief) { ref = r.replace(/^origin\//, ''); break; }
+    }
+    const blob = `https://github.com/${cfg.repo}/blob/${ref}/`;
+    json(res, 200, { ...d, brief, file: file || null, blob, briefUrl: file && brief ? blob + file : null });
   },
   'GET /api/evidence': (req, res, n) => { const e = readEvidence(n); e ? json(res, 200, e) : json(res, 404, { error: 'No evidence yet: the verifier writes it.' }); },
   // A screenshot from the card's evidence folder: a bare image file name only, never a path.
@@ -640,7 +682,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (STATIC[url.pathname]) {
     const [file, type] = STATIC[url.pathname];
-    res.writeHead(200, { 'content-type': type });
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }); // a factory update shows on the next load
     return res.end(fs.readFileSync(path.join(HERE, 'public', file)));
   }
   if (url.pathname === '/api/events') {
