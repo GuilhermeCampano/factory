@@ -1294,7 +1294,7 @@ es.onmessage = (m) => {
       // Update the activity line in place; a full reload waits for the next board message.
       const c = board?.cards.find((x) => x.number === msg.n);
       if (c && ['text', 'tool', 'progress'].includes(msg.e.kind)) {
-        c.last = msg.e.text.split('\n')[0];
+        c.last = (msg.e.about || msg.e.text).split('\n')[0]; // as the server words it: a command's description, not the command
         const el = document.querySelector(`.row[data-n="${msg.n}"] .nt`);
         if (el && c.working && !onDesk(c)) el.textContent = c.last;
       }
