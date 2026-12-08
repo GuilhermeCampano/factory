@@ -10,6 +10,14 @@ board (browser, installable) ── factory server ── Agent SDK ── Plann
                                      └── gh: issues, comments, labels, PRs
 ```
 
+![The board: the crew at the top, what waits on you on the right, and a column per station](docs/screenshots/board.png)
+
+| A card waiting on you | An agent at work | Dark theme |
+|---|---|---|
+| ![The Builder stopped to ask a question, with the recommended answer picked](docs/screenshots/answer-a-question.png) | ![The Builder's live session, with Send and Interrupt and tell](docs/screenshots/agent-session.png) | ![The board in the dark theme](docs/screenshots/board-dark.png) |
+
+These screenshots come from the design prototype, with sample data. The board in `public/` still has its first, plainer style until the new look is ported.
+
 ## Run it in a repo
 
 Run it inside a clone of the repo, with `gh auth login` done and Claude Code signed in:
