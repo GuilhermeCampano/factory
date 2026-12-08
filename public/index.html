@@ -126,14 +126,14 @@
   .cols { display: grid; grid-template-columns: repeat(7, minmax(176px, 1fr)); gap: 8px; min-width: 1280px; min-height: 100%; }
   /* Each station is a faint recessed lane, so the white cards sit raised on it. The lanes separate the columns, so the
      gaps stay small: the left 16px is the cursor's chevron gutter, the right 8px just keeps cards off the lane's edge. */
-  .cols > section { background: var(--lane); border-radius: 20px; padding: 12px 8px 16px 0; }
+  .cols > section { background: var(--lane); border-radius: 20px; padding: 12px 4px 16px 0; }
   .colhead { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0 0 4px 16px; }
   .colhead h3 { font-size: 16px; font-weight: 800; }
   .colhint { margin: 0 0 12px 16px; font-size: 14px; }
   .colnone { padding: 4px 0 0 16px; }
   /* A card: its top row is as tall as the corner tab and centred on it, so the number, the agent and the tab share one line */
-  .card { flex-direction: column; gap: 4px; padding: 0 16px 12px; }
-  .ctop { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-right: -16px; }
+  .card { flex-direction: column; gap: 4px; padding: 0 12px 12px; }
+  .ctop { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-right: -12px; }
   .ctop > .tabc { margin-left: auto; }
   .ctitle { font-size: 16px; line-height: 1.25; }
   .card > .bar { margin-top: 4px; }
@@ -497,7 +497,9 @@ function cardEl(c) {
   const note = noteOf(c), trail = trailOf(c);
   const el = navRow(`c${c.number}`, `#/card/${c.number}`,
     h('span', { class: `slant plate card ${desk ? 'wait' : ''}` },
-      h('span', { class: 'sub ctop' }, who ? av(who, 's') : null, h('strong', {}, `#${c.number}`), c.code ? h('span', { class: 'code' }, c.code) : null, c.priority ? h('span', {}, c.priority) : null,
+      h('span', { class: 'sub ctop' }, who ? av(who, 's') : null,
+        c.code ? h('span', { class: 'code', title: `#${c.number}` }, c.code) : h('strong', {}, `#${c.number}`),
+        c.priority ? h('span', {}, c.priority) : null,
         tab ? h('span', { class: `tabc num ${tab[1]}` }, tab[0]) : null),
       h('strong', { class: 'ctitle' }, c.title),
       note || isNew(c) ? h('span', { class: 'sub note' }, isNew(c) ? h('span', { class: 'new' }, 'New') : null,
