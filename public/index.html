@@ -15,18 +15,24 @@
   :root {
     --bg: #E3EBF6; --band: rgba(255,255,255,.45); --top: #FFFFFF; --card: #FFFFFF; --ink: #0B2447; --sub: #3E5D8C; --sub2: #2A4A78; --well: #E3EBF6; --well2: #CBD8EA;
     --sel: #0B2447; --onsel: #FFFFFF; --onselsub: #C9D7EE; --liveonsel: #6FD3AE; --red: #C42B1C; --onred: #FFFFFF; --redbg: #FDE8E5; --yellow: #FFD84D; --onyellow: #0B2447; --live: #0F7356;
-    --P: #1F5FD1; --B: #9A5B00; --R: #7A3FB0; --V: #0F7356; --onav: #FFFFFF; --bar: #0B2447; --onbar: #C9D7EE; --redsub: #8A3A2E; --shade: rgba(11,36,71,.16);
+    --P: #1F5FD1; --B: #9A5B00; --R: #7A3FB0; --V: #0F7356; --onav: #FFFFFF; --bar: #0B2447; --onbar: #C9D7EE; --redsub: #8A3A2E; --lane: rgba(11,36,71,.045); --shade: rgba(11,36,71,.16);
     font: 16px/1.5 'Atkinson Hyperlegible Next', system-ui, sans-serif; color: var(--ink);
-    background: linear-gradient(115deg, transparent 0 16%, var(--band) 16% 27%, transparent 27% 52%, var(--band) 52% 58%, transparent 58% 81%, var(--band) 81% 93%, transparent 93%) fixed, var(--bg);
+    background: var(--bg);
   }
   :root.dark {
     --bg: #0F2D52; --band: rgba(255,255,255,.035); --top: #132F58; --card: #16396A; --ink: #EEF4FB; --sub: #B4C8E0; --sub2: #C3D3E6; --well: #0F2D52; --well2: #2A5288;
     --sel: #EEF4FB; --onsel: #0B2447; --onselsub: #2A4A78; --liveonsel: #0F7356; --red: #FF9B8E; --onred: #0F2D52; --redbg: #3B2B4D; --yellow: #F3D35C; --onyellow: #0F2D52; --live: #6FD3AE;
-    --P: #8DB4FF; --B: #F0B45A; --R: #C9A2F2; --V: #6FD3AE; --onav: #0F2D52; --bar: #081B33; --onbar: #B4C8E0; --redsub: #F0C9CF; --shade: rgba(0,0,0,.3);
+    --P: #8DB4FF; --B: #F0B45A; --R: #C9A2F2; --V: #6FD3AE; --onav: #0F2D52; --bar: #081B33; --onbar: #B4C8E0; --redsub: #F0C9CF; --lane: rgba(0,0,0,.16); --shade: rgba(0,0,0,.3);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; height: 100vh; min-height: 640px; overflow: hidden; display: flex; flex-direction: column; }
+  /* The diagonal bands, drawn twice across a layer two screens wide that slides slowly back and forth */
+  body::before { content: ""; position: fixed; top: 0; bottom: 0; left: 0; width: 200vw; z-index: -1; pointer-events: none;
+    background: linear-gradient(115deg, transparent 0 8%, var(--band) 8% 13.5%, transparent 13.5% 26%, var(--band) 26% 29%, transparent 29% 40.5%, var(--band) 40.5% 46.5%,
+      transparent 46.5% 58%, var(--band) 58% 63.5%, transparent 63.5% 76%, var(--band) 76% 79%, transparent 79% 90.5%, var(--band) 90.5% 96.5%, transparent 96.5%);
+    animation: drift 100s ease-in-out infinite alternate; }
+  @keyframes drift { to { transform: translateX(-50%); } }
   button { font: inherit; color: inherit; cursor: pointer; border: 0; padding: 0; background: none; text-align: left; }
   a { color: inherit; }
   :focus-visible { outline: 3px solid var(--P); outline-offset: 3px; }
@@ -98,7 +104,10 @@
   .zone { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; padding: 24px 32px 8px 16px; }
   .crew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 0; align-content: start; margin-top: 32px; }
   .board { flex: 1; min-height: 0; overflow: auto; padding: 16px 32px 24px 16px; }
-  .cols { display: grid; grid-template-columns: repeat(7, minmax(168px, 1fr)); gap: 16px; min-width: 1280px; }
+  .cols { display: grid; grid-template-columns: repeat(7, minmax(176px, 1fr)); gap: 8px; min-width: 1280px; min-height: 100%; }
+  /* Each station is a faint recessed lane, so the white cards sit raised on it. The lanes separate the columns, so the
+     gaps stay small: the left 16px is the cursor's chevron gutter, the right 8px just keeps cards off the lane's edge. */
+  .cols > section { background: var(--lane); border-radius: 20px; padding: 12px 8px 16px 0; }
   .colhead { display: flex; align-items: center; gap: 8px; margin: 0 0 4px 16px; }
   .colhead h3 { font-size: 16px; font-weight: 800; }
   .ctop { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; }
@@ -181,7 +190,7 @@
   @keyframes fade { from { opacity: 0; } }
   @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
   @keyframes rise2 { from { opacity: 0; transform: translateY(8px); } }
-  @media (prefers-reduced-motion: reduce) { *, *::backdrop { animation: none !important; transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::backdrop { animation: none !important; transition: none !important; } }
 
   @media (pointer: coarse) { .tb, .btn.small, .close, .code .btn { min-height: 44px; } }
   /* Narrower screens: the help line gets the whole bar */
