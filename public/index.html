@@ -124,16 +124,26 @@
   :root.dark dialog::backdrop { background: rgba(8,27,51,.74); }
   .side { position: fixed; inset: 0 0 0 auto; margin: 0; width: 760px; max-width: 100%; height: 100%; max-height: none; padding: 0; border: 0; background: none; overflow: visible; filter: drop-shadow(-8px 0 20px rgba(11,36,71,.2)); animation: slide .26s cubic-bezier(.2,.8,.2,1); }
   .side:focus { outline: none; }
-  .stripe { height: 100%; background: var(--sel); clip-path: polygon(84px 0, 100% 0, 100% 100%, 0 100%); }
-  .stripe.P { background: var(--P); } .stripe.B { background: var(--B); } .stripe.R { background: var(--R); } .stripe.V { background: var(--V); } .stripe.Y { background: var(--red); }
-  .sidein { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--card); clip-path: polygon(102px 0, 100% 0, 100% 100%, 18px 100%); }
-  .shead { background: var(--bar); color: #fff; padding: 16px 32px 16px 128px; display: flex; flex-direction: column; gap: 12px; }
+  .stripe { --hue: var(--sel); height: 100%; background: var(--hue); clip-path: polygon(84px 0, 100% 0, 100% 100%, 0 100%); }
+  .stripe.P { --hue: var(--P); } .stripe.B { --hue: var(--B); } .stripe.R { --hue: var(--R); } .stripe.V { --hue: var(--V); } .stripe.Y { --hue: var(--red); }
+  /* Each panel is a light wash of its agent's colour, with the station's icon as a huge faint outline behind the text.
+     Kept light so every text colour stays at 4.5:1 or better on it. */
+  .sidein { --wash: 8%; position: relative; height: 100%; display: flex; flex-direction: column; clip-path: polygon(102px 0, 100% 0, 100% 100%, 18px 100%);
+    background: color-mix(in srgb, var(--hue) var(--wash), var(--card)); }
+  :root.dark .sidein { --wash: 6%; }
+  .stripe:not(.P, .B, .R, .V, .Y) .sidein { --wash: 0%; }
+  /* On a tinted panel the pale wells (tabs, the command row, the message box) would melt into it: in light, deepen them in the same hue */
+  :root:not(.dark) .stripe:is(.P, .B, .R, .V, .Y) :is(.tb:not([aria-selected="true"]), .code, textarea) { background: color-mix(in srgb, var(--hue) 20%, var(--card)); }
+  :root:not(.dark) .stripe:is(.P, .B, .R, .V, .Y) textarea { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--hue) 34%, var(--card)); }
+  .wm { position: absolute; right: -80px; bottom: -64px; width: 440px; height: 440px; color: var(--hue); opacity: .09; transform: rotate(-12deg); pointer-events: none; }
+  :root.dark .wm { opacity: .1; }
+  .shead, .sbody { position: relative; }
+  .shead { background: var(--bar); color: #fff; padding: 16px 32px 16px 128px; display: flex; flex-direction: column; gap: 12px; box-shadow: inset 0 -4px 0 var(--hue); }
   .shead h2 { font-size: 24px; line-height: 1.15; font-weight: 800; }
   .shead h2 a { text-decoration: none; }
   .shead .sub { color: var(--onbar); font-size: 14px; margin-top: 4px; }
   .close { display: flex; align-items: center; min-height: 40px; color: var(--onbar); font-size: 14px; }
   .sbody { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px 32px 112px; display: flex; flex-direction: column; gap: 24px; }
-  .sbody > section { animation: fade .22s ease-out; }
   .sbody p { max-width: 65ch; }
   .track { display: flex; gap: 4px; }
   .seg { flex: 1 1 auto; white-space: nowrap; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); padding: 4px 16px; font-size: 14px; font-weight: 700; background: rgba(255,255,255,.1); color: var(--onbar); }
@@ -150,7 +160,10 @@
   .opt { align-items: center; gap: 12px; padding: 12px 24px; }
   .tabs { display: flex; gap: 4px; }
   .tb { border-radius: 999px; min-height: 40px; padding: 0 16px; font-weight: 700; background: var(--well); color: var(--sub2); }
-  .tb[aria-selected="true"] { background: var(--sel); color: var(--onsel); }
+  .tb[aria-selected="true"] { background: linear-gradient(110deg, var(--sel) 0 calc(100% - 14px), var(--hue, var(--sel)) calc(100% - 14px)); color: var(--onsel); }
+  /* A press squashes a pill a little, like a key going down */
+  :is(.tb, .btn:not(:disabled), .close):active { transform: scale(.96); }
+  .tb, .btn, .close { transition: transform .1s ease-out; }
   h4 { font-size: 16px; font-weight: 800; }
   .line { display: flex; gap: 12px; align-items: flex-start; }
   .line .t { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -183,6 +196,19 @@
   #toast { inset: auto auto 64px 50%; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: none; max-width: 90%; filter: drop-shadow(0 8px 16px rgba(11,36,71,.3)); animation: rise .2s ease-out; }
   #toast > span { display: block; background: var(--sel); color: var(--onsel); font-weight: 700; padding: 12px 24px; border-radius: 24px; }
 
+  /* Opening the side menu: the panel slides in, its icon stamps down, the station track fills left to right and the
+     current station pops, then the sections rise in turn. Only on opening: live refreshes redraw without motion. */
+  .side.fresh .wm { animation: stamp .45s .1s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-26deg) scale(.82); } }
+  .side.fresh .seg { animation: segin .24s cubic-bezier(.2,.8,.2,1) both; }
+  .side.fresh .seg.now { animation: segnow .38s cubic-bezier(.2,.8,.2,1) both; }
+  .side.fresh .seg:nth-child(1) { animation-delay: .12s; } .side.fresh .seg:nth-child(2) { animation-delay: .155s; } .side.fresh .seg:nth-child(3) { animation-delay: .19s; }
+  .side.fresh .seg:nth-child(4) { animation-delay: .225s; } .side.fresh .seg:nth-child(5) { animation-delay: .26s; }
+  .side.fresh .sbody > * { animation: rise2 .26s cubic-bezier(.2,.8,.2,1) both; }
+  .side.fresh .sbody > :nth-child(1) { animation-delay: .1s; } .side.fresh .sbody > :nth-child(2) { animation-delay: .14s; }
+  .side.fresh .sbody > :nth-child(3) { animation-delay: .18s; } .side.fresh .sbody > :nth-child(n+4) { animation-delay: .22s; }
+  @keyframes segin { from { opacity: 0; transform: translateX(-12px); } }
+  @keyframes segnow { 0% { opacity: 0; transform: translateX(-12px); } 60% { opacity: 1; transform: scale(1.08); } 100% { transform: none; } }
   @keyframes pulse { 50% { opacity: .3; } }
   .pulse { animation: pulse 1.6s ease-in-out infinite; }
   @keyframes nudge { 50% { transform: translateX(2px); } }
@@ -618,9 +644,22 @@ let openKey = null, openN = null, tab = 'session', more = false;
 const closeBtn = () => h('button', { class: 'close', type: 'button', onclick: () => $('side').close() }, h('kbd', {}, 'Esc'), 'Close');
 const tabsEl = (list, body, draw) => h('div', { class: 'tabs', role: 'tablist' }, list.map(([id, label]) => h('button', { class: 'tb', role: 'tab', 'aria-selected': String(tab === id), onclick: (e) => {
   tab = id; body.replaceChildren(draw());
+  if (!calm.matches) body.animate([{ opacity: 0, transform: 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
   e.currentTarget.parentElement.querySelectorAll('.tb').forEach((b) => b.setAttribute('aria-selected', String(b === e.currentTarget)));
 } }, label)));
-const panel = (hue, head, body) => h('div', { class: `stripe ${hue}` }, h('div', { class: 'sidein' }, h('div', { class: 'shead' }, head), body));
+// The side menu's watermark: each station's own icon, drawn as an outline (Inbox and Done get a tray and a tick)
+const WM = {
+  I: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
+  P: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  B: '<rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/><rect x="8" y="4" width="8" height="7" rx="1.5"/>',
+  R: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+  V: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  Y: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 8c0 3 3 4 10 4"/>',
+  D: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+};
+const wm = (k) => { const t = document.createElement('template'); t.innerHTML = `<svg class="wm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${WM[k] || WM.I}</svg>`; return t.content.firstChild; };
+const panel = (hue, head, body, icon = hue) => h('div', { class: `stripe ${hue}` }, h('div', { class: 'sidein' }, wm(icon), h('div', { class: 'shead' }, head), body));
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 async function cardSide(n) {
   const [c, log] = await Promise.all([api(`/api/card?n=${n}`), api(`/api/log?n=${n}`)]);
@@ -671,7 +710,8 @@ async function cardSide(n) {
     const tabBody = h('div', {}, draw());
     body.append(tabsEl([['session', 'Session'], ['plan', 'Plan'], ['evidence', 'Evidence']], tabBody, draw), tabBody);
   }
-  return panel(AGENT[STATION[c.column]]?.k || '', head, body);
+  const hue = AGENT[STATION[c.column]]?.k || '';
+  return panel(hue, head, body, c.column === 'Done' ? 'D' : hue || 'I');
 }
 
 async function agentSide(name) {
@@ -728,6 +768,7 @@ async function render() {
   const scroll = same ? side.querySelector('.sbody')?.scrollTop : 0;
   const el = r[1] ? await cardSide(Number(r[1])) : await agentSide(r[2]);
   openKey = r[0];
+  side.classList.toggle('fresh', !same);
   side.replaceChildren(el);
   const sbody = side.querySelector('.sbody');
   if (!side.open) { side.showModal(); side.focus(); }
