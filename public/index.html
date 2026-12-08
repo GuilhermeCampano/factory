@@ -64,8 +64,9 @@
   :is(.plate.sel, .row.on > .lift > .plate) :is(.sub, .note) { color: var(--onselsub); }
   .row { position: relative; padding-left: 16px; }
   .chev { position: absolute; left: -2px; top: 50%; margin-top: -10px; opacity: 0; color: var(--ink); transition: opacity .12s; }
-  .row:hover > .chev, .row:focus-within > .chev, .row.on > .chev { opacity: 1; }
-  .row.on > .chev { animation: nudge 1.2s ease-in-out infinite; }
+  /* The chevron shows only while the keyboard drives; any mouse or touch hides it again. */
+  :root:not(.mouse) :is(.row:focus-within, .row.on) > .chev { opacity: 1; }
+  :root:not(.mouse) .row.on > .chev { animation: nudge 1.2s ease-in-out infinite; }
   .tabc { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); flex: none; height: 28px; padding: 0 12px 0 16px; display: flex; align-items: center; background: var(--sel); color: var(--onsel); font-weight: 800; font-size: 14px; }
   .tabc.you { background: var(--red); color: var(--onred); }
   .tabc.merged { background: var(--yellow); color: var(--onyellow); }
@@ -261,9 +262,6 @@
     <span class="soft" id="repo"></span>
   </div>
   <span class="grow"></span>
-  <span class="soft" style="font-size: 14px">Today</span>
-  <span class="bar live" id="spendbar" hidden><i></i></span>
-  <strong class="num" id="spend" style="font-size: 14px"></strong>
   <button class="btn two small" id="notify" hidden>Turn on notifications</button>
   <button class="link" id="theme"></button>
   <span class="bl"><button class="btn" id="auto" aria-pressed="false" title="Take the next Inbox card on its own; each agent works on one card at a time"></button></span>
@@ -336,7 +334,6 @@ const CHEV = '<svg class="chev" aria-hidden="true" width="14" height="20" viewBo
 const chev = () => { const t = document.createElement('template'); t.innerHTML = CHEV; return t.content.firstChild; };
 const bl = (btn) => h('span', { class: 'bl' }, btn);
 const mins = (ms) => `${Math.max(1, Math.round(ms / 60000))} min`;
-const money = (x) => `$${(x || 0).toFixed(2)}`;
 const onDesk = (c) => !!c.waiting || c.stage === 'merge';
 const prUrl = (c) => `${c.url.replace(/\/issues\/\d+$/, '')}/pull/${c.pr}`;
 let board = null;
@@ -360,7 +357,7 @@ function noteOf(c) {
     : c.paused ? 'Paused'
     : c.queued ? `Waiting for the ${AGENT[c.agent].name}`
     : c.working ? c.last || `${AGENT[c.agent].name} is on it`
-    : c.column === 'Inbox' ? (c.number === inboxOrder()[0] ? 'Next up' : '')
+    : c.column === 'Inbox' ? (c.waitsFor?.length ? `Waits for ${c.waitsFor.map((d) => `#${d}`).join(', ')}` : c.number === inboxOrder().find((x) => !board.cards.find((y) => y.number === x)?.waitsFor?.length) ? 'Next up' : '')
     : c.column === 'Done' ? 'Spec kept in docs/specs' : '';
 }
 const pct = (p) => (p ? `${Math.round((100 * p.done) / p.total)}%` : '0%');
@@ -494,6 +491,10 @@ function setCur(id) {
   let i = 0;
   typeT = setInterval(() => { i += 3; node.nodeValue = text.slice(0, i) || ' '; if (i >= text.length) clearInterval(typeT); }, 16);
 }
+document.documentElement.classList.add('mouse');
+addEventListener('pointermove', () => document.documentElement.classList.add('mouse'), { passive: true });
+addEventListener('pointerdown', () => document.documentElement.classList.add('mouse'), { passive: true });
+addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key in DIRS) document.documentElement.classList.remove('mouse'); }, true);
 document.addEventListener('focusin', (e) => { if (e.target.id?.startsWith('nav-')) setCur(e.target.id.slice(4)); });
 document.addEventListener('click', (e) => { const a = e.target.closest?.('a[id^="nav-"]'); if (a) setCur(a.id.slice(4)); });
 
@@ -672,7 +673,7 @@ async function cardSide(n) {
   const head = [
     h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' },
       h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, h('a', { href: c.url, target: '_blank', rel: 'noopener' }, `#${c.number} ${c.title}`)),
-        h('p', { class: 'sub' }, [c.change, c.impact && `${c.impact} impact`, c.pr && `PR #${c.pr}`, c.stage && money(c.cost), c.fixRounds && `${c.fixRounds} fix rounds`].filter(Boolean).join(' · ') || 'In the Inbox')),
+        h('p', { class: 'sub' }, [c.change, c.impact && `${c.impact} impact`, c.pr && `PR #${c.pr}`, c.fixRounds && `${c.fixRounds} fix rounds`].filter(Boolean).join(' · ') || 'In the Inbox')),
       closeBtn()),
     c.stage ? h('ol', { class: 'track', 'aria-label': 'Stations' }, order.map((name, i) => {
       const t = STATION[name] !== 'you' && spent(STATION[name]);
@@ -748,9 +749,6 @@ async function load() {
   board = await api('/api/board');
   if (!seen) { seen = Object.fromEntries(board.cards.map((c) => [c.number, c.column])); saveSeen(); }
   $('repo').textContent = board.repo;
-  $('spend').textContent = board.budget != null ? `${money(board.spentToday)} of ${money(board.budget)}` : money(board.spentToday);
-  $('spendbar').hidden = board.budget == null;
-  if (board.budget) $('spendbar').firstChild.style.width = `${Math.min(100, (100 * board.spentToday) / board.budget)}%`;
   const auto = $('auto');
   auto.setAttribute('aria-pressed', board.auto);
   auto.replaceChildren(board.auto ? h('span', { class: 'dot pulse' }) : '', board.auto ? 'Auto is on' : 'Auto is off');
