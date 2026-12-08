@@ -1,2 +1,7 @@
 node_modules/
 .factory/
+.DS_Store
+.env
+.env.*
+*.log
+.claude/settings.local.json
