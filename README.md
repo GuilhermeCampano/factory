@@ -16,7 +16,7 @@ board (browser, installable) ── factory server ── Agent SDK ── Plann
 |---|---|---|
 | ![The Builder stopped to ask a question, with the recommended answer picked](docs/screenshots/answer-a-question.png) | ![The Builder's live session, with Send and Interrupt and tell](docs/screenshots/agent-session.png) | ![The board in the dark theme](docs/screenshots/board-dark.png) |
 
-These screenshots come from the design prototype, with sample data; the board in `public/` now has the same look.
+These screenshots come from the design prototype, with sample data. The board itself now has this look.
 
 ## Run it in a repo
 
@@ -48,6 +48,7 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
   - **Send** queues your message for after the agent's current step.
   - **Interrupt and tell** stops that step and delivers the message now.
   - **Pause**, **Continue**, and **Open in terminal**, which copies `claude --resume <session>`.
+- **An agent** opens its own side menu: what it's doing now, what it follows (its prompt and the only tools, skill and servers it gets), and the cards in line for it.
 - **Keys:** arrow keys move one cursor over the crew, your turn and the cards, Enter opens, Esc closes. The bar at the bottom says what the cursor is on. Light and dark themes switch from the header.
 - **Notifications:** turn them on once. You get a desktop notification whenever something lands on your desk. Install the board as an app from the browser's address bar for its own window and Dock icon.
 
@@ -58,7 +59,7 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
 | Plan | Planner (Opus, high) | `factory:plan` writes the spec to `docs/specs/issue-<n>-<slug>.md`: acceptance criteria, tasks, a QA matrix; rates the impact |
 | Build | Builder (Opus, medium) | `factory:build`: one task at a time, a test per unit or component row, draft PR; it also fixes what review and verify send back |
 | Review | Reviewer (Sonnet, high) | `factory:review`: four reviewers in parallel (blind, edge cases, verification gaps, acceptance against the spec); it checks every finding itself and sends back only the real blockers; posts nits and a walkthrough for you |
-| Verify | Verifier (Sonnet, medium) | proves every criterion and QA case, in a browser when the UI changed; the evidence goes into the PR |
+| Verify | Verifier (Sonnet, medium) | `factory:verify`: proves every criterion and QA case with the proof its check names, in a browser at phone and desktop widths when the UI changed; the score goes into the PR, and every case with its proof and screenshots onto the card's evidence page (`/evidence?n=<n>`) |
 | Merge | You | the server has marked the PR ready; you merge on GitHub, and the card moves to Done. The spec stays in `docs/specs/` as the record |
 
 **Stops** (a `Factory · needs you` comment plus the `factory:needs-human` label):
@@ -79,7 +80,7 @@ Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effor
 | Planner | read, search, shell, write, web | `factory:plan` | none |
 | Builder | read, search, shell, write, web | `factory:build` | none |
 | Reviewer | read, search, shell, subagents (no editing, and neither can its subagents) | `factory:review` | none |
-| Verifier | read, search, shell (no editing) | none | Playwright, a headless browser; screenshots go to `.factory/evidence/<n>/` |
+| Verifier | read, search, shell, stop its own background tasks (no editing) | `factory:verify` | Playwright, a headless browser; screenshots go to `.factory/evidence/<n>/` |
 
 Agents load the repo's own `CLAUDE.md` and `.claude/settings.json`, and nothing personal: none of your skills, plugins, hooks, MCP servers or memory. The browser is your installed Chrome.
 
@@ -91,7 +92,7 @@ See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inb
 
 ## Not ported from Saolora's factory (yet)
 
-Coming next, as factory skills: evidence pages and the journey run (`factory:verify`), and turning an idea into issues (`factory:idea`). Not planned yet: triage and the post-deploy watch.
+Coming next: turning an idea into issues (`factory:idea`). Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage and the post-deploy watch.
 
 ## Check
 
@@ -100,5 +101,6 @@ Coming next, as factory skills: evidence pages and the journey run (`factory:ver
 - first-run setup (it adds nothing to the repo but `factory.json` and a `.gitignore` line)
 - the board and the Inbox order
 - the tasks and QA matrix read from a spec
+- the evidence page, and that its screenshot route serves nothing outside the card's evidence folder
 - each agent's limits
 - the local-only guards (Host, Origin and JSON content type, since a message here runs an agent)

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evidence</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700;800&family=Atkinson+Hyperlegible+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#E3EBF6;--card:#FFFFFF;--ink:#0B2447;--sub:#3E5D8C;--sub2:#2A4A78;--well:#E3EBF6;--well2:#CBD8EA;--sel:#0B2447;--onsel:#FFFFFF;--red:#C42B1C;--redbg:#FDE8E5;--live:#0F7356;--bar:#0B2447;--onbar:#C9D7EE}
+:root.dark{--bg:#0F2D52;--card:#16396A;--ink:#EEF4FB;--sub:#B4C8E0;--sub2:#C3D3E6;--well:#0F2D52;--well2:#2A5288;--sel:#EEF4FB;--onsel:#0B2447;--red:#FF9B8E;--redbg:#3B2B4D;--live:#6FD3AE;--bar:#081B33;--onbar:#B4C8E0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Atkinson Hyperlegible Next',system-ui,sans-serif}
+h1,h2,h3,p,ul{margin:0;padding:0}
+ul{list-style:none}
+a{color:inherit;font-weight:700;text-underline-offset:3px}
+a:focus-visible{outline:3px solid #1F5FD1;outline-offset:3px;border-radius:4px}
+header{background:var(--bar);color:#fff;padding:20px max(24px,calc(50% - 520px)) 24px}
+header .sub{color:var(--onbar)}
+main{max-width:1088px;margin:0 auto;padding:24px 24px 64px;display:flex;flex-direction:column;gap:32px}
+.sub{color:var(--sub);font-size:14px}
+.mono,pre{font-family:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font-size:13px}
+.score{display:flex;flex-wrap:wrap;gap:12px}
+.score div{background:var(--card);border-radius:18px;padding:12px 20px;min-width:120px}
+.score strong{display:block;font-size:24px;line-height:1.2;font-weight:800;font-variant-numeric:tabular-nums}
+.score .bad strong{color:var(--red)}
+.panel{background:var(--card);border-radius:18px;padding:20px 24px}
+h2{font-size:17px;font-weight:800;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:13px;color:var(--sub);font-weight:700;padding:0 12px 8px 0}
+td{padding:10px 12px 10px 0;border-top:1px solid var(--well2);vertical-align:top}
+.pill{display:inline-block;border-radius:999px;padding:2px 12px;font-size:13px;font-weight:800;white-space:nowrap}
+.pass{background:var(--live);color:var(--card)}
+.fail{background:var(--red);color:var(--card)}
+.manual{background:var(--well2);color:var(--ink)}
+.kind{color:var(--sub2);font-size:13px}
+article{background:var(--card);border-radius:18px;padding:20px 24px;display:grid;grid-template-columns:fit-content(300px) minmax(0,1fr);gap:24px}
+article.noshots{grid-template-columns:minmax(0,1fr)}
+article.failed{box-shadow:inset 4px 0 0 var(--red)}
+.shots{display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+.shots a{display:block;flex:1 1 140px;max-width:100%}
+.shots img{display:block;width:auto;max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--well2)}
+.case h3{font-size:16px;font-weight:800;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+pre{background:var(--well);border-radius:12px;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
+.found li{padding:6px 0 6px 18px;position:relative}
+.found li::before{content:"";position:absolute;left:0;top:15px;width:7px;height:7px;border-radius:50%;background:var(--ink)}
+.empty{padding:48px 24px;text-align:center}
+@media (max-width:720px){article{grid-template-columns:minmax(0,1fr)} .shots{max-width:260px} .hide-s{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <p class="sub"><a href="/" style="color:inherit">Factory board</a> · Evidence</p>
+  <h1 id="title" style="font-size:24px;line-height:1.2;font-weight:800;margin-top:6px">Evidence</h1>
+  <p id="meta" class="sub" style="margin-top:6px"></p>
+</header>
+<main id="main" aria-live="polite"></main>
+<script>
+// Renders the verifier's cases for one card: /evidence?n=<issue number>.
+if (localStorage.getItem('factory-theme') === 'dark') document.documentElement.classList.add('dark');
+const n = Number(new URLSearchParams(location.search).get('n'));
+const main = document.getElementById('main');
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v);
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k);
+  return el;
+};
+const shot = (f) => `/api/shot?n=${n}&f=${encodeURIComponent(f)}`;
+const label = { pass: 'Pass', fail: 'Fail', manual: 'Manual' };
+
+fetch(`/api/evidence?n=${n}`).then(async (r) => {
+  if (!r.ok) {
+    main.append(h('p', { class: 'panel empty' }, h('strong', {}, 'No evidence yet. '), 'The Verifier writes this page when it checks the card.'));
+    return;
+  }
+  const e = await r.json();
+  document.title = `Evidence #${e.number}`;
+  document.getElementById('title').textContent = `#${e.number} ${e.title || ''}`;
+  document.getElementById('meta').textContent = [e.pr && `PR #${e.pr}`, e.spec, e.round ? `after ${e.round} fix round${e.round > 1 ? 's' : ''}` : null, new Date(e.at).toLocaleString()].filter(Boolean).join(' · ');
+
+  const scored = e.cases.filter((c) => c.result !== 'manual');
+  const passed = scored.filter((c) => c.result === 'pass').length;
+  const count = (k) => e.cases.filter((c) => c.kind === k).length;
+  main.append(h('section', { class: 'score', 'aria-label': 'Score' },
+    h('div', { class: passed < scored.length ? 'bad' : '' }, h('strong', {}, `${passed} / ${scored.length}`), 'passed'),
+    h('div', {}, h('strong', {}, count('happy')), 'happy'),
+    h('div', {}, h('strong', {}, count('bad')), 'bad'),
+    h('div', {}, h('strong', {}, count('edge')), 'edge'),
+    e.cases.some((c) => c.result === 'manual') ? h('div', {}, h('strong', {}, e.cases.length - scored.length), 'for you to check') : null));
+
+  if (e.summary) main.append(h('p', { class: 'panel' }, e.summary));
+
+  main.append(h('section', { class: 'panel', 'aria-label': 'Cases' }, h('h2', {}, 'Cases'),
+    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Id'), h('th', {}, 'Case'), h('th', { class: 'hide-s' }, 'Proved by'), h('th', {}, 'Result'))),
+      h('tbody', {}, e.cases.map((c) => h('tr', {},
+        h('td', {}, h('a', { href: `#case-${c.id}` }, c.id)),
+        h('td', {}, c.text, h('br'), h('span', { class: 'kind' }, c.kind)),
+        h('td', { class: 'hide-s sub' }, c.check || ''),
+        h('td', {}, h('span', { class: `pill ${c.result}` }, label[c.result]))))))));
+
+  for (const c of e.cases) {
+    const shots = c.shots || [];
+    main.append(h('article', { id: `case-${c.id}`, class: [shots.length ? '' : 'noshots', c.result === 'fail' ? 'failed' : ''].join(' ') },
+      shots.length ? h('div', { class: 'shots' }, shots.map((f) => h('a', { href: shot(f), target: '_blank' }, h('img', { src: shot(f), alt: `${c.id}: ${c.text} (${f})`, loading: 'lazy' })))) : null,
+      h('div', { class: 'case' },
+        h('h3', {}, h('span', {}, `${c.id} · ${c.text}`), h('span', { class: `pill ${c.result}` }, label[c.result])),
+        h('p', { class: 'kind' }, [c.kind, c.check].filter(Boolean).join(' · ')),
+        c.proof ? h('p', { style: 'margin-top:8px' }, c.proof) : null,
+        c.wire ? h('pre', {}, c.wire) : null)));
+  }
+
+  if (e.found.length) main.append(h('section', { class: 'panel found', 'aria-label': 'What the run found' }, h('h2', {}, 'What the run found'), h('ul', {}, e.found.map((f) => h('li', {}, f)))));
+});
+</script>
+</body>
+</html>

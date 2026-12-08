@@ -703,7 +703,9 @@ async function cardSide(n) {
           c.qa.length ? h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, `QA matrix, ${c.qa.length} cases`),
             h('div', { style: 'display: flex; flex-wrap: wrap; gap: 8px' }, c.qa.map((q) => h('span', { class: 'chip' }, h('strong', {}, q.id), q.text, q.check ? h('span', { class: 'sub' }, q.check) : null)))) : null);
       }
-      if (tab === 'evidence') return c.evidence ? h('pre', { style: 'white-space: pre-wrap; margin: 0; font: inherit' }, c.evidence)
+      if (tab === 'evidence') return c.evidence || c.evidencePage ? h('section', { class: 'stack', style: 'gap: 16px' },
+          c.evidencePage ? h('div', {}, h('a', { class: 'btn two', href: `/evidence?n=${c.number}`, target: '_blank' }, 'Open the evidence page, with screenshots')) : null,
+          c.evidence ? h('pre', { style: 'white-space: pre-wrap; margin: 0; font: inherit' }, c.evidence) : null)
         : h('p', { class: 'soft2' }, 'The Verifier fills this in: each case with its proof, then a score. It goes into the PR description too.');
       return sessionBox(c, k, log);
     };
@@ -717,13 +719,19 @@ async function cardSide(n) {
 async function agentSide(name) {
   const a = board.crew.find((x) => x.name === name), A = AGENT[name];
   if (!a) return panel('', [h('h2', { id: 'side-title' }, 'No such agent'), closeBtn()], h('div', { class: 'sbody' }));
-  const [c, log] = a.card != null ? await Promise.all([api(`/api/card?n=${a.card}`), api(`/api/log?n=${a.card}`)]) : [null, []];
+  const [[c, log], rules] = await Promise.all([a.card != null ? Promise.all([api(`/api/card?n=${a.card}`), api(`/api/log?n=${a.card}`)]) : [null, []], api(`/api/agent?name=${name}`)]);
   openN = a.card;
   const queue = board.cards.filter((x) => x.queued && x.agent === name);
   const head = h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' }, av(name, 'l'),
     h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, A.name), h('p', { class: 'sub' }, `${a.model}, ${a.effort} effort. ${c ? `${A.verb} #${c.number} ${c.title}` : 'Free'}`)),
     closeBtn());
   const draw = () => {
+    // What it follows: its prompt from agents/<name>.md, and the only tools, skill and servers it gets.
+    if (tab === 'follows') return h('section', { class: 'stack', style: 'gap: 16px' },
+      h('p', { class: 'sub' }, `From agents/${name}.md, the prompt every ${A.name} session starts with. Edit that file to change how it works.`),
+      h('div', { style: 'display: flex; flex-wrap: wrap; gap: 8px' },
+        [...rules.tools.filter((t) => t !== 'Skill').map((t) => ['Tool', t]), ...rules.skills.map((t) => ['Skill', t]), ...rules.mcp.map((t) => ['Server', t])].map(([kind, t]) => h('span', { class: 'chip' }, h('strong', {}, t), h('span', { class: 'sub' }, kind)))),
+      h('pre', { style: 'white-space: pre-wrap; margin: 0; font: inherit' }, rules.prompt.replace(/^# .*\n+/, '').trim()));
     if (tab === 'queue') return h('section', { class: 'stack', style: 'gap: 8px; margin-left: -16px' }, queue.length
       ? queue.map((q) => h('div', { class: 'row' }, chev(), h('a', { class: 'lift', href: `#/card/${q.number}` },
         h('span', { class: 'pill plate q', style: 'align-items: center; gap: 12px; padding: 12px 24px' }, h('span', { class: 'grow' }, h('strong', { style: 'display: block' }, `#${q.number} ${q.title}`), h('span', { class: 'sub note' }, noteOf(q)))))))
@@ -732,7 +740,7 @@ async function agentSide(name) {
     return h('div', { class: 'stack', style: 'gap: 16px' }, sessionBox(c, name, log), h('div', {}, h('a', { class: 'btn two', href: `#/card/${c.number}` }, `Open #${c.number}`)));
   };
   const tabBody = h('div', {}, draw());
-  return panel(A.k, head, h('div', { class: 'sbody' }, tabsEl([['session', 'Doing now'], ['queue', `In line (${queue.length})`]], tabBody, draw), tabBody));
+  return panel(A.k, head, h('div', { class: 'sbody' }, tabsEl([['session', 'Doing now'], ['follows', 'What it follows'], ['queue', `In line (${queue.length})`]], tabBody, draw), tabBody));
 }
 
 // ---------- routing and live updates ----------

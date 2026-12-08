@@ -130,8 +130,10 @@ const agents = Object.fromEntries(CREW.map((name) => {
 }));
 const MCP = {
   // A browser for checking screens; screenshots land in the card's evidence folder.
-  playwright: (c) => ({ type: 'stdio', command: process.execPath, args: [PLAYWRIGHT, '--headless', '--isolated', '--output-dir', path.join(DATA, 'evidence', String(c.number))] }),
+  playwright: (c) => ({ type: 'stdio', command: process.execPath, args: [PLAYWRIGHT, '--headless', '--isolated', '--output-dir', evidenceDir(c.number)] }),
 };
+const evidenceDir = (n) => path.join(DATA, 'evidence', String(n));
+const readEvidence = (n) => readJson(path.join(evidenceDir(n), 'evidence.json'), null);
 
 // One card per agent at a time: a card waits its turn for the agent its stage needs.
 const busy = {}; // agent -> card number
@@ -161,6 +163,19 @@ const ANSWER = {
     pr: { type: 'integer' },
     evidence: { type: 'string' },
     items: { type: 'array', items: { type: 'string' } },
+    // The verifier's cases, saved for the card's evidence page.
+    cases: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'kind', 'text', 'result'],
+        properties: {
+          id: { type: 'string' }, kind: { type: 'string', enum: ['happy', 'bad', 'edge'] }, text: { type: 'string' }, check: { type: 'string' },
+          result: { type: 'string', enum: ['pass', 'fail', 'manual'] }, proof: { type: 'string' }, shots: { type: 'array', items: { type: 'string' } }, wire: { type: 'string' },
+        },
+      },
+    },
+    found: { type: 'array', items: { type: 'string' } },
     questions: {
       type: 'array',
       items: {
@@ -366,9 +381,13 @@ const STAGES = {
   },
   async verify(c) {
     if (c.answer) return ownerFix(c);
-    const r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${path.join(DATA, 'evidence', String(c.number))}`);
+    const r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`);
     if (!r) return;
     c.verified = r.summary;
+    fs.mkdirSync(evidenceDir(c.number), { recursive: true });
+    fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify({
+      number: c.number, title: c.title, pr: c.pr, spec: specPath(c), at: new Date().toISOString(), round: c.fixRounds, status: r.status, summary: r.summary, cases: r.cases || [], found: r.found || [],
+    }, null, 2));
     if (r.status !== 'pass') return fix(c, r.items || []);
     c.evidence = r.evidence;
     c.stage = 'handoff';
@@ -376,7 +395,7 @@ const STAGES = {
   async handoff(c) {
     const pr = String(c.pr);
     const body = (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, '');
-    await gh('pr', 'edit', pr, ...repo, '--body', `${body}\n\n## Evidence\n\n${c.evidence || ''}`);
+    await gh('pr', 'edit', pr, ...repo, '--body', `${body}\n\n## Evidence\n\n${c.evidence || ''}\n\nScreenshots and every case's proof: the evidence page on the factory board (\`/evidence?n=${c.number}\`).`);
     await gh('pr', 'ready', pr, ...repo);
     await comment(c.number, `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.`);
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
@@ -532,7 +551,7 @@ function cardView(n) {
   return {
     ...summary(i), ...readTasks(c),
     change: c.change, spec: specPath(c), branch: c.branch, proposal: readProposal(c) || c.summary || '',
-    timeline: c.timeline, evidence: c.evidence || '', review: c.review || '', verified: c.verified || '',
+    timeline: c.timeline, evidence: c.evidence || '', evidencePage: !!readEvidence(n), review: c.review || '', verified: c.verified || '',
     lastAgent: c.lastAgent || null,
     resume: session ? `cd "${c.worktree}" && claude --resume ${session}` : null,
   };
@@ -545,12 +564,29 @@ setInterval(tick, 60_000);
 const HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`]);
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => ok(s ? JSON.parse(s) : {})); });
-const STATIC = { '/': ['index.html', 'text/html'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/sw.js': ['sw.js', 'text/javascript'] };
+const STATIC = { '/': ['index.html', 'text/html'], '/evidence': ['evidence.html', 'text/html'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/sw.js': ['sw.js', 'text/javascript'] };
 
 const routes = {
   'GET /api/board': (req, res) => json(res, 200, boardView()),
   'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
   'GET /api/log': (req, res, n) => json(res, 200, readLog(n)),
+  // What an agent follows: its prompt and everything it can use, for the board's agent panel.
+  'GET /api/agent': (req, res, n, url) => {
+    const name = url.searchParams.get('name');
+    if (!CREW.includes(name)) return json(res, 404, { error: 'No such agent.' });
+    const { model, effort, tools, skills, mcp, prompt } = agents[name];
+    json(res, 200, { name, model, effort, tools, skills, mcp, prompt });
+  },
+  'GET /api/evidence': (req, res, n) => { const e = readEvidence(n); e ? json(res, 200, e) : json(res, 404, { error: 'No evidence yet: the verifier writes it.' }); },
+  // A screenshot from the card's evidence folder: a bare image file name only, never a path.
+  'GET /api/shot': (req, res, n, url) => {
+    const f = url.searchParams.get('f') || '';
+    const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }[f.split('.').pop().toLowerCase()];
+    const file = path.join(evidenceDir(n), f);
+    if (!type || f !== path.basename(f) || !fs.existsSync(file)) return json(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  },
   'POST /api/auto': async (req, res) => { auto = !!(await readBody(req)).on; json(res, 200, { auto }); broadcast({ type: 'board' }); if (auto) tick(); },
   'POST /api/order': async (req, res) => { state.order = ((await readBody(req)).order || []).map(Number); save(); broadcast({ type: 'board' }); json(res, 200, { ok: true }); },
   'POST /api/run': (req, res, n) => {
@@ -607,5 +643,5 @@ http.createServer(async (req, res) => {
   const handler = routes[`${req.method} ${url.pathname}`];
   if (!handler) return json(res, 404, { error: 'not found' });
   const n = Number(url.searchParams.get('n'));
-  try { await handler(req, res, n); } catch (e) { json(res, 500, { error: e.stderr || e.message }); }
+  try { await handler(req, res, n, url); } catch (e) { json(res, 500, { error: e.stderr || e.message }); }
 }).listen(cfg.port, '127.0.0.1', () => console.log(`Factory board for ${cfg.repo}: http://localhost:${cfg.port}`));

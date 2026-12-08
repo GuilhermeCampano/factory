@@ -21,6 +21,10 @@ const change = 'issue-2-settings';
 fs.mkdirSync(path.join(wt, 'docs/specs'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'docs/specs', `${change}.md`), '# Settings (#2)\n\nImpact: medium. Users see it.\n\n## Why\n\nOne list is easier to scan.\n\n## Acceptance criteria\n- AC1 Given settings, when opened, then one list\n\n'
   + '## Tasks\n- [x] 1 `a.ts` – one route – simpler\n- [ ] 2 `b.ts` – redirect old URLs – links\n\n## QA matrix\n- [ ] H1 all sections show → visible (check: component)\n- [ ] W1 n/a: no sign-in\n');
+// Card #2 also has a verifier run: its cases and one screenshot.
+fs.mkdirSync(path.join(proj, '.factory/evidence/2'), { recursive: true });
+fs.writeFileSync(path.join(proj, '.factory/evidence/2/evidence.json'), JSON.stringify({ number: 2, title: 'Settings', cases: [{ id: 'H1', kind: 'happy', text: 'all sections show', result: 'pass', shots: ['h1-phone.png'] }], found: [] }));
+fs.writeFileSync(path.join(proj, '.factory/evidence/2/h1-phone.png'), 'png');
 fs.writeFileSync(path.join(proj, '.factory/state.json'), JSON.stringify({ cards: { 2: { number: 2, title: 'Settings', url: 'https://github.com/me/app/issues/2', change, worktree: wt, stage: 'build', sessions: {}, timeline: [], fixRounds: 0, cost: 0 } } }));
 
 const issue = (n, labels = []) => ({ number: n, title: `Card ${n}`, url: `https://github.com/me/app/issues/${n}`, labels: labels.map((name) => ({ name })) });
@@ -59,14 +63,25 @@ try {
   assert.equal(card.proposal, 'One list is easier to scan.');
   assert.deepEqual(card.qa, [{ id: 'H1', text: 'all sections show → visible', check: 'component', done: false }, { id: 'W1', text: 'n/a: no sign-in', check: '', done: false }]);
 
-  for (const p of ['/', '/manifest.webmanifest', '/icon.svg', '/sw.js']) assert.equal((await fetch(url + p)).status, 200, p);
+  // The evidence page, its data and its screenshots; nothing outside the card's evidence folder.
+  assert.equal(card.evidencePage, true);
+  assert.equal((await (await fetch(`${url}/api/evidence?n=2`)).json()).cases[0].id, 'H1');
+  assert.equal((await fetch(`${url}/api/evidence?n=1`)).status, 404, 'no evidence before the verifier runs');
+  const png = await fetch(`${url}/api/shot?n=2&f=h1-phone.png`);
+  assert.deepEqual([png.status, png.headers.get('content-type'), await png.text()], [200, 'image/png', 'png']);
+  for (const f of ['../state.json', 'evidence.json', '..%2F..%2Fstate.json', '/etc/hosts.png']) assert.equal((await fetch(`${url}/api/shot?n=2&f=${f}`)).status, 404, `refused: ${f}`);
+  // What an agent follows, for the agent panel.
+  const reviewer = await (await fetch(`${url}/api/agent?name=reviewer`)).json();
+  assert.deepEqual([reviewer.skills, reviewer.tools.includes('Edit'), reviewer.prompt.startsWith('# Factory reviewer')], [['factory:review'], false, true]);
+  assert.equal((await fetch(`${url}/api/agent?name=constructor`)).status, 404, 'only crew members');
+  for (const p of ['/', '/evidence', '/manifest.webmanifest', '/icon.svg', '/sw.js']) assert.equal((await fetch(url + p)).status, 200, p);
   const status = await new Promise((ok) => http.get({ port: 4499, path: '/api/board', headers: { host: 'evil.example:4499' } }, (r) => ok(r.statusCode)));
   assert.equal(status, 403, 'other hosts refused');
   assert.equal((await fetch(`${url}/api/auto`, { method: 'POST', body: '{"on":true}' })).status, 403, 'non-JSON posts refused');
   assert.equal((await fetch(`${url}/api/auto`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' })).status, 403, 'cross-site posts refused');
   assert.equal((await post('/api/message?n=1', { text: 'hi' })).status, 409, 'no agent to talk to yet');
   // Each agent's limits: the Reviewer and Verifier never edit, only the Verifier has a browser, and each has only its own skill.
-  for (const [name, edits, mcp, skills] of [['planner', true, '', 'factory:plan'], ['builder', true, '', 'factory:build'], ['reviewer', false, '', 'factory:review'], ['verifier', false, 'playwright', '']]) {
+  for (const [name, edits, mcp, skills] of [['planner', true, '', 'factory:plan'], ['builder', true, '', 'factory:build'], ['reviewer', false, '', 'factory:review'], ['verifier', false, 'playwright', 'factory:verify']]) {
     const head = fs.readFileSync(new URL(`../agents/${name}.md`, import.meta.url), 'utf8').split('---')[1];
     const field = (k) => (head.match(new RegExp(`^${k}:\\s*(.*)$`, 'm')) || [])[1] || '';
     assert.equal(/\b(Edit|Write)\b/.test(field('tools')), edits, `${name} edits`);
