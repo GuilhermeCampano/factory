@@ -404,7 +404,7 @@ const STAGES = {
   },
   async review(c) {
     if (c.answer) return ownerFix(c);
-    const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}.`);
+    const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.`);
     if (!r) return;
     c.review = r.summary;
     if (r.status === 'clean') c.stage = 'verify';

@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review one pull request against its factory spec. Four independent reviewers run in parallel (blind, edge cases, verification gaps, acceptance); you then check every finding yourself, sort the real ones into blockers, questions and nits, and write the owner's walkthrough. Use when the factory's Reviewer takes a card, or when the user asks to review a factory PR.
+description: Review one pull request against its factory spec. Four independent reviewers run in parallel (blind, edge cases, verification gaps, acceptance), or you take the four angles yourself on a small, low-risk diff; you then check every finding yourself, sort the real ones into blockers, questions and nits, and write the owner's walkthrough. Use when the factory's Reviewer takes a card, or when the user asks to review a factory PR.
 ---
 
 # Review a pull request
@@ -25,7 +25,26 @@ du -k "$D/diff.patch"
 - If the diff is empty, stop: there is nothing to review.
 - `claims.md` holds what the author says the change does. Only the edge-case reviewer reads it, and only at the end, so it can't steer the tracing.
 
-## 2. Run the four reviewers in parallel
+## 2. Solo or four reviewers
+
+Four reviewers cost four fresh sessions, each reading the code from scratch. Pay for that only when the change can hurt something. Count the changed lines outside docs and tests:
+
+```sh
+git diff --numstat origin/<base>...HEAD \
+  | grep -vE '\.md$|(^|/)(docs|tests?|e2e|__tests__)/|\.(test|spec)\.[a-z]+$' \
+  | awk '{ n += $1 + $2 } END { print n + 0 }'
+```
+
+**Review solo** when either holds, and the card's impact (in the message) is not `high`:
+
+- the count is 0: the change is only docs, specs and tests
+- the count is 150 or fewer, and the change touches none of these: sign-in or permissions, stored data (schemas, migrations, writes to a database, `localStorage` or files), an API or contract, money, limits or quotas, secrets, dependencies, build or CI config
+
+Solo, read the four files in `reviewers/` as checklists and take each angle yourself, one after the other, on the same diff: blind first, then edge cases (reading `claims.md` only at the end), verification gaps, then acceptance against the spec. Then carry on from step 3, checking your own findings as hard as a reviewer's. Say in your summary that the review was solo, and why.
+
+Otherwise run the four reviewers in step 2a.
+
+## 2a. Run the four reviewers in parallel
 
 The reviewer instructions are in `reviewers/` in this skill's base directory. Launch all four as subagents (general-purpose) in a single message so they run at the same time. Give each one only this:
 
@@ -42,7 +61,7 @@ If a reviewer fails or returns nothing, note it and go on with the others. If al
 
 ## 3. Check every finding yourself
 
-Wait until all four have reported. Then, for each finding:
+Wait until all four have reported (solo: once you have taken all four angles). Then, for each finding:
 
 1. **Check it.** At the file and line it names, does the bad outcome really happen? Read beyond the changed lines: callers, guards upstream, the tests. A true fact about nearby code doesn't settle this finding.
    - Gap findings from the verification-gap reviewer are already checked: that reviewer had to read the tests and searches it cites. Take them as filed. Its "Other findings" you check like any other.
