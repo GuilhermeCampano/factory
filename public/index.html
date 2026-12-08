@@ -562,7 +562,9 @@ function renderBoard() {
   const mine = board.cards.filter(onDesk);
   $('desk').replaceChildren(...(mine.length ? mine.map(deskEl)
     : [h('div', { style: 'padding-left: 16px' }, h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'Nothing needs you.'), h('br'),
-      'The crew carries on. A plan, a question or a PR lands here when it needs you.'))]));
+      board.auto && board.budget != null && board.spentToday >= board.budget
+        ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way carry on; new ones start after midnight UTC.`
+        : 'The crew carries on. A plan, a question or a PR lands here when it needs you.'))]));
   $('deskhint').textContent = mine.length ? 'Agents moved on meanwhile' : '';
   $('cols').replaceChildren(...board.columns.map((name) => {
     const cards = board.cards.filter((c) => c.column === name);

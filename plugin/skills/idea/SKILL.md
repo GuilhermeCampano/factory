@@ -81,7 +81,7 @@ At each step, say in one line what it is for. When a step doesn't apply, say why
 
 8. **Hand-off.**
    1. Push the branch and open a PR titled `docs(idea-<slug>): plan`. The factory reads from the base branch, so wait for the owner to merge it, unless they say to go straight to the issues.
-   2. Create a parent issue for the idea, labelled `idea`: its summary and a link to the brief that names its path, `docs/ideas/<slug>.md` (the board finds the brief by that path).
+   2. Create a parent issue for the idea, labelled `idea` in the same command (`gh issue create --label idea`; never add the label afterwards, or the board may build the parent as a story): its summary and a link to the brief that names its path, `docs/ideas/<slug>.md` (the board finds the brief by that path).
    3. Create one issue per story, in order. Each body holds the story's value line, its acceptance criteria, `Depends on: #<n>` lines for its dependencies, and a link to the brief.
    4. Add each story as a sub-issue of the parent: `gh api repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<id>`. Get the id from `gh api repos/<owner>/<repo>/issues/<n> --jq .id`.
    5. If `factory.json` sets an `inboxLabel`, add it to each story.

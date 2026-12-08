@@ -73,6 +73,8 @@ const repo = ['--repo', cfg.repo];
 const comment = (n, body) => gh('issue', 'comment', String(n), ...repo, '--body', body);
 const label = (n, add) => gh('issue', 'edit', String(n), ...repo, add ? '--add-label' : '--remove-label', 'factory:needs-human').catch(() => {});
 await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B').catch(() => {}); // already there
+// factory:idea labels its parent issue `idea` when it creates it; a missing label would leave the parent unlabelled, and Auto would build it as a story.
+await gh('label', 'create', 'idea', ...repo, '--color', '8B5CF6', '--description', 'A factory:idea parent: its sub-issues are the stories').catch(() => {});
 
 const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 let issues = [];
@@ -125,7 +127,7 @@ function emit(n, e) {
   e = { at: Date.now(), ...e };
   fs.appendFileSync(path.join(DATA, 'log', `${n}.jsonl`), JSON.stringify(e) + '\n');
   const run = live.get(n);
-  if (run && ['text', 'tool', 'progress'].includes(e.kind)) run.last = e.text.split('\n')[0];
+  if (run && ['text', 'tool', 'progress'].includes(e.kind)) run.last = (e.about || e.text).split('\n')[0]; // a command's own description reads better than the command
   broadcast({ type: 'event', n, e });
 }
 function readLog(n) {
@@ -312,6 +314,8 @@ async function runAgent(c, name, prompt, { resume, talk = false } = {}) {
 
 // ---------- stops: what lands on the owner's desk ----------
 async function stop(c, title, questions = [], kind = 'questions') {
+  // Agents sometimes letter their own options ("(a) …"); the board and the comment add the letters.
+  questions = questions.map((q) => ({ ...q, options: (q.options || []).map((o) => o.replace(/^\s*\(?[a-z]\)\s+/i, '')) }));
   const lines = questions.map((q, i) =>
     `${i + 1}. ${q.type ? `[${q.type}] ` : ''}${q.text}\n${(q.options || []).map((o, j) => `   ${String.fromCharCode(97 + j)}) ${o}${j === q.recommended ? ' (recommended)' : ''}`).join('\n')}`);
   c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString() };
@@ -406,7 +410,9 @@ const STAGES = {
   },
   async verify(c) {
     if (c.answer) return ownerFix(c);
-    const r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`);
+    let r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`);
+    // A verdict with no cases leaves the evidence page empty (seen on a real run): ask once more in the same session.
+    if (r && !r.cases?.length) r = (await runAgent(c, 'verifier', 'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.', { resume: c.sessions.verifier })) || r;
     if (!r) return;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
