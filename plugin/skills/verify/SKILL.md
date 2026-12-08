@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Prove a built factory spec case by case. Run every acceptance criterion and QA matrix row with the proof its check names (tests, the browser at phone and desktop widths, the requests on the wire), record each case with its evidence and screenshots, and score the run. Use when the factory's Verifier takes a card, or when the user asks to verify or collect evidence for a factory PR.
+description: Prove a built factory spec case by case. Run every acceptance criterion and QA matrix row with the proof its check names (tests, the browser at phone and desktop widths, the requests on the wire, the data before and after), record each case with its evidence and screenshots, add the code that decides the outcomes, and score the run. Use when the factory's Verifier takes a card, or when the user asks to verify or collect evidence for a factory PR.
 ---
 
 # Verify a spec
@@ -31,7 +31,7 @@ Each row's check says what counts as proof:
 
 Run every verify command once. A failing command is a failing case of its own.
 
-## 3. The screens and the wire
+## 3. The screens, the wire and the data
 
 If the change touches the UI and there is a dev server command, check it in the browser:
 
@@ -41,6 +41,27 @@ If the change touches the UI and there is a dev server command, check it in the 
 4. Look at every screenshot you take. A visual problem nobody asked about is still a finding: add it as a missing row.
 5. For a case about data or an API, read the requests with the network tool. Keep the method, path, status and the part of the answer that proves the case. Never keep tokens, cookies or personal data.
 6. Stop the dev server with `TaskStop` when you are done. Then check the port is free again.
+
+**The wire.** Write each exchange the same way, so the reader can scan it: the request line, the headers that decide the outcome (`If-Match`, `Idempotency-Key`, a version header), the body if it matters, a blank line, then the status line and the part of the answer that proves the case. Shorten long ids with `…`. One exchange that changes nothing important can sit on one line: `GET /api/items   → 304`.
+
+```
+PATCH /api/items/42
+If-Match: "2"
+{ "title": "Renamed" }
+
+200 OK
+{ "version": 3 }
+```
+
+**The data.** For every case that writes, or must refuse to write, read the store before and after: the database rows, the `localStorage` keys (through the browser tool's evaluate), or the files. Record only what changed, as `before → after`, and say so when a refused write changed nothing, since that is the proof. Use a test record you create in the run, never the owner's own data, and mask anything personal.
+
+```
+localStorage books   [{ "title": "Dune", "read": false }] → [{ "title": "Dune", "read": true }]
+row items#42         version 2 → 3   title "Old" → "Renamed"
+row items#42         unchanged by the 409
+```
+
+**The code.** Find the few places in the change that decide the outcomes the cases prove: the rule that refuses, the function that counts, the handler that maps a result to a status. Keep each as a short excerpt with its file and one line on which cases it decides. Three to five is enough; this is the code a reviewer would want next to the proof, not the whole diff.
 
 ## 4. Record
 
@@ -53,7 +74,10 @@ For each case record:
 - `result`: `pass`, `fail` or `manual`
 - `proof`: the test name and its output, the command, or what the screenshot shows
 - `shots`: the screenshot file names, if any
-- `wire`: the requests and answers that prove it, if any
+- `wire`: the requests and answers that prove it, written as in step 3, if any
+- `data`: what the store held before and after, written as in step 3, if the case writes or must refuse to write
+
+For the run, record `ran`: what it used, a few words each (`npm test`, `dev server on 5190`, `390×844 and 1440×900`, `Playwright`, `fake API` or the real stack), and `code`: the excerpts from step 3, each with `file`, `why` (the cases it decides) and `snippet`.
 
 Then list under `found` what the run turned up beyond the cases: problems this change didn't cause (mark them pre-existing), UX notes, and anything else the owner should know.
 
