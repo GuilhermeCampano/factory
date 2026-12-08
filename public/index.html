@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --col: #ecebe5; --card: #fff; --ink: #24221d; --muted: #6f6b62; --line: #dedcd4;
+    --live: #2f7d6d; --live-bg: #e3f1ed; --wait: #a86411; --wait-bg: #fbefdc; --err: #b3372d;
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1a18; --col: #232220; --card: #2b2a27; --ink: #ecebe6; --muted: #a29e94; --line: #3a3834;
+      --live: #6cc2ae; --live-bg: #1f3530; --wait: #e6a752; --wait-bg: #3a2d1a; --err: #ef7d72; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header a { color: var(--muted); }
+  header .spacer { flex: 1; }
+  button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  button:focus-visible, .card:focus-visible, textarea:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+  .toggle[aria-pressed="true"] { background: var(--live-bg); border-color: var(--live); color: var(--live); }
+
+  main { display: flex; gap: 14px; padding: 16px 20px; overflow-x: auto; min-height: 0; }
+  .column { flex: 0 0 280px; background: var(--col); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; min-height: 0; }
+  .column h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 6px 10px; font-weight: 600; }
+  .column h2 span { font-weight: 400; }
+  .cards { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left; }
+  .card.open { border-color: var(--ink); }
+  .card .top { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .pill { border-radius: 999px; padding: 1px 8px; font-size: 11px; background: var(--col); color: var(--muted); }
+  .pill.wait { background: var(--wait-bg); color: var(--wait); font-weight: 600; }
+  .pill.live { background: var(--live-bg); color: var(--live); font-weight: 600; }
+  .activity { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+  .activity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); flex: none; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+  aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--card); border-left: 1px solid var(--line);
+    display: grid; grid-template-rows: auto auto auto 1fr auto; box-shadow: -12px 0 32px rgba(0,0,0,.08); }
+  aside[hidden] { display: none; }
+  .head { padding: 16px 18px 8px; display: flex; gap: 10px; align-items: start; }
+  .head h3 { margin: 0; font-size: 16px; flex: 1; }
+  .head h3 a { color: inherit; text-decoration: none; }
+  .head h3 small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; margin-top: 2px; }
+  .steps { display: flex; gap: 4px; padding: 0 18px 12px; list-style: none; margin: 0; }
+  .steps li { flex: 1; font-size: 11px; color: var(--muted); border-top: 3px solid var(--line); padding-top: 4px; }
+  .steps li.done { border-color: var(--muted); }
+  .steps li.now { border-color: var(--live); color: var(--ink); font-weight: 600; }
+  .controls { display: flex; gap: 8px; padding: 0 18px 12px; flex-wrap: wrap; align-items: center; }
+  .controls .meta { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .stopbox { margin: 0 18px 12px; padding: 12px; border-radius: 10px; background: var(--wait-bg); }
+  .stopbox h4 { margin: 0 0 8px; color: var(--wait); font-size: 13px; }
+  .stopbox .q { margin-bottom: 10px; white-space: pre-wrap; }
+  .stopbox .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .stopbox .opts button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .log { overflow-y: auto; padding: 4px 18px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .ev { padding: 6px 0; border-bottom: 1px dashed var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ev .who { font-size: 11px; color: var(--muted); margin-right: 6px; }
+  .ev.tool, .ev.progress { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .ev.sub { padding-left: 14px; }
+  .ev.user { color: var(--live); }
+  .ev.start, .ev.result, .ev.stop { color: var(--muted); font-size: 12px; text-transform: none; }
+  .ev.stop { color: var(--wait); font-weight: 600; }
+  .ev.error { color: var(--err); }
+  form.say { display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  textarea { flex: 1; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: none; height: 42px; }
+  .hint { font-size: 11px; color: var(--muted); padding: 0 18px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Factory</h1>
+  <a id="projectLink" target="_blank" rel="noopener">GitHub board ↗</a>
+  <span class="spacer"></span>
+  <button class="toggle" id="auto" aria-pressed="false" title="Take the next card on its own, one at a time">Auto: off</button>
+</header>
+<main id="board"></main>
+
+<aside id="panel" hidden aria-label="Card details">
+  <div class="head">
+    <h3><a id="pTitle" target="_blank" rel="noopener"></a><small id="pSub"></small></h3>
+    <button id="close" aria-label="Close">✕</button>
+  </div>
+  <ol class="steps" id="steps"></ol>
+  <div>
+    <div class="controls">
+      <button class="primary" id="run">Run</button>
+      <button id="stopBtn">Stop</button>
+      <span class="meta" id="pMeta"></span>
+    </div>
+    <div class="stopbox" id="stopBox" hidden aria-live="polite"></div>
+  </div>
+  <div class="log" id="log"></div>
+  <div>
+    <form class="say" id="say">
+      <textarea id="msg" placeholder="Message the agent…" aria-label="Message the agent"></textarea>
+      <button class="primary">Send</button>
+    </form>
+    <div class="hint" id="sayHint"></div>
+  </div>
+</aside>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const post = (url, body = {}) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => { if (!r.ok) alert((await r.json()).error); });
+const STEPS = ['plan', 'build', 'review', 'verify', 'handoff', 'merge'];
+let data, openN = null;
+
+async function load() {
+  data = await (await fetch('/api/board')).json();
+  $('title').textContent = `Factory · ${data.project.repo}`;
+  $('projectLink').href = data.project.url;
+  $('auto').setAttribute('aria-pressed', data.auto);
+  $('auto').textContent = `Auto: ${data.auto ? 'on' : 'off'}`;
+  renderBoard();
+  if (openN) renderPanelHead();
+}
+
+function cardState(c) {
+  if (c.factory?.waiting) return ['wait', 'needs you'];
+  if (c.live) return ['live', c.live.agent];
+  if (c.factory?.paused) return ['', 'paused'];
+  if (c.factory) return ['', c.factory.stage];
+  return null;
+}
+
+function renderBoard() {
+  const board = $('board');
+  board.replaceChildren(...data.columns.map((name) => {
+    const cards = data.cards.filter((c) => c.status === name);
+    const col = el('section', 'column');
+    col.setAttribute('aria-label', name);
+    const h = el('h2', null, name + ' ');
+    h.append(el('span', null, cards.length));
+    const list = el('div', 'cards');
+    for (const c of cards) {
+      const b = el('button', 'card' + (c.number === openN ? ' open' : ''));
+      const top = el('div', 'top', `#${c.number}`);
+      if (c.priority) top.append(el('span', 'pill', c.priority));
+      const s = cardState(c);
+      if (s) top.append(el('span', 'pill ' + s[0], s[1]));
+      b.append(top, el('div', null, c.title));
+      if (c.live?.last) {
+        const a = el('div', 'activity');
+        a.append(el('i', 'dot'), el('span', null, c.live.last.text.split('\n')[0]));
+        b.append(a);
+      } else if (c.factory?.waiting) {
+        b.append(el('div', 'activity', c.factory.waiting.title));
+      }
+      b.onclick = () => openPanel(c.number);
+      list.append(b);
+    }
+    col.append(h, list);
+    return col;
+  }));
+}
+
+function current() { return data.cards.find((c) => c.number === openN); }
+
+function renderPanelHead() {
+  const c = current();
+  if (!c) return;
+  const f = c.factory;
+  $('pTitle').textContent = `#${c.number} ${c.title}`;
+  $('pTitle').href = c.url;
+  $('pSub').textContent = f ? `${f.change}${f.pr ? ` · PR #${f.pr}` : ''}${f.impact ? ` · ${f.impact} impact` : ''}` : 'Not started';
+  const at = f ? STEPS.indexOf(f.stage) : -1;
+  $('steps').replaceChildren(...STEPS.map((s, i) => el('li', i < at ? 'done' : i === at ? 'now' : '', s)));
+  $('pMeta').textContent = f ? `$${(f.cost || 0).toFixed(2)} · ${f.fixRounds} fix rounds` : '';
+  $('run').hidden = !!c.live || !!f?.waiting || f?.stage === 'merge';
+  $('run').textContent = f ? 'Continue' : 'Run';
+  $('stopBtn').hidden = !c.live;
+  $('sayHint').textContent = c.live ? `Goes to the ${c.live.agent} while it works.`
+    : f?.lastAgent ? `Opens a new turn with the ${f.lastAgent}; it does not move the card.` : 'Press Run first: no agent has worked on this card.';
+  renderStop(f?.waiting);
+}
+
+function renderStop(w) {
+  const box = $('stopBox');
+  box.hidden = !w;
+  if (!w) return;
+  const picks = {};
+  const answer = el('textarea');
+  answer.setAttribute('aria-label', 'Your answer');
+  answer.placeholder = w.kind === 'approve' ? 'approve, or what to change' : 'e.g. 1b 2a, all recommended, or your own words';
+  const sync = () => { answer.value = Object.entries(picks).map(([i, o]) => `${+i + 1}${o}`).join(' '); };
+  box.replaceChildren(el('h4', null, `Needs you · ${w.title}`), ...w.questions.map((q, i) => {
+    const d = el('div', 'q', `${i + 1}. ${q.type ? `[${q.type}] ` : ''}${q.text}`);
+    if (q.options?.length) {
+      const opts = el('div', 'opts');
+      q.options.forEach((o, j) => {
+        const letter = String.fromCharCode(97 + j);
+        const b = el('button', null, `${letter}) ${o}${j === q.recommended ? ' ★' : ''}`);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', 'false');
+        b.onclick = () => {
+          picks[i] = letter;
+          opts.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+          if (w.kind === 'approve') answer.value = j === 0 ? 'approve' : ''; else sync();
+          answer.focus();
+        };
+        opts.append(b);
+      });
+      d.append(opts);
+    }
+    return d;
+  }));
+  const send = el('button', 'primary', 'Send answer');
+  send.onclick = () => answer.value.trim() && post(`/api/answer?n=${openN}`, { text: answer.value.trim() });
+  const row = el('form', 'say');
+  row.style.padding = '0';
+  row.style.border = '0';
+  row.onsubmit = (e) => e.preventDefault();
+  row.append(answer, send);
+  box.append(row);
+}
+
+function addEvent(e) {
+  const d = el('div', `ev ${e.kind}${e.sub ? ' sub' : ''}`);
+  const who = e.kind === 'user' ? (e.text.startsWith('Owner answered') ? 'you' : e.agent ? `→ ${e.agent}` : 'you') : e.agent || 'factory';
+  d.append(el('span', 'who', who + (e.kind === 'start' ? ' started' : '')), e.kind === 'start' ? `· ${e.text}` : e.text);
+  const log = $('log');
+  const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.append(d);
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+
+async function openPanel(n) {
+  openN = n;
+  $('panel').hidden = false;
+  renderBoard();
+  renderPanelHead();
+  $('log').replaceChildren();
+  for (const e of await (await fetch(`/api/log?n=${n}`)).json()) addEvent(e);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+$('close').onclick = () => { openN = null; $('panel').hidden = true; renderBoard(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openN) $('close').onclick(); });
+$('run').onclick = () => post(`/api/run?n=${openN}`);
+$('stopBtn').onclick = () => post(`/api/stop?n=${openN}`);
+$('auto').onclick = () => post('/api/auto', { on: !data.auto });
+$('say').onsubmit = (e) => {
+  e.preventDefault();
+  const text = $('msg').value.trim();
+  if (!text) return;
+  $('msg').value = '';
+  post(`/api/message?n=${openN}`, { text });
+};
+$('msg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('say').requestSubmit(); } };
+
+let pending;
+const es = new EventSource('/api/events');
+es.onmessage = (m) => {
+  const msg = JSON.parse(m.data);
+  if (msg.type === 'event') {
+    if (msg.n === openN) addEvent(msg.e);
+    const c = data?.cards.find((x) => x.number === msg.n);
+    if (c?.live && msg.e.kind !== 'start') { c.live.last = msg.e; renderBoard(); }
+  }
+  if (msg.type === 'board' || msg.e?.kind === 'start' || msg.e?.kind === 'stop') { clearTimeout(pending); pending = setTimeout(load, 300); }
+};
+load();
+</script>
+</body>
+</html>
