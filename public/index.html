@@ -9,20 +9,20 @@
 <meta name="theme-color" content="#E3EBF6">
 <script>if (localStorage.getItem('factory-theme') === 'dark') document.documentElement.classList.add('dark');</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700;800&family=Atkinson+Hyperlegible+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
   /* The command menu look: navy ink on pale blue. Red only means "waiting on you"; yellow only means merged. */
   :root {
     --bg: #E3EBF6; --band: rgba(255,255,255,.45); --top: #FFFFFF; --card: #FFFFFF; --ink: #0B2447; --sub: #3E5D8C; --sub2: #2A4A78; --well: #E3EBF6; --well2: #CBD8EA;
     --sel: #0B2447; --onsel: #FFFFFF; --onselsub: #C9D7EE; --liveonsel: #6FD3AE; --red: #C42B1C; --onred: #FFFFFF; --redbg: #FDE8E5; --yellow: #FFD84D; --onyellow: #0B2447; --live: #0F7356;
-    --P: #1F5FD1; --B: #9A5B00; --R: #7A3FB0; --V: #0F7356; --onav: #FFFFFF; --bar: #0B2447; --onbar: #C9D7EE; --shade: rgba(11,36,71,.16);
-    font: 15px/1.4 'Atkinson Hyperlegible Next', system-ui, sans-serif; color: var(--ink);
+    --P: #1F5FD1; --B: #9A5B00; --R: #7A3FB0; --V: #0F7356; --onav: #FFFFFF; --bar: #0B2447; --onbar: #C9D7EE; --redsub: #8A3A2E; --shade: rgba(11,36,71,.16);
+    font: 16px/1.5 'Atkinson Hyperlegible Next', system-ui, sans-serif; color: var(--ink);
     background: linear-gradient(115deg, transparent 0 16%, var(--band) 16% 27%, transparent 27% 52%, var(--band) 52% 58%, transparent 58% 81%, var(--band) 81% 93%, transparent 93%) fixed, var(--bg);
   }
   :root.dark {
     --bg: #0F2D52; --band: rgba(255,255,255,.035); --top: #132F58; --card: #16396A; --ink: #EEF4FB; --sub: #B4C8E0; --sub2: #C3D3E6; --well: #0F2D52; --well2: #2A5288;
     --sel: #EEF4FB; --onsel: #0B2447; --onselsub: #2A4A78; --liveonsel: #0F7356; --red: #FF9B8E; --onred: #0F2D52; --redbg: #3B2B4D; --yellow: #F3D35C; --onyellow: #0F2D52; --live: #6FD3AE;
-    --P: #8DB4FF; --B: #F0B45A; --R: #C9A2F2; --V: #6FD3AE; --onav: #0F2D52; --bar: #081B33; --onbar: #B4C8E0; --shade: rgba(0,0,0,.3);
+    --P: #8DB4FF; --B: #F0B45A; --R: #C9A2F2; --V: #6FD3AE; --onav: #0F2D52; --bar: #081B33; --onbar: #B4C8E0; --redsub: #F0C9CF; --shade: rgba(0,0,0,.3);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -30,10 +30,12 @@
   button { font: inherit; color: inherit; cursor: pointer; border: 0; padding: 0; background: none; text-align: left; }
   a { color: inherit; }
   :focus-visible { outline: 3px solid var(--P); outline-offset: 3px; }
+  :is(.shead, .keys, .cmsg) :focus-visible { outline-color: #fff; }
   h1, h2, h3, h4, p, ul, ol { margin: 0; padding: 0; }
+  h1, h2, h3, h4 { line-height: 1.2; }
   ul, ol { list-style: none; }
-  .mono { font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 13px; }
-  .sub { color: var(--sub); font-size: 13px; }
+  .mono { font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 14px; }
+  .sub { color: var(--sub); font-size: 14px; }
   .soft { color: var(--sub); }
   .soft2 { color: var(--sub2); }
   .num { font-variant-numeric: tabular-nums; }
@@ -49,23 +51,24 @@
   .plate { display: flex; background: var(--card); color: var(--ink); transition: background-color .25s ease-out, color .25s ease-out; }
   .plate.wait { background: var(--redbg); }
   .plate.wait .note { color: var(--red); font-weight: 700; }
+  :is(.plate.wait, .turn) .sub { color: var(--redsub); }
   .plate.q { background: var(--well); }
   /* The one cursor: the item it is on fills with ink and gets a chevron */
   .plate.sel, .row.on > .lift > .plate { background: var(--sel); color: var(--onsel); transition: none; }
   :is(.plate.sel, .row.on > .lift > .plate) :is(.sub, .note) { color: var(--onselsub); }
   .row { position: relative; padding-left: 16px; }
-  .chev { position: absolute; left: -3px; top: 50%; margin-top: -10px; opacity: 0; color: var(--ink); transition: opacity .12s; }
+  .chev { position: absolute; left: -2px; top: 50%; margin-top: -10px; opacity: 0; color: var(--ink); transition: opacity .12s; }
   .row:hover > .chev, .row:focus-within > .chev, .row.on > .chev { opacity: 1; }
   .row.on > .chev { animation: nudge 1.2s ease-in-out infinite; }
-  .tabc { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); flex: none; height: 28px; padding: 0 14px 0 16px; display: flex; align-items: center; background: var(--sel); color: var(--onsel); font-weight: 800; font-size: 14px; }
+  .tabc { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); flex: none; height: 28px; padding: 0 12px 0 16px; display: flex; align-items: center; background: var(--sel); color: var(--onsel); font-weight: 800; font-size: 14px; }
   .tabc.you { background: var(--red); color: var(--onred); }
   .tabc.merged { background: var(--yellow); color: var(--onyellow); }
   .row.on > .lift > .plate .tabc:not(.you):not(.merged) { background: var(--card); color: var(--ink); }
-  .new { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; color: var(--ink); margin-right: 6px; }
+  .new { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; color: var(--ink); margin-right: 8px; }
   .new::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .row.on .new { color: var(--onsel); }
   .av { flex: none; border-radius: 50%; color: var(--onav); display: flex; align-items: center; justify-content: center; font-weight: 800; width: 32px; height: 32px; }
-  .av.s { width: 20px; height: 20px; font-size: 11px; }
+  .av.s { width: 20px; height: 20px; font-size: 12px; }
   .av.m { width: 22px; height: 22px; font-size: 12px; }
   .av.l { width: 44px; height: 44px; font-size: 20px; }
   .av.P { background: var(--P); } .av.B { background: var(--B); } .av.R { background: var(--R); } .av.V { background: var(--V); } .av.Y { background: var(--red); color: var(--onred); }
@@ -73,37 +76,37 @@
   .bar > i { display: block; height: 100%; background: var(--ink); }
   .bar.P > i { background: var(--P); } .bar.B > i { background: var(--B); } .bar.R > i { background: var(--R); } .bar.V > i { background: var(--V); } .bar.live > i { background: var(--live); }
   .row.on .bar { background: rgba(128,150,190,.45); } .row.on .bar > i { background: var(--liveonsel); }
-  .ring { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2.5px solid var(--red); color: var(--red); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; }
+  .ring { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2.5px solid var(--red); color: var(--red); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; }
   .row.on .ring { border-color: currentColor; color: inherit; }
 
   /* Buttons: one filled pill per view, then a quiet one, then a link */
-  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 22px; font-weight: 700; background: var(--sel); color: var(--onsel); border-radius: 999px; text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 24px; font-weight: 700; background: var(--sel); color: var(--onsel); border-radius: 999px; text-decoration: none; }
   .btn.two { background: var(--well2); color: var(--ink); }
   .btn.small { min-height: 40px; padding: 0 16px; font-size: 14px; }
   .btn:disabled { opacity: .5; cursor: default; }
-  button.link { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; padding: 0 4px; }
+  button.link, .link { font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; padding: 0 4px; }
   .bl { display: inline-block; filter: drop-shadow(0 2px 0 var(--shade)); }
   .bl:active { transform: translateY(1px); filter: none; }
   .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--liveonsel); }
-  .note .dot { background: var(--live); margin-right: 6px; vertical-align: 1px; }
+  .note .dot { background: var(--live); margin-right: 8px; vertical-align: 1px; }
 
   /* Layout */
-  .top { display: flex; align-items: center; gap: 24px; padding: 14px 32px; background: var(--top); }
+  .top { display: flex; align-items: center; gap: 24px; padding: 16px 32px; background: var(--top); }
   .top h1 { font-size: 24px; line-height: 1; font-weight: 800; letter-spacing: -0.01em; }
   .top h1 a { text-decoration: none; }
   .top .bar { background: var(--well2); width: 120px; height: 8px; }
-  .zone { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; padding: 20px 32px 8px 16px; }
-  .crew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 0; align-content: start; margin-top: 30px; }
-  .board { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 24px 16px; }
-  .cols { display: grid; grid-template-columns: repeat(7, minmax(168px, 1fr)); gap: 12px; min-width: 1240px; }
+  .zone { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; padding: 24px 32px 8px 16px; }
+  .crew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 0; align-content: start; margin-top: 32px; }
+  .board { flex: 1; min-height: 0; overflow: auto; padding: 16px 32px 24px 16px; }
+  .cols { display: grid; grid-template-columns: repeat(7, minmax(168px, 1fr)); gap: 16px; min-width: 1280px; }
   .colhead { display: flex; align-items: center; gap: 8px; margin: 0 0 4px 16px; }
   .colhead h3 { font-size: 16px; font-weight: 800; }
   .ctop { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; }
   .ctop > * { margin-top: 8px; } .ctop > .av { margin-top: 6px; } .ctop > .tabc { margin-top: 0; }
-  .keys { display: flex; align-items: center; gap: 24px; padding: 10px 32px; background: var(--bar); color: var(--onbar); font-size: 14px; }
+  .keys { display: flex; align-items: center; gap: 24px; padding: 12px 32px; background: var(--bar); color: var(--onbar); font-size: 14px; }
   .helpline { color: #fff; }
-  kbd { min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: #fff; color: #0B2447; display: inline-flex; align-items: center; justify-content: center; font: 800 13px 'Atkinson Hyperlegible Next', sans-serif; margin-right: 8px; }
-  .stack { display: flex; flex-direction: column; gap: 10px; }
+  kbd { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: #fff; color: #0B2447; display: inline-flex; align-items: center; justify-content: center; font: 800 12px 'Atkinson Hyperlegible Next', sans-serif; margin-right: 8px; }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
   .card.dragging { opacity: .4; }
 
   /* The side menu: a diagonal edge with a stripe in the station's colour, over a pale veil */
@@ -115,18 +118,19 @@
   .stripe { height: 100%; background: var(--sel); clip-path: polygon(84px 0, 100% 0, 100% 100%, 0 100%); }
   .stripe.P { background: var(--P); } .stripe.B { background: var(--B); } .stripe.R { background: var(--R); } .stripe.V { background: var(--V); } .stripe.Y { background: var(--red); }
   .sidein { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--card); clip-path: polygon(102px 0, 100% 0, 100% 100%, 18px 100%); }
-  .shead { background: var(--bar); color: #fff; padding: 16px 32px 18px 128px; display: flex; flex-direction: column; gap: 12px; }
+  .shead { background: var(--bar); color: #fff; padding: 16px 32px 16px 128px; display: flex; flex-direction: column; gap: 12px; }
   .shead h2 { font-size: 24px; line-height: 1.15; font-weight: 800; }
   .shead h2 a { text-decoration: none; }
   .shead .sub { color: var(--onbar); font-size: 14px; margin-top: 4px; }
   .close { display: flex; align-items: center; min-height: 40px; color: var(--onbar); font-size: 14px; }
-  .sbody { flex: 1; min-height: 0; overflow: auto; padding: 20px 32px 32px 112px; display: flex; flex-direction: column; gap: 24px; }
+  .sbody { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px 32px 112px; display: flex; flex-direction: column; gap: 24px; }
   .sbody > section { animation: fade .22s ease-out; }
+  .sbody p { max-width: 65ch; }
   .track { display: flex; gap: 4px; }
-  .seg { flex: 1; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); padding: 5px 14px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.1); color: var(--onbar); }
+  .seg { flex: 1 1 auto; white-space: nowrap; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); padding: 4px 16px; font-size: 14px; font-weight: 700; background: rgba(255,255,255,.1); color: var(--onbar); }
   .seg.done { background: rgba(255,255,255,.24); color: #fff; }
   .seg.now { background: #fff; color: #0B2447; }
-  .turn { background: var(--redbg); margin: 0 -32px 0 -112px; padding: 20px 32px 24px 112px; display: flex; flex-direction: column; gap: 14px; }
+  .turn { background: var(--redbg); margin: 0 -32px 0 -112px; padding: 24px 32px 24px 112px; display: flex; flex-direction: column; gap: 16px; }
   .turn h3 { font-size: 20px; line-height: 1.2; font-weight: 800; }
   .turn.ready { background: var(--well); }
   .eyebrow { color: var(--red); font-weight: 700; font-size: 14px; }
@@ -134,53 +138,56 @@
   .opts { background: var(--card); border-radius: 22px; padding: 8px 8px 8px 0; display: flex; flex-direction: column; gap: 2px; }
   .opts .lift { filter: none !important; transform: none !important; }
   .opts .plate:not(.sel) { background: transparent; }
-  .opt { align-items: center; gap: 12px; padding: 10px 20px 10px 22px; }
+  .opt { align-items: center; gap: 12px; padding: 12px 24px; }
   .tabs { display: flex; gap: 4px; }
-  .tb { border-radius: 999px; min-height: 40px; padding: 0 18px; font-weight: 700; background: var(--well); color: var(--sub2); }
+  .tb { border-radius: 999px; min-height: 40px; padding: 0 16px; font-weight: 700; background: var(--well); color: var(--sub2); }
   .tb[aria-selected="true"] { background: var(--sel); color: var(--onsel); }
-  h4 { font-size: 15px; font-weight: 800; }
-  .line { display: flex; gap: 10px; align-items: flex-start; }
+  h4 { font-size: 16px; font-weight: 800; }
+  .line { display: flex; gap: 12px; align-items: flex-start; }
   .line .t { white-space: pre-wrap; overflow-wrap: anywhere; }
   .line .mono { color: var(--sub); padding-top: 2px; }
   .line.done { color: var(--sub); }
   .line.subagent { padding-left: 32px; }
-  .sys { font-size: 13px; color: var(--sub); padding-left: 32px; overflow-wrap: anywhere; }
+  .sys { font-size: 14px; color: var(--sub); padding-left: 34px; overflow-wrap: anywhere; }
   .err { color: var(--red); font-weight: 700; }
-  .code { display: flex; align-items: center; gap: 12px; background: var(--well); padding: 6px 6px 6px 16px; border-radius: 999px; }
+  .code { display: flex; align-items: center; gap: 12px; background: var(--well); padding: 4px 4px 4px 16px; border-radius: 999px; }
   textarea { width: 100%; font: inherit; color: var(--ink); border: 0; background: var(--well); box-shadow: inset 0 2px 0 var(--well2); padding: 12px 16px; resize: vertical; min-height: 72px; border-radius: 16px; }
   textarea::placeholder { color: var(--sub); }
   label { font-weight: 700; }
-  .mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; background: var(--well); color: var(--sub); }
+  .mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; background: var(--well); color: var(--sub); }
   .mark.ok { background: var(--live); color: var(--onav); }
   .mark.mid { background: var(--well2); color: var(--ink); }
-  .box { flex: none; width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; background: var(--well); box-shadow: inset 0 2px 0 var(--well2); }
+  .box { flex: none; width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; background: var(--well); box-shadow: inset 0 2px 0 var(--well2); }
   .box.ok { background: var(--sel); color: var(--onsel); box-shadow: none; }
-  .chip { display: inline-flex; gap: 6px; background: var(--well); padding: 3px 12px; font-size: 13px; border-radius: 999px; }
+  .chip { display: inline-flex; gap: 8px; background: var(--well); padding: 4px 12px; font-size: 14px; border-radius: 999px; }
   .st-ok { color: var(--live); } .st-you { color: var(--red); } .st-idle { color: var(--sub2); }
-  .empty { padding: 18px 24px; background: var(--card); color: var(--sub2); }
+  .empty { padding: 16px 24px; background: var(--card); color: var(--sub2); }
 
   /* Asking before something that can't be undone: a message box and a small two-choice menu */
   .confirm { position: fixed; inset: auto 32px 28px auto; margin: 0; width: min(648px, calc(100% - 32px)); padding: 0; border: 0; background: none; overflow: visible; animation: rise2 .18s ease-out; }
   .confirm form { display: flex; align-items: flex-end; gap: 12px; }
-  .cmsg { flex: 1; background: var(--bar); color: #fff; padding: 16px 22px; border-radius: 18px; font-weight: 700; }
+  .cmsg { flex: 1; background: var(--bar); color: #fff; padding: 16px 24px; border-radius: 18px; font-weight: 700; }
   .cbox { width: 210px; padding: 8px 8px 8px 0; box-shadow: 0 8px 24px rgba(11,36,71,.25); }
-  .cbox .plate { padding: 9px 18px; font-weight: 700; }
+  .cbox .plate { padding: 8px 16px; font-weight: 700; }
   .cbox .row:focus-within .plate { background: var(--sel); color: var(--onsel); }
 
   #toast { inset: auto auto 64px 50%; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: none; max-width: 90%; filter: drop-shadow(0 8px 16px rgba(11,36,71,.3)); animation: rise .2s ease-out; }
-  #toast > span { display: block; background: var(--sel); color: var(--onsel); font-weight: 700; padding: 12px 28px; border-radius: 24px; }
+  #toast > span { display: block; background: var(--sel); color: var(--onsel); font-weight: 700; padding: 12px 24px; border-radius: 24px; }
 
   @keyframes pulse { 50% { opacity: .3; } }
   .pulse { animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes nudge { 50% { transform: translateX(3px); } }
+  @keyframes nudge { 50% { transform: translateX(2px); } }
   @keyframes slide { from { transform: translateX(55%); opacity: 0; } }
   @keyframes fade { from { opacity: 0; } }
   @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
   @keyframes rise2 { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { *, *::backdrop { animation: none !important; transition: none !important; } }
 
+  @media (pointer: coarse) { .tb, .btn.small, .close, .code .btn { min-height: 44px; } }
+  /* Narrower screens: the help line gets the whole bar */
+  @media (max-width: 1100px) { .keys > span:not(.helpline) { display: none; } }
   @media (max-width: 900px) {
-    .zone { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 16px 16px 8px 0; }
+    .zone { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .zone > section:last-child { order: -1; }
     .crew { margin-top: 0; }
     .crew .mono { display: none; }
@@ -188,6 +195,9 @@
   @media (max-width: 720px) {
     body { height: auto; min-height: 100vh; overflow: visible; }
     .top { flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; }
+    .zone { padding: 16px 16px 8px 0; }
+    .zone .cut { white-space: normal; }
+    .seg .mins { display: none; }
     .top .bar { display: none; }
     .board { overflow-x: auto; padding: 16px 16px 24px 0; scroll-snap-type: x mandatory; }
     .cols { grid-template-columns: repeat(7, 76vw); min-width: 0; width: max-content; }
@@ -196,11 +206,12 @@
     #toast { bottom: 24px; }
     .side { width: 100%; filter: none; }
     .stripe, .sidein { clip-path: none; }
-    .sidein { margin-top: 6px; height: calc(100% - 6px); }
-    .shead { padding: 14px 16px 16px; }
+    .sidein { margin-top: 8px; height: calc(100% - 8px); }
+    .shead { padding: 16px; }
     .sbody { padding: 16px 16px 32px; }
     .turn { margin: 0 -16px; padding: 16px; }
-    .tabs, .track { flex-wrap: wrap; }
+    .tabs { flex-wrap: wrap; }
+    .seg { padding: 4px 8px 4px 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .code { border-radius: 16px; flex-wrap: wrap; }
     .confirm { inset: auto 16px 16px; width: auto; }
     .confirm form { flex-wrap: wrap; }
@@ -219,14 +230,14 @@
   <span class="bar live" id="spendbar" hidden><i></i></span>
   <strong class="num" id="spend" style="font-size: 14px"></strong>
   <button class="btn two small" id="notify" hidden>Turn on notifications</button>
-  <button class="btn two small" id="theme"></button>
+  <button class="link" id="theme"></button>
   <span class="bl"><button class="btn" id="auto" aria-pressed="false" title="Take the next Inbox card on its own; each agent works on one card at a time"></button></span>
 </header>
 
 <div class="zone">
   <section aria-label="Crew" class="crew" id="crew"></section>
   <section aria-label="Your turn">
-    <div style="display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 8px 24px">
+    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 8px 16px">
       <h2 style="font-size: 16px; font-weight: 800">Your turn</h2>
       <span class="soft2" style="font-size: 14px" id="deskhint"></span>
     </div>
@@ -326,13 +337,13 @@ function cardEl(c) {
   const tab = desk ? ['You', 'you'] : c.column === 'Done' ? ['Merged', 'merged'] : c.progress ? [`${c.progress.done}/${c.progress.total}`, ''] : null;
   const who = c.working || c.queued ? c.agent : null;
   const el = navRow(`c${c.number}`, `#/card/${c.number}`,
-    h('span', { class: `slant plate ${desk ? 'wait' : ''}`, style: 'flex-direction: column; gap: 4px; padding: 0 0 10px 18px' },
+    h('span', { class: `slant plate ${desk ? 'wait' : ''}`, style: 'flex-direction: column; gap: 4px; padding: 0 0 12px 16px' },
       h('span', { class: 'sub ctop' }, who ? av(who, 's') : null, h('strong', {}, `#${c.number}`), c.priority ? h('span', {}, c.priority) : null,
         h('span', { class: 'grow' }), tab ? h('span', { class: `tabc num ${tab[1]}` }, tab[0]) : null),
-      h('strong', { style: 'font-size: 15px; line-height: 1.25; padding-right: 16px' }, c.title),
+      h('strong', { style: 'font-size: 16px; line-height: 1.25; padding-right: 16px' }, c.title),
       h('span', { class: 'sub note', style: 'padding-right: 16px' }, isNew(c) ? h('span', { class: 'new' }, 'New') : null,
         c.working ? h('span', { class: 'dot pulse' }) : null, h('span', { class: 'nt' }, noteOf(c))),
-      c.progress && who ? h('span', { class: `bar ${AGENT[who].k}`, style: 'height: 5px; margin: 2px 20px 0 0' }, h('i', { style: `width: ${pct(c.progress)}` })) : null),
+      c.progress && who ? h('span', { class: `bar ${AGENT[who].k}`, style: 'height: 6px; margin: 4px 16px 0 0' }, h('i', { style: `width: ${pct(c.progress)}` })) : null),
     { 'data-n': c.number });
   if (c.column === 'Inbox') {
     const a = el.querySelector('a');
@@ -360,16 +371,16 @@ function crewEl(a) {
   const A = AGENT[a.name];
   const job = board.cards.find((c) => c.number === a.card);
   return navRow(`a-${a.name}`, `#/agent/${a.name}`,
-    h('span', { class: 'slant plate', style: 'flex-direction: column; gap: 8px; padding: 12px 22px 14px' },
-      h('span', { style: 'display: flex; align-items: center; gap: 10px' }, av(a.name),
+    h('span', { class: 'slant plate', style: 'flex-direction: column; gap: 8px; padding: 12px 24px 16px' },
+      h('span', { style: 'display: flex; align-items: center; gap: 12px' }, av(a.name),
         h('span', { class: 'grow' },
           h('span', { style: 'display: flex; align-items: baseline; gap: 12px' }, h('strong', { style: 'font-size: 16px; line-height: 1.2' }, A.name), h('span', { class: 'grow' }),
             h('span', { class: 'mono sub cut', style: 'max-width: 60%' }, a.card != null ? a.doing : '')),
           h('span', { class: 'sub cut', style: 'display: block; font-size: 14px' },
             a.card != null ? `${A.verb} #${a.card} ${a.title || ''}` : 'Free', a.queue ? ` · ${a.queue} in line` : ''))),
-      h('span', { style: 'display: flex; align-items: center; gap: 10px' },
+      job?.progress && h('span', { style: 'display: flex; align-items: center; gap: 12px' },
         h('span', { class: `bar grow ${A.k}` }, h('i', { style: `width: ${pct(job?.progress)}` })),
-        h('strong', { class: 'num', style: 'font-size: 14px; min-width: 40px; text-align: right' }, job?.progress ? `${job.progress.done}/${job.progress.total}` : ''))));
+        h('strong', { class: 'num', style: 'font-size: 14px; min-width: 40px; text-align: right' }, `${job.progress.done}/${job.progress.total}`))));
 }
 
 function deskEl(c) {
@@ -377,11 +388,10 @@ function deskEl(c) {
   const title = !w ? `Merge PR #${c.pr}` : w.kind === 'approve' ? 'Approve the plan' : w.title;
   const glyph = !w ? '↗' : w.kind === 'approve' ? '✓' : '?';
   return navRow(`d${c.number}`, `#/card/${c.number}`,
-    h('span', { class: 'pill plate', style: 'align-items: center; gap: 12px; padding: 10px 14px 10px 28px' },
-      h('span', { class: 'grow' }, h('strong', { style: 'display: block; font-size: 17px; line-height: 1.25' }, title),
+    h('span', { class: 'pill plate', style: 'align-items: center; gap: 12px; padding: 12px 16px 12px 24px' },
+      h('span', { class: 'grow' }, h('strong', { style: 'display: block; font-size: 18px; line-height: 1.25' }, title),
         h('span', { class: 'sub cut', style: 'display: block; font-size: 14px' }, `#${c.number} ${c.title}${c.impact ? `, ${c.impact} impact` : ''}`)),
-      h('span', { class: 'ring', 'aria-hidden': 'true' }, glyph)),
-    { style: 'padding-left: 24px' });
+      h('span', { class: 'ring', 'aria-hidden': 'true' }, glyph)));
 }
 
 function renderBoard() {
@@ -389,7 +399,7 @@ function renderBoard() {
   $('crew').replaceChildren(...board.crew.map(crewEl));
   const mine = board.cards.filter(onDesk);
   $('desk').replaceChildren(...(mine.length ? mine.map(deskEl)
-    : [h('div', { style: 'padding-left: 24px' }, h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'Nothing needs you.'), h('br'),
+    : [h('div', { style: 'padding-left: 16px' }, h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'Nothing needs you.'), h('br'),
       'The crew carries on. A plan, a question or a PR lands here when it needs you.'))]));
   $('deskhint').textContent = mine.length ? 'Agents moved on meanwhile' : '';
   $('cols').replaceChildren(...board.columns.map((name) => {
@@ -406,7 +416,7 @@ function renderBoard() {
     const st = STATION[name];
     return h('section', { 'aria-label': name, style: 'min-width: 0' },
       h('div', { class: 'colhead' }, st ? av(st, 'm') : null, h('h3', {}, name), h('strong', { class: 'soft2' }, cards.length)),
-      h('p', { class: 'soft2', style: 'margin: 0 0 12px 16px; font-size: 13px' }, HINT[name]), list);
+      h('p', { class: 'soft2', style: 'margin: 0 0 12px 16px; font-size: 14px' }, HINT[name]), list);
   }));
   if (had?.startsWith('nav-')) $(had)?.focus({ preventScroll: true });
   setCur(cur);
@@ -512,7 +522,7 @@ function askBox(c) {
     (q.options || []).forEach((o, j) => opts.append(h('div', { class: 'row' }, chev(),
       h('button', { class: 'lift', type: 'button', role: 'radio', onclick: () => { picks[i] = String.fromCharCode(97 + j); paint(); fill(); } },
         h('span', { class: 'slant plate opt' }, h('span', { class: 'grow' }, h('strong', {}, `${String.fromCharCode(97 + j)}) `), o),
-          j === q.recommended ? h('span', { class: 'tabc pill', style: 'clip-path: none; font-size: 13px; padding: 0 14px' }, 'Recommended') : null)))));
+          j === q.recommended ? h('span', { class: 'tabc pill', style: 'clip-path: none; font-size: 12px; padding: 0 12px' }, 'Recommended') : null)))));
     paint();
     return h('div', { class: 'stack' }, h('p', { style: 'white-space: pre-wrap' }, `${w.questions.length > 1 ? `${i + 1}. ` : ''}${q.type ? `[${q.type}] ` : ''}${q.text}`), q.options?.length ? opts : null);
   });
@@ -537,7 +547,7 @@ function mergeBox(c) {
   return h('section', { class: 'turn' },
     h('span', { class: 'eyebrow' }, 'Your turn: only you merge'),
     h('h3', {}, `PR #${c.pr} is ready to merge`),
-    h('ul', { class: 'stack', style: 'gap: 6px' },
+    h('ul', { class: 'stack', style: 'gap: 8px' },
       h('li', { class: 'line' }, h('span', { class: 'mark ok', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('strong', {}, 'Reviewed: '), c.review || 'clean')),
       h('li', { class: 'line' }, h('span', { class: 'mark ok', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('strong', {}, 'Verified: '), c.verified || 'passed')),
       h('li', { class: 'line' }, h('span', { class: `mark ${ci[0]}`, 'aria-hidden': 'true' }, ci[1]), h('span', {}, h('strong', {}, 'CI: '), c.ci || 'checking'))),
@@ -582,7 +592,7 @@ function sessionBox(c, k, log) {
       canRun ? h('button', { class: 'btn two small', onclick: () => api(`/api/run?n=${n}`).then(() => flash(`#${n} carries on.`)) }, c.stage ? 'Continue' : 'Run') : null,
       c.working || c.queued ? h('button', { class: 'btn two small', onclick: () => api(`/api/stop?n=${n}`).then(() => flash(`#${n} is paused. Its work is kept.`)) }, 'Pause') : null),
     c.resume ? h('div', { class: 'code' }, h('span', { class: 'mono grow cut', title: c.resume }, c.resume),
-      h('button', { class: 'btn two', style: 'min-height: 34px; padding: 0 16px; font-size: 14px', onclick: async () => { await navigator.clipboard.writeText(c.resume); flash('Copied. Paste it in a terminal to take over this session.'); } }, 'Copy command')) : null,
+      h('button', { class: 'btn two small', onclick: async () => { await navigator.clipboard.writeText(c.resume); flash('Copied. Paste it in a terminal to take over this session.'); } }, 'Copy command')) : null,
     feed,
     c.column === 'Done' ? null : h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); say(false); } },
       h('label', { for: 'msg' }, `Message the ${A.name}`), msg,
@@ -612,17 +622,17 @@ async function cardSide(n) {
   const spent = (agent) => (c.timeline || []).filter((t) => t.agent === agent).reduce((s, t) => s + (t.end - t.start), 0);
   const k = c.agent || c.lastAgent || 'planner';
   const head = [
-    h('div', { style: 'display: flex; align-items: flex-start; gap: 14px' },
+    h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' },
       h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, h('a', { href: c.url, target: '_blank', rel: 'noopener' }, `#${c.number} ${c.title}`)),
         h('p', { class: 'sub' }, [c.change, c.impact && `${c.impact} impact`, c.pr && `PR #${c.pr}`, c.stage && money(c.cost), c.fixRounds && `${c.fixRounds} fix rounds`].filter(Boolean).join(' · ') || 'In the Inbox')),
       closeBtn()),
     c.stage ? h('ol', { class: 'track', 'aria-label': 'Stations' }, order.map((name, i) => {
       const t = STATION[name] !== 'you' && spent(STATION[name]);
-      return h('li', { class: `seg ${c.column === 'Done' || i < at ? 'done' : i === at ? 'now' : ''}`, 'aria-current': i === at ? 'step' : null }, name, t ? ` · ${mins(t)}` : '');
+      return h('li', { class: `seg ${c.column === 'Done' || i < at ? 'done' : i === at ? 'now' : ''}`, 'aria-current': i === at ? 'step' : null }, name, t ? h('span', { class: 'mins' }, ` · ${mins(t)}`) : null);
     })) : null];
 
   const body = h('div', { class: 'sbody' });
-  if (!c.stage) body.append(h('section', { class: 'stack', style: 'gap: 14px' },
+  if (!c.stage) body.append(h('section', { class: 'stack', style: 'gap: 16px' },
     h('p', {}, board.auto ? 'Nobody has started this one. The Planner takes the top card of the Inbox when it’s free.' : 'Nobody has started this one. Auto is off, so it waits for you.'),
     h('div', {}, bl(h('button', { class: 'btn', onclick: () => api(`/api/run?n=${n}`).then(() => flash(`#${n} goes to the Planner.`)) }, 'Start it now')))));
   if (c.error) body.append(h('section', { class: 'stack' }, h('h4', { class: 'err' }, 'Stopped on an error'), h('p', { class: 'mono', style: 'white-space: pre-wrap' }, c.error)));
@@ -631,19 +641,19 @@ async function cardSide(n) {
   if (c.stage && turn && !more) {
     body.append(h('section', { class: 'stack', style: 'gap: 2px' },
       h('div', { class: 'line', style: 'align-items: center' }, av(k, 'm'), h('span', { class: 'grow soft2' }, `The ${AGENT[k].name} moved on to other cards while it waits for you.`)),
-      h('div', { style: 'padding-left: 28px' }, h('button', { class: 'link', onclick: () => { more = true; render(); } }, 'Show the session, plan and evidence'))));
+      h('div', { style: 'padding-left: 34px' }, h('button', { class: 'link', onclick: () => { more = true; render(); } }, 'Show the session, plan and evidence'))));
   } else if (c.stage) {
     const draw = () => {
       if (tab === 'plan') {
         if (!c.tasks.length && !c.proposal) return h('p', { class: 'soft2' }, 'The Planner is writing the spec.');
         const done = c.tasks.filter((t) => t.done).length;
-        return h('section', { class: 'stack', style: 'gap: 20px' },
+        return h('section', { class: 'stack', style: 'gap: 24px' },
           c.proposal ? h('p', {}, c.proposal) : null,
           c.tasks.length ? h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, `${done} of ${c.tasks.length} tasks done`),
             c.tasks.map((t, i) => h('div', { class: `line ${t.done ? 'done' : ''}` }, h('span', { class: `box ${t.done ? 'ok' : ''}`, 'aria-label': t.done ? 'done' : 'to do' }, t.done ? '✓' : ''),
               h('span', { class: 'grow' }, t.text, !t.done && i === done && c.working ? h('span', { class: 'sub' }, ' now') : null)))) : null,
           c.qa.length ? h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, `QA matrix, ${c.qa.length} cases`),
-            h('div', { style: 'display: flex; flex-wrap: wrap; gap: 6px' }, c.qa.map((q) => h('span', { class: 'chip' }, h('strong', {}, q.id), q.text, q.check ? h('span', { class: 'sub' }, q.check) : null)))) : null);
+            h('div', { style: 'display: flex; flex-wrap: wrap; gap: 8px' }, c.qa.map((q) => h('span', { class: 'chip' }, h('strong', {}, q.id), q.text, q.check ? h('span', { class: 'sub' }, q.check) : null)))) : null);
       }
       if (tab === 'evidence') return c.evidence ? h('pre', { style: 'white-space: pre-wrap; margin: 0; font: inherit' }, c.evidence)
         : h('p', { class: 'soft2' }, 'The Verifier fills this in: each case with its proof, then a score. It goes into the PR description too.');
@@ -661,13 +671,13 @@ async function agentSide(name) {
   const [c, log] = a.card != null ? await Promise.all([api(`/api/card?n=${a.card}`), api(`/api/log?n=${a.card}`)]) : [null, []];
   openN = a.card;
   const queue = board.cards.filter((x) => x.queued && x.agent === name);
-  const head = h('div', { style: 'display: flex; align-items: flex-start; gap: 14px' }, av(name, 'l'),
+  const head = h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' }, av(name, 'l'),
     h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, A.name), h('p', { class: 'sub' }, `${a.model}, ${a.effort} effort. ${c ? `${A.verb} #${c.number} ${c.title}` : 'Free'}`)),
     closeBtn());
   const draw = () => {
     if (tab === 'queue') return h('section', { class: 'stack', style: 'gap: 8px; margin-left: -16px' }, queue.length
       ? queue.map((q) => h('div', { class: 'row' }, chev(), h('a', { class: 'lift', href: `#/card/${q.number}` },
-        h('span', { class: 'pill plate q', style: 'align-items: center; gap: 12px; padding: 10px 24px' }, h('span', { class: 'grow' }, h('strong', { style: 'display: block' }, `#${q.number} ${q.title}`), h('span', { class: 'sub note' }, noteOf(q)))))))
+        h('span', { class: 'pill plate q', style: 'align-items: center; gap: 12px; padding: 12px 24px' }, h('span', { class: 'grow' }, h('strong', { style: 'display: block' }, `#${q.number} ${q.title}`), h('span', { class: 'sub note' }, noteOf(q)))))))
       : h('p', { class: 'soft2', style: 'padding-left: 16px' }, `Nothing else is in line for the ${A.name}.`));
     if (!c) return h('p', { class: 'soft2' }, `The ${A.name} is free. It takes the next card that needs it.`);
     return h('div', { class: 'stack', style: 'gap: 16px' }, sessionBox(c, name, log), h('div', {}, h('a', { class: 'btn two', href: `#/card/${c.number}` }, `Open #${c.number}`)));
