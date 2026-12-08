@@ -20,4 +20,4 @@ Run the `factory:verify` skill on the spec. Nobody is in this session: never wai
 - `found`: what the run turned up beyond the cases
 - `items`: the failing cases, each starting `build:` (the builder can fix it: wrong behaviour, a missing or weak test) or `plan:` (the matrix is incomplete, or a case needs the owner)
 - `evidence`: Markdown for the PR description: `x / y passed (h happy · b bad · e edge)`, a table (id, kind, case, proved by, ✓/✗/manual), and one line on what the run found
-- `summary`: one line
+- `summary`: one line on what the run proved, with no case count: the board counts the cases itself, and a count written by hand drifts from the list

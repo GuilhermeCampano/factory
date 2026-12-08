@@ -28,7 +28,7 @@ Keep everything in one file, `docs/ideas/<slug>.md`. Create it at the start and 
 ```markdown
 # <title> (<slug>)
 Idea: <the owner's own words>
-Status: <the step you are on>
+Status: <the step you are on; never a PR's or a merge's state, which goes stale>
 
 ## Brief
 ## Screens

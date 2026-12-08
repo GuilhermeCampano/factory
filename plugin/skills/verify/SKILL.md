@@ -81,4 +81,4 @@ For the run, record `ran`: what it used, a few words each (`npm test`, `dev serv
 
 Then list under `found` what the run turned up beyond the cases: problems this change didn't cause (mark them pre-existing), UX notes, and anything else the owner should know.
 
-The score is `x / y passed`, counting `pass` and `fail` cases only; `manual` cases sit outside it. Write the score and the summary last, from the final list of cases, so they match it.
+The score is `x / y passed`, counting `pass` and `fail` cases only; `manual` cases sit outside it. Write the score last, from the final list of cases, so it matches it. Keep counts out of the summary: the board counts the cases.

@@ -105,7 +105,7 @@ const state = { cards: {}, order: [], spend: {}, ...readJson(STATE, {}) };
 const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
 const today = () => new Date().toISOString().slice(0, 10);
 const overBudget = () => cfg.dailyBudgetUsd != null && (state.spend[today()] || 0) >= cfg.dailyBudgetUsd;
-let auto = false;
+let auto = !!state.auto; // survives a restart of the board
 
 function card(n) {
   if (!state.cards[n]) {
@@ -644,7 +644,7 @@ const routes = {
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
   },
-  'POST /api/auto': async (req, res) => { auto = !!(await readBody(req)).on; json(res, 200, { auto }); broadcast({ type: 'board' }); if (auto) tick(); },
+  'POST /api/auto': async (req, res) => { state.auto = auto = !!(await readBody(req)).on; save(); json(res, 200, { auto }); broadcast({ type: 'board' }); if (auto) tick(); },
   'POST /api/order': async (req, res) => { state.order = ((await readBody(req)).order || []).map(Number); save(); broadcast({ type: 'board' }); json(res, 200, { ok: true }); },
   'POST /api/run': (req, res, n) => {
     if (live.has(n)) return json(res, 409, { error: 'An agent is talking on this card: wait for it to finish.' });
