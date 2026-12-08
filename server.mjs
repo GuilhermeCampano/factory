@@ -73,10 +73,15 @@ const repo = ['--repo', cfg.repo];
 const comment = (n, body) => gh('issue', 'comment', String(n), ...repo, '--body', body);
 const label = (n, add) => gh('issue', 'edit', String(n), ...repo, add ? '--add-label' : '--remove-label', 'factory:needs-human').catch(() => {});
 await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B').catch(() => {}); // already there
+// factory:idea turns an idea into an epic: a parent issue labelled `epic`, whose sub-issues are the stories.
+// The label must exist before the skill creates the parent, or the parent lands unlabelled and Auto builds it as a story.
+await gh('label', 'create', 'epic', ...repo, '--color', '8B5CF6', '--description', 'A parent issue: its sub-issues are the stories').catch(() => {});
+// `idea` is the label epics had before; parents that still carry it count as epics.
+const isEpic = (i) => i.labels.includes('epic') || i.labels.includes('idea');
 
 const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 let issues = [];
-let ideas = [];
+let epics = [];
 async function refreshIssues() {
   const list = JSON.parse(await gh('issue', 'list', ...repo, '--state', 'open', '--limit', '500', '--json', 'number,title,url,labels,body'));
   const open = new Set(list.map((i) => i.number));
@@ -87,8 +92,8 @@ async function refreshIssues() {
     const deps = [...(i.body || '').matchAll(/^\s*Depends on:(.*)$/gim)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((d) => Number(d[1])));
     return { number: i.number, title: i.title, url: i.url, body: i.body || '', labels, priority: p ? `P${p[1]}` : '', waitsFor: deps.filter((d) => open.has(d)), dependsOn: deps };
   });
-  // An idea (factory:idea's parent issue, labelled `idea`) is not a card: its stories, its sub-issues, are.
-  ideas = await Promise.all(issues.filter((i) => i.labels.includes('idea')).map(async (i) => {
+  // An epic (factory:idea's parent issue) is not a card: its stories, its sub-issues, are.
+  epics = await Promise.all(issues.filter(isEpic).map(async (i) => {
     const subs = await gh('api', `repos/${cfg.repo}/issues/${i.number}/sub_issues`).then(JSON.parse).catch(() => []);
     return { number: i.number, title: i.title, url: i.url, body: i.body, stories: subs.map((x) => ({ number: x.number, title: x.title, closed: x.state === 'closed' })) };
   }));
@@ -103,7 +108,7 @@ const state = { cards: {}, order: [], spend: {}, ...readJson(STATE, {}) };
 const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
 const today = () => new Date().toISOString().slice(0, 10);
 const overBudget = () => cfg.dailyBudgetUsd != null && (state.spend[today()] || 0) >= cfg.dailyBudgetUsd;
-let auto = false;
+let auto = !!state.auto; // survives a restart of the board
 
 function card(n) {
   if (!state.cards[n]) {
@@ -125,7 +130,7 @@ function emit(n, e) {
   e = { at: Date.now(), ...e };
   fs.appendFileSync(path.join(DATA, 'log', `${n}.jsonl`), JSON.stringify(e) + '\n');
   const run = live.get(n);
-  if (run && ['text', 'tool', 'progress'].includes(e.kind)) run.last = e.text.split('\n')[0];
+  if (run && ['text', 'tool', 'progress'].includes(e.kind)) run.last = (e.about || e.text).split('\n')[0]; // a command's own description reads better than the command
   broadcast({ type: 'event', n, e });
 }
 function readLog(n) {
@@ -312,6 +317,8 @@ async function runAgent(c, name, prompt, { resume, talk = false } = {}) {
 
 // ---------- stops: what lands on the owner's desk ----------
 async function stop(c, title, questions = [], kind = 'questions') {
+  // Agents sometimes letter their own options ("(a) …"); the board and the comment add the letters.
+  questions = questions.map((q) => ({ ...q, options: (q.options || []).map((o) => o.replace(/^\s*\(?[a-z]\)\s+/i, '')) }));
   const lines = questions.map((q, i) =>
     `${i + 1}. ${q.type ? `[${q.type}] ` : ''}${q.text}\n${(q.options || []).map((o, j) => `   ${String.fromCharCode(97 + j)}) ${o}${j === q.recommended ? ' (recommended)' : ''}`).join('\n')}`);
   c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString() };
@@ -406,7 +413,9 @@ const STAGES = {
   },
   async verify(c) {
     if (c.answer) return ownerFix(c);
-    const r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`);
+    let r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`);
+    // A verdict with no cases leaves the evidence page empty (seen on a real run): ask once more in the same session.
+    if (r && !r.cases?.length) r = (await runAgent(c, 'verifier', 'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.', { resume: c.sessions.verifier })) || r;
     if (!r) return;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
@@ -457,7 +466,7 @@ async function drive(n) {
 function inboxCards() {
   const rank = (i) => { const k = state.order.indexOf(i.number); return k < 0 ? 1e6 : k; };
   return issues
-    .filter((i) => !state.cards[i.number] && !i.labels.includes('idea') && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
+    .filter((i) => !state.cards[i.number] && !isEpic(i) && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
     .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
 }
 
@@ -568,7 +577,7 @@ function boardView() {
       return { name, model: agents[name].model, effort: agents[name].effort, card: n ?? null, title: n != null ? state.cards[n]?.title : null, doing: n != null ? live.get(n)?.last || '' : '', queue: waiting[name].length };
     }),
     cards: cards.filter((c) => !oldDone.includes(c)),
-    ideas: ideas.map((d) => ({ ...d, body: undefined, stories: d.stories.map((x) => {
+    epics: epics.map((d) => ({ ...d, body: undefined, stories: d.stories.map((x) => {
       const card = cards.find((k) => k.number === x.number);
       return { ...x, column: card?.column || (x.closed ? 'Closed' : 'Inbox'), waitsFor: card?.waitsFor || [], dependsOn: issues.find((i) => i.number === x.number)?.dependsOn || [] };
     }) })),
@@ -578,8 +587,8 @@ function boardView() {
 function cardView(n) {
   const i = issues.find((x) => x.number === n) || { number: n };
   const c = state.cards[n];
-  const idea = ideas.find((d) => d.stories.some((x) => x.number === n));
-  const about = { body: i.body || '', idea: idea ? { number: idea.number, title: idea.title } : null, waitsForTitles: Object.fromEntries((i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || ''])) };
+  const epic = epics.find((d) => d.stories.some((x) => x.number === n));
+  const about = { body: i.body || '', epic: epic ? { number: epic.number, title: epic.title } : null, waitsForTitles: Object.fromEntries((i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || ''])) };
   if (!c) return { ...summary(i), ...about, tasks: [], qa: [], timeline: [] };
   const session = c.sessions[c.lastAgent];
   return {
@@ -613,15 +622,15 @@ const routes = {
     const { model, effort, tools, skills, mcp, prompt } = agents[name];
     json(res, 200, { name, model, effort, tools, skills, mcp, prompt });
   },
-  // An idea's page: its stories, and the brief factory:idea wrote (docs/ideas/<slug>.md, linked from the parent issue).
-  // The brief is read from the base checkout once its PR is merged, from the idea's branch before that.
-  'GET /api/idea': async (req, res, n) => {
-    const d = ideas.find((x) => x.number === n);
-    if (!d) return json(res, 404, { error: 'No such idea.' });
-    const file = d.body.match(/docs\/ideas\/[\w.-]+\.md/)?.[0];
+  // An epic's page: its stories, and the brief factory:idea wrote (docs/epics/<slug>.md, linked from the parent issue;
+  // docs/ideas/ for older epics). The brief is read from the base checkout once its PR is merged, from the epic's branch before that.
+  'GET /api/epic': async (req, res, n) => {
+    const d = epics.find((x) => x.number === n);
+    if (!d) return json(res, 404, { error: 'No such epic.' });
+    const file = d.body.match(/docs\/(?:epics|ideas)\/[\w.-]+\.md/)?.[0];
     let brief = '', ref = cfg.base || 'main';
     if (file && fs.existsSync(path.join(ROOT, file))) brief = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    else if (file) for (const r of [`origin/idea/${path.basename(file, '.md')}`, `idea/${path.basename(file, '.md')}`]) {
+    else if (file) for (const r of ['epic', 'idea'].flatMap((k) => [`origin/${k}/${path.basename(file, '.md')}`, `${k}/${path.basename(file, '.md')}`])) {
       brief = await sh('git', ['show', `${r}:${file}`]).catch(() => '');
       if (brief) { ref = r.replace(/^origin\//, ''); break; }
     }
@@ -638,7 +647,7 @@ const routes = {
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
   },
-  'POST /api/auto': async (req, res) => { auto = !!(await readBody(req)).on; json(res, 200, { auto }); broadcast({ type: 'board' }); if (auto) tick(); },
+  'POST /api/auto': async (req, res) => { state.auto = auto = !!(await readBody(req)).on; save(); json(res, 200, { auto }); broadcast({ type: 'board' }); if (auto) tick(); },
   'POST /api/order': async (req, res) => { state.order = ((await readBody(req)).order || []).map(Number); save(); broadcast({ type: 'board' }); json(res, 200, { ok: true }); },
   'POST /api/run': (req, res, n) => {
     if (live.has(n)) return json(res, 409, { error: 'An agent is talking on this card: wait for it to finish.' });

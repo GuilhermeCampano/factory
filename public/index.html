@@ -237,8 +237,8 @@
   table.md td:first-child { font-weight: 800; white-space: nowrap; }
   table.md td.ok { color: var(--live); font-weight: 800; }
   .evidence > .md > p:first-child { font-size: 18px; }
-  /* Ideas on the board, and one idea's stories as a chain */
-  /* An idea's own page, in place of the board: the brief in tabs on the left, where its stories are on the right */
+  /* Epics on the board, and one epic's stories as a chain */
+  /* An epic's own page, in place of the board: the brief in tabs on the left, where its stories are on the right */
   body.paged :is(.zone, .board, .keys) { display: none; }
   .page { flex: 1; min-height: 0; overflow: auto; padding: 32px 32px 64px; outline: none; }
   .pagein { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; animation: rise2 .26s cubic-bezier(.2,.8,.2,1) both; }
@@ -380,7 +380,7 @@
   <nav class="menu" aria-label="Pages">
     <span class="navcur" aria-hidden="true"></span>
     <a href="#/" data-nav="board">Board</a>
-    <a href="#/ideas" data-nav="ideas">Ideas<span class="count" id="ideascount" hidden></span></a>
+    <a href="#/epics" data-nav="epics">Epics<span class="count" id="epicscount" hidden></span></a>
     <a href="#/settings" data-nav="settings">Settings</a>
   </nav>
   <button class="iconbtn" id="theme" type="button"></button>
@@ -556,13 +556,15 @@ function deskEl(c) {
 function renderBoard() {
   const had = document.activeElement?.id;
   $('crew').replaceChildren(...board.crew.map(crewEl));
-  $('ideascount').hidden = !board.ideas?.length;
-  $('ideascount').textContent = board.ideas?.length || '';
+  $('epicscount').hidden = !board.epics?.length;
+  $('epicscount').textContent = board.epics?.length || '';
   paintNav();
   const mine = board.cards.filter(onDesk);
   $('desk').replaceChildren(...(mine.length ? mine.map(deskEl)
     : [h('div', { style: 'padding-left: 16px' }, h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'Nothing needs you.'), h('br'),
-      'The crew carries on. A plan, a question or a PR lands here when it needs you.'))]));
+      board.auto && board.budget != null && board.spentToday >= board.budget
+        ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way carry on; new ones start after midnight UTC.`
+        : 'The crew carries on. A plan, a question or a PR lands here when it needs you.'))]));
   $('deskhint').textContent = mine.length ? 'Agents moved on meanwhile' : '';
   $('cols').replaceChildren(...board.columns.map((name) => {
     const cards = board.cards.filter((c) => c.column === name);
@@ -588,7 +590,7 @@ function renderBoard() {
 let cur = null;
 function helpFor(id) {
   if (id.startsWith('i')) {
-    const d = board.ideas?.find((x) => `i${x.number}` === id);
+    const d = board.epics?.find((x) => `i${x.number}` === id);
     return d ? `#${d.number} ${d.title}: ${d.stories.filter((x) => x.column === 'Done' || x.closed).length} of ${d.stories.length} stories merged. Open it to see them in order.` : '';
   }
   if (id.startsWith('a-')) {
@@ -637,7 +639,7 @@ const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRig
 document.addEventListener('keydown', (e) => {
   if ($('side').open || $('confirm').open || e.altKey || e.metaKey || e.ctrlKey) return;
   if (e.target.closest('textarea,input')) return;
-  if (e.key === 'Escape' && pageKey) { location.hash = pageKey.startsWith('#/idea/') ? '#/ideas' : '#/'; return; }
+  if (e.key === 'Escape' && pageKey) { location.hash = pageKey.startsWith('#/epic/') ? '#/epics' : '#/'; return; }
   const here = $(`nav-${cur}`), dir = DIRS[e.key];
   if (dir) {
     e.preventDefault();
@@ -970,8 +972,8 @@ async function cardSide(n) {
     // "Part of" and "Depends on" lines are shown above, as links: leave them out of the issue text.
     const text = (c.body || '').replace(/^\s*(Part of #\d+\.?|Depends on:.*)\s*$/gim, '').trim();
     body.append(h('section', { class: 'stack', style: 'gap: 24px' },
-      c.idea || c.priority ? h('p', { class: 'sub' }, c.priority ? `Priority ${c.priority}` : null, c.idea && c.priority ? '. ' : null,
-        c.idea ? ['Part of ', h('a', { href: `#/idea/${c.idea.number}` }, `#${c.idea.number} ${c.idea.title}`)] : null) : null,
+      c.epic || c.priority ? h('p', { class: 'sub' }, c.priority ? `Priority ${c.priority}` : null, c.epic && c.priority ? '. ' : null,
+        c.epic ? ['Part of epic ', h('a', { href: `#/epic/${c.epic.number}` }, `#${c.epic.number} ${c.epic.title}`)] : null) : null,
       waits.length ? h('p', { class: 'enote warn' }, h('strong', {}, 'Waits for '), waits.map((d, i) => [i ? ', ' : '', h('a', { href: `#/card/${d}` }, `#${d} ${c.waitsForTitles?.[d] || ''}`)]),
         `. The Planner leaves it until ${waits.length > 1 ? 'those are' : 'it is'} closed.`) : null,
       h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, 'The issue'), text ? md(text) : h('p', { class: 'soft2' }, 'The issue has no description yet.')),
@@ -1018,22 +1020,22 @@ async function cardSide(n) {
   return panel(hue, head, body, c.column === 'Done' ? 'D' : hue || 'I');
 }
 
-// ---------- ideas: factory:idea's parent issues, each with its own page: the brief, the diagrams, the mockups and the stories ----------
+// ---------- epics: factory:idea's parent issues, each with its own page: the brief, the diagrams, the mockups and the stories ----------
 const merged = (x) => x.column === 'Done' || x.closed;
-function ideaEl(d) {
+function epicEl(d) {
   const done = d.stories.filter(merged).length;
-  return navRow(`i${d.number}`, `#/idea/${d.number}`,
+  return navRow(`i${d.number}`, `#/epic/${d.number}`,
     h('span', { class: 'slant plate', style: 'flex-direction: column; gap: 8px; padding: 12px 24px 16px' },
       h('span', { style: 'display: flex; align-items: baseline; gap: 12px' }, h('strong', { class: 'grow', style: 'font-size: 16px; line-height: 1.25' }, d.title),
         h('span', { class: 'sub num' }, `${done} of ${d.stories.length} merged`)),
       h('span', { class: 'dots', 'aria-hidden': 'true' }, d.stories.map((x) => h('i', { class: merged(x) ? 'done' : x.column === 'Inbox' ? '' : 'now', title: `#${x.number} ${x.title}: ${x.column}` })))));
 }
-// Where the idea stands: a bar, where each story is, and the stories in the order they build. Redrawn on every board update.
-function ideaProgress(d) {
+// Where the epic stands: a bar, where each story is, and the stories in the order they build. Redrawn on every board update.
+function epicProgress(d) {
   const done = d.stories.filter(merged).length;
   const where = {};
   for (const x of d.stories) { const k = merged(x) ? 'merged' : x.column === 'Inbox' ? 'not started' : `in ${x.column}`; where[k] = (where[k] || 0) + 1; }
-  return h('div', { class: 'stack', style: 'gap: 24px', id: 'ideaprogress' },
+  return h('div', { class: 'stack', style: 'gap: 24px', id: 'epicprogress' },
     h('div', { class: 'stack', style: 'gap: 8px' },
       h('p', {}, h('strong', { style: 'font-size: 20px' }, `${done} of ${d.stories.length}`), ' stories merged'),
       h('span', { class: 'bar', style: 'height: 8px' }, h('i', { style: `width: ${d.stories.length ? (100 * done) / d.stories.length : 0}%; background: var(--live)` })),
@@ -1062,18 +1064,18 @@ async function drawDiagrams(root) {
   } catch { /* offline, or a diagram it can't read */ }
 }
 const backLink = (href, label) => h('a', { class: 'link sub', href }, `‹ ${label}`);
-function ideasPage() {
-  const list = board.ideas || [];
+function epicsPage() {
+  const list = board.epics || [];
   return h('div', { class: 'pagein' },
-    h('div', { class: 'phead' }, backLink('#/', 'Board'), h('h2', {}, 'Ideas'),
-      h('p', { class: 'lede' }, 'Each idea from /factory:idea, split into stories. Its stories reach the Inbox as cards, and the idea is done when they are all merged.')),
-    h('div', { class: 'stack', style: 'gap: 12px; max-width: 720px' }, list.length ? list.map(ideaEl)
-      : h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'No ideas yet.'), h('br'), 'Run /factory:idea in the project to turn an idea into stories. They show up here.')));
+    h('div', { class: 'phead' }, backLink('#/', 'Board'), h('h2', {}, 'Epics'),
+      h('p', { class: 'lede' }, 'Each epic is an idea that /factory:idea shaped and split into stories. Its stories reach the Inbox as cards, and the epic is done when they are all merged.')),
+    h('div', { class: 'stack', style: 'gap: 12px; max-width: 720px' }, list.length ? list.map(epicEl)
+      : h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'No epics yet.'), h('br'), 'Run /factory:idea in the project to turn an idea into an epic of stories. It shows up here.')));
 }
-async function ideaPage(n) {
-  const d = await api(`/api/idea?n=${n}`).catch(() => null);
-  if (!d) return h('div', { class: 'pagein' }, h('div', { class: 'phead' }, backLink('#/ideas', 'All ideas'), h('h2', {}, `No idea #${n}`),
-    h('p', { class: 'lede' }, 'It is closed, or its issue is not labelled idea.')));
+async function epicPage(n) {
+  const d = await api(`/api/epic?n=${n}`).catch(() => null);
+  if (!d) return h('div', { class: 'pagein' }, h('div', { class: 'phead' }, backLink('#/epics', 'All epics'), h('h2', {}, `No epic #${n}`),
+    h('p', { class: 'lede' }, 'It is closed, or its issue is not labelled epic.')));
   const s = sections(d.brief), said = d.brief.match(/^Idea:\s*(.+)$/m)?.[1], status = d.brief.match(/^Status:\s*(.+)$/m)?.[1];
   const mocks = [...(s.Screens || '').matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map((m) => [m[1], m[2]]);
   // The brief's sections, in tabs. A section the skill doesn't name joins the Brief tab.
@@ -1098,7 +1100,7 @@ async function ideaPage(n) {
   };
   if (pages.length) body.append(draw());
   return h('div', { class: 'pagein' },
-    h('div', { class: 'phead' }, backLink('#/ideas', 'All ideas'),
+    h('div', { class: 'phead' }, backLink('#/epics', 'All epics'),
       h('h2', {}, h('span', { class: 'soft' }, `#${d.number} `), d.title),
       said ? h('p', { class: 'lede' }, `“${said}”`) : null,
       h('p', { class: 'sub plinks' }, status ? h('span', {}, h('strong', {}, 'Status: '), status) : null,
@@ -1107,9 +1109,9 @@ async function ideaPage(n) {
       h('div', { class: 'stack', style: 'gap: 24px; min-width: 0' },
         pages.length ? [tabsEl(pages.map(([id, label]) => [id, label]), body, draw), body]
           : h('div', { class: 'stack', style: 'gap: 12px' },
-            h('p', { class: 'enote warn' }, d.file ? `No brief at ${d.file} yet: its PR may not be merged, and the branch is not here.` : 'This idea has no brief: factory:idea writes one in docs/ideas/ and links it from the issue.'),
+            h('p', { class: 'enote warn' }, d.file ? `No brief at ${d.file} yet: its PR may not be merged, and the branch is not here.` : 'This epic has no brief: factory:idea writes one in docs/epics/ and links it from the issue.'),
             d.body ? md(d.body) : null)),
-      h('aside', { class: 'pside', 'aria-label': 'Progress' }, ideaProgress(board.ideas?.find((x) => x.number === n) || d))));
+      h('aside', { class: 'pside', 'aria-label': 'Progress' }, epicProgress(board.epics?.find((x) => x.number === n) || d))));
 }
 
 // ---------- settings: what factory.json and agents/*.md set ----------
@@ -1179,8 +1181,9 @@ async function load() {
 async function render() {
   renderBoard();
   const side = $('side');
-  // Ideas are pages of their own, in place of the board. A card or agent opened from one slides over it, and closing goes back to it.
-  const pg = location.hash.match(/^#\/idea\/(\d+)$|^#\/ideas$/);
+  // Epics are pages of their own, in place of the board. A card or agent opened from one slides over it, and closing goes back to it.
+  if (/^#\/ideas?\b/.test(location.hash)) return location.replace(location.hash.replace(/^#\/idea/, '#/epic')); // old links
+  const pg = location.hash.match(/^#\/epic\/(\d+)$|^#\/epics$/);
   const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(settings)$/);
   if (pg) {
     if (side.open) { openKey = null; openN = null; side.close(); }
@@ -1188,9 +1191,9 @@ async function render() {
     pageKey = pg[0];
     document.body.classList.add('paged');
     page.hidden = false;
-    if (!same) { page.replaceChildren(pg[1] ? await ideaPage(Number(pg[1])) : ideasPage()); page.scrollTop = 0; page.focus({ preventScroll: true }); }
-    else if (pg[1]) { const d = board.ideas?.find((x) => x.number === Number(pg[1])); if (d) $('ideaprogress')?.replaceWith(ideaProgress(d)); }
-    else page.replaceChildren(ideasPage());
+    if (!same) { page.replaceChildren(pg[1] ? await epicPage(Number(pg[1])) : epicsPage()); page.scrollTop = 0; page.focus({ preventScroll: true }); }
+    else if (pg[1]) { const d = board.epics?.find((x) => x.number === Number(pg[1])); if (d) $('epicprogress')?.replaceWith(epicProgress(d)); }
+    else page.replaceChildren(epicsPage());
     if (same && had) $(had)?.focus({ preventScroll: true });
     return;
   }
@@ -1230,10 +1233,10 @@ $('auto').onclick = () => api('/api/auto', { on: !board.auto }).then(() => {
 });
 
 // Two themes, light and dark, switched by hand.
-// The page you are on: Ideas also while a card opened from an idea slides over it. The ink cursor slides to it.
+// The page you are on: Epics also while a card opened from an epic slides over it. The ink cursor slides to it.
 function paintNav() {
   const hsh = location.hash, menu = document.querySelector('.menu');
-  const at = /^#\/settings/.test(hsh) ? 'settings' : /^#\/idea/.test(hsh) || (pageKey && /^#\/(card|agent)/.test(hsh)) ? 'ideas' : 'board';
+  const at = /^#\/settings/.test(hsh) ? 'settings' : /^#\/epic/.test(hsh) || (pageKey && /^#\/(card|agent)/.test(hsh)) ? 'epics' : 'board';
   const on = menu.querySelector(`[data-nav="${at}"]`);
   menu.querySelectorAll('a').forEach((a) => (a === on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const cur = menu.querySelector('.navcur');

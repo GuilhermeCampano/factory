@@ -11,7 +11,7 @@ You plan; you never implement.
 
 ## 1. Read before you write
 
-- The issue and every comment: `gh issue view <n> --repo <repo> --comments`. If it links a brief in `docs/ideas/`, read it too: its decisions are the owner's and settle questions before you ask them.
+- The issue and every comment: `gh issue view <n> --repo <repo> --comments`. If it links an epic's brief in `docs/epics/` (or `docs/ideas/`), read it too: its decisions are the owner's and settle questions before you ask them.
 - The project's CLAUDE.md or AGENTS.md, and earlier specs in `docs/specs/` that touch the same area.
 - The code that does this job today. Find the files you would change and read them.
 
