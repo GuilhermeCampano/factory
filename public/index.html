@@ -67,7 +67,7 @@
   /* The chevron shows only while the keyboard drives; any mouse or touch hides it again. */
   :root:not(.mouse) :is(.row:focus-within, .row.on) > .chev { opacity: 1; }
   :root:not(.mouse) .row.on > .chev { animation: nudge 1.2s ease-in-out infinite; }
-  .tabc { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); flex: none; height: 28px; padding: 0 12px 0 16px; display: flex; align-items: center; background: var(--sel); color: var(--onsel); font-weight: 800; font-size: 14px; }
+  .tabc { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); flex: none; height: 28px; padding: 0 10px 0 14px; display: flex; align-items: center; background: var(--sel); color: var(--onsel); font-weight: 800; font-size: 14px; }
   .tabc.you { background: var(--red); color: var(--onred); }
   .tabc.merged { background: var(--yellow); color: var(--onyellow); }
   .row.on > .lift > .plate .tabc:not(.you):not(.merged) { background: var(--card); color: var(--ink); }
@@ -133,10 +133,10 @@
   .colnone { padding: 4px 0 0 16px; }
   /* A card: its top row is as tall as the corner tab and centred on it, so the number, the agent and the tab share one line */
   .card { flex-direction: column; gap: 4px; padding: 0 12px 12px; }
-  .ctop { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-right: -12px; }
+  .ctop { display: flex; align-items: center; gap: 6px; min-height: 28px; margin-right: -12px; }
   .ctop > .tabc { margin-left: auto; }
   .ctitle { font-size: 16px; line-height: 1.25; }
-  .card > .bar { margin-top: 4px; }
+  .cline { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .keys { display: flex; align-items: center; gap: 24px; padding: 12px 32px; background: var(--bar); color: var(--onbar); font-size: 14px; }
   .helpline { color: #fff; }
   kbd { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: #fff; color: #0B2447; display: inline-flex; align-items: center; justify-content: center; font: 800 12px 'Atkinson Hyperlegible Next', sans-serif; margin-right: 8px; }
@@ -291,7 +291,7 @@
   .shots img { display: block; width: 100%; height: 200px; object-fit: cover; object-position: top; border-radius: 12px; background: var(--well); box-shadow: 0 0 0 1px var(--well2); }
   .shots a:hover img { box-shadow: 0 0 0 2px var(--ink); }
   .chip { display: inline-flex; gap: 8px; background: var(--well); padding: 4px 12px; font-size: 14px; border-radius: 999px; }
-  .code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 800; letter-spacing: .02em; color: var(--sub); background: var(--well); padding: 2px 8px; border-radius: 999px; flex: none; }
+  .ticket { font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 800; letter-spacing: .02em; color: var(--sub); background: var(--well); padding: 2px 6px; border-radius: 999px; flex: none; }
   .st-ok { color: var(--live); } .st-you { color: var(--red); } .st-idle { color: var(--sub2); }
   .empty { padding: 16px 24px; background: var(--card); color: var(--sub2); }
 
@@ -492,20 +492,21 @@ const navRow = (id, href, plate, attrs = {}) => h('div', { class: 'row', ...attr
 
 function cardEl(c) {
   const desk = onDesk(c);
-  const tab = desk ? ['You', 'you'] : c.column === 'Done' ? ['Merged', 'merged'] : c.progress ? [`${c.progress.done}/${c.progress.total}`, ''] : null;
+  const tab = desk ? ['You', 'you'] : c.column === 'Done' ? ['Merged', 'merged'] : null;
   const who = c.working || c.queued ? c.agent : null;
   const note = noteOf(c), trail = trailOf(c);
   const el = navRow(`c${c.number}`, `#/card/${c.number}`,
     h('span', { class: `slant plate card ${desk ? 'wait' : ''}` },
       h('span', { class: 'sub ctop' }, who ? av(who, 's') : null,
-        c.code ? h('span', { class: 'code', title: `#${c.number}` }, c.code) : h('strong', {}, `#${c.number}`),
+        c.code ? h('span', { class: 'ticket', title: `#${c.number}` }, c.code) : h('strong', {}, `#${c.number}`),
         c.priority ? h('span', {}, c.priority) : null,
         tab ? h('span', { class: `tabc num ${tab[1]}` }, tab[0]) : null),
       h('strong', { class: 'ctitle' }, c.title),
       note || isNew(c) ? h('span', { class: 'sub note' }, isNew(c) ? h('span', { class: 'new' }, 'New') : null,
         c.working ? h('span', { class: 'dot pulse' }) : null, h('span', { class: 'nt' }, note)) : null,
       trail ? h('span', { class: 'sub' }, trail) : null,
-      c.progress && who ? h('span', { class: `bar ${AGENT[who].k}` }, h('i', { style: `width: ${pct(c.progress)}` })) : null),
+      c.progress ? h('span', { class: 'cline' }, h('span', { class: `bar grow ${who ? AGENT[who].k : ''}` }, h('i', { style: `width: ${pct(c.progress)}` })),
+        h('span', { class: 'sub num' }, `${c.progress.done}/${c.progress.total}`)) : null),
     { 'data-n': c.number });
   if (c.column === 'Inbox') {
     const a = el.querySelector('a');
@@ -961,7 +962,7 @@ async function cardSide(n) {
   const k = c.agent || c.lastAgent || 'planner';
   const head = [
     h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' },
-      h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, c.code ? h('span', { class: 'code' }, c.code) : null, ' ', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, `#${c.number} ${c.title}`)),
+      h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, c.code ? h('span', { class: 'ticket' }, c.code) : null, ' ', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, `#${c.number} ${c.title}`)),
         h('p', { class: 'sub' }, [c.change, c.impact && `${c.impact} impact`, c.pr && `PR #${c.pr}`, c.fixRounds && `${c.fixRounds} fix round${c.fixRounds > 1 ? 's' : ''}`].filter(Boolean).join(' · ') || 'In the Inbox')),
       closeBtn()),
     c.stage ? h('ol', { class: 'track', 'aria-label': 'Stations' }, order.map((name, i) => {
@@ -976,7 +977,7 @@ async function cardSide(n) {
     const text = (c.body || '').replace(/^\s*(Part of #\d+\.?|Depends on:.*)\s*$/gim, '').trim();
     body.append(h('section', { class: 'stack', style: 'gap: 24px' },
       c.epic || c.priority ? h('p', { class: 'sub' }, c.priority ? `Priority ${c.priority}` : null, c.epic && c.priority ? '. ' : null,
-        c.epic ? ['Part of epic ', c.epic.code ? h('span', { class: 'code' }, c.epic.code) : null, ' ', h('a', { href: `#/epic/${c.epic.number}` }, `#${c.epic.number} ${c.epic.title}`)] : null) : null,
+        c.epic ? ['Part of epic ', c.epic.code ? h('span', { class: 'ticket' }, c.epic.code) : null, ' ', h('a', { href: `#/epic/${c.epic.number}` }, `#${c.epic.number} ${c.epic.title}`)] : null) : null,
       waits.length ? h('p', { class: 'enote warn' }, h('strong', {}, 'Waits for '), waits.map((d, i) => [i ? ', ' : '', h('a', { href: `#/card/${d}` }, `#${d} ${c.waitsForTitles?.[d] || ''}`)]),
         `. The Planner leaves it until ${waits.length > 1 ? 'those are' : 'it is'} closed.`) : null,
       h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, 'The issue'), text ? md(text) : h('p', { class: 'soft2' }, 'The issue has no description yet.')),
@@ -1029,7 +1030,7 @@ function epicEl(d) {
   const done = d.stories.filter(merged).length;
   return navRow(`i${d.number}`, `#/epic/${d.number}`,
     h('span', { class: 'slant plate', style: 'flex-direction: column; gap: 8px; padding: 12px 24px 16px' },
-      h('span', { style: 'display: flex; align-items: baseline; gap: 12px' }, d.code ? h('span', { class: 'code' }, d.code) : null,
+      h('span', { style: 'display: flex; align-items: baseline; gap: 12px' }, d.code ? h('span', { class: 'ticket' }, d.code) : null,
         h('strong', { class: 'grow', style: 'font-size: 16px; line-height: 1.25' }, d.title),
         h('span', { class: 'sub num' }, `${done} of ${d.stories.length} merged`)),
       h('span', { class: 'dots', 'aria-hidden': 'true' }, d.stories.map((x) => h('i', { class: merged(x) ? 'done' : x.column === 'Inbox' ? '' : 'now', title: `#${x.number} ${x.title}: ${x.column}` })))));
@@ -1049,7 +1050,7 @@ function epicProgress(d) {
         navRow(`s${x.number}`, `#/card/${x.number}`,
           h('span', { class: 'slant plate', style: 'flex-direction: column; gap: 4px; padding: 12px 20px' },
             h('span', { class: 'sub ctop', style: 'min-height: 0; margin: 0' }, STATION[x.column] && STATION[x.column] !== 'you' ? av(STATION[x.column], 's') : null,
-              h('strong', {}, `#${x.number}`), x.code ? h('span', { class: 'code' }, x.code) : null, h('span', {}, merged(x) ? 'Merged' : x.column === 'Inbox' ? 'Not started' : x.column)),
+              h('strong', {}, `#${x.number}`), x.code ? h('span', { class: 'ticket' }, x.code) : null, h('span', {}, merged(x) ? 'Merged' : x.column === 'Inbox' ? 'Not started' : x.column)),
             h('strong', { style: 'font-size: 16px; line-height: 1.25' }, x.title),
             x.waitsFor.length ? h('span', { class: 'sub' }, `Waits for ${x.waitsFor.map((w) => `#${w}`).join(', ')}`)
               : x.dependsOn.length ? h('span', { class: 'sub' }, `After ${x.dependsOn.map((w) => `#${w}`).join(', ')}`) : i === 0 ? h('span', { class: 'sub' }, 'Goes first') : null)))))));
@@ -1105,7 +1106,7 @@ async function epicPage(n) {
   if (pages.length) body.append(draw());
   return h('div', { class: 'pagein' },
     h('div', { class: 'phead' }, backLink('#/epics', 'All epics'),
-      h('h2', {}, d.code ? h('span', { class: 'code', style: 'margin-right: 8px' }, d.code) : null, h('span', { class: 'soft' }, `#${d.number} `), d.title),
+      h('h2', {}, d.code ? h('span', { class: 'ticket', style: 'margin-right: 8px' }, d.code) : null, h('span', { class: 'soft' }, `#${d.number} `), d.title),
       said ? h('p', { class: 'lede' }, `“${said}”`) : null,
       h('p', { class: 'sub plinks' }, status ? h('span', {}, h('strong', {}, 'Status: '), status) : null,
         h('a', { href: d.url, target: '_blank', rel: 'noopener' }, 'The issue ↗'), d.briefUrl ? h('a', { href: d.briefUrl, target: '_blank', rel: 'noopener' }, 'The brief ↗') : null)),
