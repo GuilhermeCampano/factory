@@ -1,6 +1,6 @@
 # Software factory
 
-You write GitHub issues. A crew of Claude Code agents turns each one into a merged PR through [OpenSpec](https://openspec.dev): **plan → build → review → verify**. You are the fifth member of the crew: you only decide, approve and merge.
+You write GitHub issues. A crew of Claude Code agents turns each one into a merged PR: **plan → build → review → verify**. Each card gets a spec first, and everyone after the Planner works from it. You are the fifth member of the crew: you only decide, approve and merge.
 
 Every agent is a real Claude Code session, run through the Agent SDK on your Claude Code login. You can watch it, message it, interrupt it, or open it in your terminal and take over.
 
@@ -29,7 +29,6 @@ npx github:GuilhermeCampano/factory      # or: clone this repo, npm install, npm
 On first run it:
 
 - writes `factory.json`, guessing the setup and verify commands from `package.json`. Check them, then commit the file.
-- runs `openspec init --tools claude` if the repo doesn't use OpenSpec yet.
 - adds `.factory/` (state, logs, worktrees) to `.gitignore`.
 
 Then it serves the board at http://localhost:4400. You get one board per repo; give a second repo another `port` in its `factory.json`.
@@ -45,7 +44,7 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
   - plan approvals, for high-impact changes
   - PRs ready to merge, with their review, verification and CI state
   While a card waits on you, its agent moves on to other cards. Stops are posted on the issue too, so a reply in a GitHub comment works.
-- **A card** shows the station track, the OpenSpec change (summary, tasks, QA matrix), the evidence, the PR, and the agent's live session:
+- **A card** shows the station track, the spec (summary, tasks, QA matrix), the evidence, the PR, and the agent's live session:
   - **Send** queues your message for after the agent's current step.
   - **Interrupt and tell** stops that step and delivers the message now.
   - **Pause**, **Continue**, and **Open in terminal**, which copies `claude --resume <session>`.
@@ -55,11 +54,11 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
 
 | Station | Agent | Does |
 |---|---|---|
-| Plan | Planner (Opus, high) | `openspec-propose` into `openspec/changes/issue-<n>-<slug>/`, plus a QA matrix at the end of `tasks.md`; rates the impact |
-| Build | Builder (Opus, medium) | `openspec-apply-change`, tests, draft PR; it also fixes what review and verify send back |
-| Review | Reviewer (Sonnet, high) | checks the diff against the change's specs; posts nits and a walkthrough for you |
-| Verify | Verifier (Sonnet, medium) | proves every scenario and QA case; the evidence goes into the PR |
-| Merge | You | the server has already archived the OpenSpec change and marked the PR ready; you merge on GitHub, and the card moves to Done |
+| Plan | Planner (Opus, high) | `factory:plan` writes the spec to `docs/specs/issue-<n>-<slug>.md`: acceptance criteria, tasks, a QA matrix; rates the impact |
+| Build | Builder (Opus, medium) | `factory:build`: one task at a time, a test per unit or component row, draft PR; it also fixes what review and verify send back |
+| Review | Reviewer (Sonnet, high) | `factory:review`: four reviewers in parallel (blind, edge cases, verification gaps, acceptance against the spec); it checks every finding itself and sends back only the real blockers; posts nits and a walkthrough for you |
+| Verify | Verifier (Sonnet, medium) | proves every criterion and QA case, in a browser when the UI changed; the evidence goes into the PR |
+| Merge | You | the server has marked the PR ready; you merge on GitHub, and the card moves to Done. The spec stays in `docs/specs/` as the record |
 
 **Stops** (a `Factory · needs you` comment plus the `factory:needs-human` label):
 - plan questions
@@ -68,7 +67,22 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
 - review questions
 - anything still failing after `maxFixRounds`
 
-The factory never merges or deploys. Agent prompts live in `agents/*.md`; their frontmatter sets the model, effort and disallowed tools.
+The factory never merges or deploys.
+
+## What each agent can use
+
+Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effort, and everything the agent can use. The factory's own skills live in `plugin/skills/`.
+
+| Agent | Tools | Skill | MCP |
+|---|---|---|---|
+| Planner | read, search, shell, write, web | `factory:plan` | none |
+| Builder | read, search, shell, write, web | `factory:build` | none |
+| Reviewer | read, search, shell, subagents (no editing, and neither can its subagents) | `factory:review` | none |
+| Verifier | read, search, shell (no editing) | none | Playwright, a headless browser; screenshots go to `.factory/evidence/<n>/` |
+
+Agents load the repo's own `CLAUDE.md` and `.claude/settings.json`, and nothing personal: none of your skills, plugins, hooks, MCP servers or memory. The browser is your installed Chrome.
+
+The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) (MIT): the spec's boundaries and code map, the edge-case matrix, and the review's four reviewers and triage. They are rewritten for this workflow.
 
 ## `factory.json`
 
@@ -76,13 +90,14 @@ See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inb
 
 ## Not ported from Saolora's factory (yet)
 
-Triage, the feature journey-evidence run, the post-deploy watch, and evidence pages as published artifacts.
+Coming next, as factory skills: evidence pages and the journey run (`factory:verify`), and turning an idea into issues (`factory:idea`). Not planned yet: triage and the post-deploy watch.
 
 ## Check
 
 `npm test` runs the server against a fake `gh` in a fresh folder. It checks:
 
-- first-run setup
+- first-run setup (it adds nothing to the repo but `factory.json` and a `.gitignore` line)
 - the board and the Inbox order
-- the tasks and QA matrix read from OpenSpec
+- the tasks and QA matrix read from a spec
+- each agent's limits
 - the local-only guards (Host, Origin and JSON content type, since a message here runs an agent)

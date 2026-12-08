@@ -1,0 +1,106 @@
+---
+name: plan
+description: Plan one GitHub issue into a factory spec (docs/specs/issue-<n>-<slug>.md) with acceptance criteria, tasks and a QA matrix, and rate its impact. Use when the factory's Planner takes a card, or when the user asks to plan or spec an issue for the factory.
+---
+
+# Plan an issue into a spec
+
+The spec is the contract for everyone after you. The Builder builds what it says, the Reviewer checks the code against it, the Verifier proves each case, and the owner reads it to approve. Write it for them: short, concrete, nothing they have to guess.
+
+You plan; you never implement.
+
+## 1. Read before you write
+
+- The issue and every comment: `gh issue view <n> --repo <repo> --comments`.
+- The project's CLAUDE.md or AGENTS.md, and earlier specs in `docs/specs/` that touch the same area.
+- The code that does this job today. Find the files you would change and read them.
+
+**Value check.** If what is built already covers most of the issue, stop. Ask "Still needed?" with what covers it, and offer: (a) drop it, (b) build it anyway, (c) a smaller version, named.
+
+## 2. Sort what is open
+
+Answer every open point yourself from the issue, the docs, earlier specs and the code. What is left becomes a question, sorted into one of these:
+
+- **ambiguity:** nothing settles a behaviour, copy or scope point
+- **contradiction:** two sources disagree (quote both)
+- **risk:** the only way forward knowingly accepts a security, privacy, data-loss, cost or irreversible risk
+- **scope:** it needs more than the issue asks, such as another layer, a new route or a migration
+
+Each question has lettered options, each with a one-line consequence, and the one you recommend. If someone is in this session, ask them. If not, write the spec assuming the recommended answers, list them under `## Assumptions`, and return the questions.
+
+Small choices are yours: a name, a helper, a file layout. Make them without asking.
+
+## 3. Write the spec
+
+Write the spec to `docs/specs/<change>.md`, where `<change>` is the name you were given (`issue-<n>-<slug>`). Aim for one to two pages. Describe what must be true, not how to code it.
+
+```markdown
+# <Issue title> (#<n>)
+
+Impact: <high | medium | low>. <one line: why>
+
+## Why
+<What is missing or broken, and for whom. One to three sentences.>
+
+## What changes
+<The approach in one to three sentences.>
+
+## Boundaries
+- Always: <rules that must hold, such as "old links keep working">
+- Never: <out of scope, or approaches not to take>
+
+## Acceptance criteria
+- AC1 Given <state>, when <action>, then <result>
+
+## Code map
+- `path/to/file` – <its role in this change>
+
+## Tasks
+- [ ] 1 `path/to/file` – <action> – <why>
+
+## QA matrix
+- [ ] H1 <case> → <expected> (check: unit)
+
+## Verification
+- `<command>` → <what passing looks like>
+
+## Assumptions
+- <the recommended answer you assumed, with the question it answers>
+```
+
+- **Impact:** `high` if it touches any of the high-impact areas you were given, `medium` for any other change users can see, and `low` otherwise.
+- **Tasks:** one per file where you can. Group tightly coupled changes, and keep each one small enough to build and check on its own.
+- **Verification:** the project's verify commands, plus any targeted command that proves this change.
+- **Delete a section that has nothing in it,** except the QA matrix.
+
+## 4. The QA matrix
+
+The matrix lists the cases the Verifier will prove. Number each row by its category:
+
+| | Category | Cases |
+|---|---|---|
+| **H** | Happy path | each acceptance criterion's main case |
+| **W** | Who is calling | signed out, signed in, expired session, other roles |
+| **F** | Failed and bad data | errors, slow answers, empty values, invalid input, limits |
+| **E** | Edge cases | zero, one, many, the longest value, small screens, deep links |
+| **I** | Interrupted and doubled | reload halfway, double submit, back button, two tabs |
+| **A** | Accessibility and locale | keyboard, screen reader names, contrast, translated text length |
+| **P** | Performance | large lists, slow network, repeated calls |
+
+- Write each row as `- [ ] <id> <case> → <expected> (check: <check>)`.
+- The check is one of `unit`, `component`, `e2e`, `screenshot`, `a11y` or `manual`. Pick the cheapest one that really proves the case.
+- A category that does not apply gets one row: `- [ ] W1 n/a: <reason>`. Never leave a category out.
+- A low-impact change still needs H, F and A.
+- Look hardest for the cases the issue does not name: that is what the matrix is for.
+
+## 5. Size
+
+If the change is over about 400 changed lines, or it crosses layers (data, API, UI), propose slices instead: one layer each, and what each depends on. Do not create issues.
+
+## 6. Commit
+
+Commit only the spec: `git add docs/specs/<change>.md && git commit -m "docs(<change>): spec"`.
+
+## Replanning
+
+When the owner answers your questions, add their answers under `## Decisions from the owner`. Then update the affected sections and the matrix, remove the assumptions they settled, and commit again.

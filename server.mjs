@@ -13,13 +13,12 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 const exec = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(process.argv[2] || process.cwd());
-const OPENSPEC = path.resolve(path.dirname(createRequire(import.meta.url).resolve('@fission-ai/openspec')), '../bin/openspec.js');
-const ENV = { ...process.env, OPENSPEC_TELEMETRY: '0' };
-const sh = async (cmd, args, cwd = ROOT) => (await exec(cmd, args, { cwd, env: ENV, maxBuffer: 64 << 20 })).stdout.trim();
-const openspec = (args, cwd) => sh(process.execPath, [OPENSPEC, ...args], cwd);
+const PLUGIN = path.join(HERE, 'plugin'); // the factory's own skills, loaded into each agent session
+const PLAYWRIGHT = path.join(path.dirname(createRequire(import.meta.url).resolve('@playwright/mcp')), 'cli.js');
+const sh = async (cmd, args, cwd = ROOT) => (await exec(cmd, args, { cwd, maxBuffer: 64 << 20 })).stdout.trim();
 const readJson = (f, fallback) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : fallback);
 
-// ---------- first run: factory.json, OpenSpec, .gitignore ----------
+// ---------- first run: factory.json, .gitignore ----------
 async function setUp() {
   const file = path.join(ROOT, 'factory.json');
   if (!fs.existsSync(file)) {
@@ -38,10 +37,6 @@ async function setUp() {
     };
     fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
     console.log(`Wrote factory.json for ${repo}: check its verify commands, then commit it.`);
-  }
-  if (!fs.existsSync(path.join(ROOT, 'openspec'))) {
-    console.log('Setting up OpenSpec (openspec init --tools claude)…');
-    await openspec(['init', '--tools', 'claude', '--scope', 'project', '--no-animation', '.'], ROOT);
   }
   const ignore = path.join(ROOT, '.gitignore');
   const text = fs.existsSync(ignore) ? fs.readFileSync(ignore, 'utf8') : '';
@@ -100,7 +95,7 @@ function card(n) {
     const it = issues.find((i) => i.number === n) || {};
     const slug = (it.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
     const change = `issue-${n}${slug ? '-' + slug : ''}`;
-    state.cards[n] = { number: n, title: it.title, url: it.url, change, branch: `feature/${change}`, worktree: path.join(DATA, 'worktrees', change), stage: 'plan', sessions: {}, timeline: [], fixRounds: 0, cost: 0 };
+    state.cards[n] = { number: n, title: it.title, url: it.url, change, spec: `docs/specs/${change}.md`, branch: `feature/${change}`, worktree: path.join(DATA, 'worktrees', change), stage: 'plan', sessions: {}, timeline: [], fixRounds: 0, cost: 0 };
   }
   return state.cards[n];
 }
@@ -124,12 +119,19 @@ function readLog(n) {
 }
 
 // ---------- the crew ----------
+// Each agent gets only what its frontmatter lists: its tools, its factory skills and its MCP servers.
 const CREW = ['planner', 'builder', 'reviewer', 'verifier'];
+const list = (v) => (v || '').split(',').map((s) => s.trim()).filter(Boolean);
 const agents = Object.fromEntries(CREW.map((name) => {
   const [, head, prompt] = fs.readFileSync(path.join(HERE, 'agents', `${name}.md`), 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const meta = Object.fromEntries(head.split('\n').map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
-  return [name, { model: meta.model, effort: meta.effort, disallowedTools: (meta.disallowedTools || '').split(',').map((s) => s.trim()).filter(Boolean), prompt }];
+  const skills = list(meta.skills);
+  return [name, { model: meta.model, effort: meta.effort, tools: [...list(meta.tools), ...(skills.length ? ['Skill'] : [])], skills, mcp: list(meta.mcp), prompt }];
 }));
+const MCP = {
+  // A browser for checking screens; screenshots land in the card's evidence folder.
+  playwright: (c) => ({ type: 'stdio', command: process.execPath, args: [PLAYWRIGHT, '--headless', '--isolated', '--output-dir', path.join(DATA, 'evidence', String(c.number))] }),
+};
 
 // One card per agent at a time: a card waits its turn for the agent its stage needs.
 const busy = {}; // agent -> card number
@@ -219,9 +221,17 @@ async function runAgent(c, name, prompt, { resume, talk = false } = {}) {
         model: a.model,
         effort: a.effort,
         systemPrompt: { type: 'preset', preset: 'claude_code', append: a.prompt },
-        settingSources: ['user', 'project', 'local'],
+        // The repo's own CLAUDE.md and settings, never the owner's personal ones (their skills, plugins, hooks and MCP servers).
+        settingSources: ['project'],
+        settings: { autoMemoryEnabled: false }, // the spec and the PR are the record, not a memory folder per worktree
+        tools: a.tools,
+        skills: a.skills,
+        plugins: [{ type: 'local', path: PLUGIN }],
+        mcpServers: Object.fromEntries(a.mcp.map((k) => [k, MCP[k](c)])),
+        strictMcpConfig: true,
         permissionMode: cfg.permissionMode,
-        disallowedTools: a.disallowedTools,
+        // An agent that starts subagents (the Reviewer's four reviewers) must wait for them before it answers.
+        ...(a.tools.includes('Agent') ? { env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } } : {}),
         agentProgressSummaries: true,
         ...(talk ? {} : { outputFormat: { type: 'json_schema', schema: ANSWER } }),
         ...(resume ? { resume } : {}),
@@ -284,7 +294,8 @@ async function answerStop(c, text, { post = true } = {}) {
 }
 
 // ---------- the pipeline ----------
-const ctx = (c) => `Repo ${cfg.repo}. Issue #${c.number}. Change \`${c.change}\`. Base branch ${cfg.base}.`;
+const ctx = (c) => `Repo ${cfg.repo}. Issue #${c.number}. Change \`${c.change}\`. Spec \`${specPath(c)}\`. Base branch ${cfg.base}.`;
+const specPath = (c) => c.spec || `docs/specs/${c.change}.md`;
 
 let gitChain = Promise.resolve(); // worktree changes in the main checkout, one at a time
 function inMainCheckout(fn) {
@@ -355,7 +366,7 @@ const STAGES = {
   },
   async verify(c) {
     if (c.answer) return ownerFix(c);
-    const r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}`);
+    const r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${path.join(DATA, 'evidence', String(c.number))}`);
     if (!r) return;
     c.verified = r.summary;
     if (r.status !== 'pass') return fix(c, r.items || []);
@@ -363,11 +374,6 @@ const STAGES = {
     c.stage = 'handoff';
   },
   async handoff(c) {
-    const wt = c.worktree;
-    await openspec(['archive', c.change, '--yes'], wt);
-    await sh('git', ['add', '-A'], wt);
-    await sh('git', ['commit', '-m', `chore(${c.change}): archive openspec change`], wt).catch(() => {});
-    await sh('git', ['push'], wt);
     const pr = String(c.pr);
     const body = (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, '');
     await gh('pr', 'edit', pr, ...repo, '--body', `${body}\n\n## Evidence\n\n${c.evidence || ''}`);
@@ -460,27 +466,21 @@ async function tick() {
 const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
 const COLUMN = { plan: 'Plan', build: 'Build', review: 'Review', verify: 'Verify', handoff: 'Merge', merge: 'Merge', done: 'Done' };
 
-function changeDir(c) {
-  const dir = path.join(c.worktree, 'openspec/changes');
-  if (fs.existsSync(path.join(dir, c.change))) return path.join(dir, c.change);
-  const archive = path.join(dir, 'archive');
-  const found = fs.existsSync(archive) && fs.readdirSync(archive).find((d) => d.endsWith(`-${c.change}`));
-  return found ? path.join(archive, found) : null;
+// The planner's spec: "## Tasks" and "## QA matrix" are checklists; "## Why" is the summary.
+function readSpec(c) {
+  const f = path.join(c.worktree, specPath(c));
+  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
 }
 
-// tasks.md: implementation tasks, then the planner's "## QA matrix" section.
 function readTasks(c) {
-  const dir = changeDir(c);
-  const f = dir && path.join(dir, 'tasks.md');
   const out = { tasks: [], qa: [] };
-  if (!f || !fs.existsSync(f)) return out;
-  let inQa = false;
-  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
-    if (/^#+\s/.test(line)) inQa = /^#+\s*QA matrix/i.test(line);
-    const m = line.match(/^\s*- \[([ xX])\]\s+(.*)$/);
+  let section = '';
+  for (const line of readSpec(c).split('\n')) {
+    if (/^#+\s/.test(line)) section = /^#+\s*QA matrix/i.test(line) ? 'qa' : /^#+\s*Tasks/i.test(line) ? 'tasks' : '';
+    const m = section && line.match(/^\s*- \[([ xX])\]\s+(.*)$/);
     if (!m) continue;
     const done = m[1] !== ' ';
-    if (!inQa) { out.tasks.push({ text: m[2], done }); continue; }
+    if (section === 'tasks') { out.tasks.push({ text: m[2], done }); continue; }
     const q = m[2].match(/^([A-Z]\d+)\s+(.*?)(?:\s*\(check:\s*([^)]+)\))?$/);
     out.qa.push({ id: q ? q[1] : '', text: q ? q[2] : m[2], check: q?.[3] || '', done });
   }
@@ -488,12 +488,8 @@ function readTasks(c) {
 }
 
 function readProposal(c) {
-  const dir = changeDir(c);
-  const f = dir && path.join(dir, 'proposal.md');
-  if (!f || !fs.existsSync(f)) return '';
-  const text = fs.readFileSync(f, 'utf8');
-  const why = text.match(/^##\s*Why\s*\n+([\s\S]*?)(?:\n##\s|$)/m);
-  return (why ? why[1] : text.replace(/^#.*\n/, '')).trim().split('\n\n')[0];
+  const why = readSpec(c).match(/^##\s*Why\s*\n+([\s\S]*?)(?:\n##\s|$)/m);
+  return why ? why[1].trim().split('\n\n')[0] : '';
 }
 
 function summary(i) {
@@ -535,7 +531,7 @@ function cardView(n) {
   const session = c.sessions[c.lastAgent];
   return {
     ...summary(i), ...readTasks(c),
-    change: c.change, branch: c.branch, proposal: readProposal(c) || c.summary || '',
+    change: c.change, spec: specPath(c), branch: c.branch, proposal: readProposal(c) || c.summary || '',
     timeline: c.timeline, evidence: c.evidence || '', review: c.review || '', verified: c.verified || '',
     lastAgent: c.lastAgent || null,
     resume: session ? `cd "${c.worktree}" && claude --resume ${session}` : null,

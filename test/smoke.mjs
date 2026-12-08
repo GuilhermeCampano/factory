@@ -1,5 +1,5 @@
 // Runs the server against a fake `gh` in a fresh folder: first-run setup, the board, the Inbox order,
-// a card's tasks and QA matrix read from OpenSpec, and the local-only guards.
+// a card's tasks and QA matrix read from its spec, each agent's limits, and the local-only guards.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,12 +16,11 @@ fs.mkdirSync(bin);
 fs.writeFileSync(path.join(proj, 'package.json'), JSON.stringify({ scripts: { test: 'x', lint: 'y' } }));
 fs.writeFileSync(path.join(proj, 'package-lock.json'), '{}');
 
-// Card #2 is mid-build: its worktree has an OpenSpec change with tasks and a QA matrix.
+// Card #2 is mid-build: its worktree has a spec with tasks and a QA matrix.
 const change = 'issue-2-settings';
-fs.mkdirSync(path.join(wt, 'openspec/changes', change), { recursive: true });
-fs.writeFileSync(path.join(wt, 'openspec/changes', change, 'tasks.md'),
-  '## 1. Build\n- [x] 1.1 One route\n- [ ] 1.2 Redirect old URLs\n\n## QA matrix\n- [ ] H1 all sections show → visible (check: component)\n- [ ] W1 n/a: no sign-in\n');
-fs.writeFileSync(path.join(wt, 'openspec/changes', change, 'proposal.md'), '# Settings\n\n## Why\n\nOne list is easier to scan.\n\n## What Changes\n- x\n');
+fs.mkdirSync(path.join(wt, 'docs/specs'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'docs/specs', `${change}.md`), '# Settings (#2)\n\nImpact: medium. Users see it.\n\n## Why\n\nOne list is easier to scan.\n\n## Acceptance criteria\n- AC1 Given settings, when opened, then one list\n\n'
+  + '## Tasks\n- [x] 1 `a.ts` – one route – simpler\n- [ ] 2 `b.ts` – redirect old URLs – links\n\n## QA matrix\n- [ ] H1 all sections show → visible (check: component)\n- [ ] W1 n/a: no sign-in\n');
 fs.writeFileSync(path.join(proj, '.factory/state.json'), JSON.stringify({ cards: { 2: { number: 2, title: 'Settings', url: 'https://github.com/me/app/issues/2', change, worktree: wt, stage: 'build', sessions: {}, timeline: [], fixRounds: 0, cost: 0 } } }));
 
 const issue = (n, labels = []) => ({ number: n, title: `Card ${n}`, url: `https://github.com/me/app/issues/${n}`, labels: labels.map((name) => ({ name })) });
@@ -37,10 +36,10 @@ await new Promise((ok, fail) => { server.stdout.on('data', (d) => String(d).incl
 const url = 'http://127.0.0.1:4499';
 const post = (p, body) => fetch(url + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 try {
-  // First run wrote the config, set up OpenSpec and ignored .factory/.
+  // First run wrote the config and ignored .factory/, and installed nothing else in the repo.
   const cfg = JSON.parse(fs.readFileSync(path.join(proj, 'factory.json'), 'utf8'));
   assert.deepEqual([cfg.repo, cfg.setup, cfg.verify], ['me/app', 'npm ci', ['npm run lint', 'npm test']]);
-  assert.ok(fs.existsSync(path.join(proj, 'openspec')), 'openspec init ran');
+  assert.deepEqual(fs.readdirSync(proj).sort(), ['.factory', '.gitignore', 'factory.json', 'package-lock.json', 'package.json']);
   assert.match(fs.readFileSync(path.join(proj, '.gitignore'), 'utf8'), /^\.factory\/$/m);
 
   let board = await (await fetch(`${url}/api/board`)).json();
@@ -50,7 +49,7 @@ try {
   assert.deepEqual(inbox(), [3, 1], 'Inbox sorted by priority label');
   const two = board.cards.find((c) => c.number === 2);
   assert.equal(two.column, 'Build');
-  assert.deepEqual(two.progress, { done: 1, total: 2 }, 'progress from tasks.md, QA rows excluded');
+  assert.deepEqual(two.progress, { done: 1, total: 2 }, 'progress from the spec\'s tasks, QA rows excluded');
 
   assert.equal((await post('/api/order', { order: [1, 3] })).status, 200);
   board = await (await fetch(`${url}/api/board`)).json();
@@ -66,6 +65,13 @@ try {
   assert.equal((await fetch(`${url}/api/auto`, { method: 'POST', body: '{"on":true}' })).status, 403, 'non-JSON posts refused');
   assert.equal((await fetch(`${url}/api/auto`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' })).status, 403, 'cross-site posts refused');
   assert.equal((await post('/api/message?n=1', { text: 'hi' })).status, 409, 'no agent to talk to yet');
+  // Each agent's limits: the Reviewer and Verifier never edit, only the Verifier has a browser, and each has only its own skill.
+  for (const [name, edits, mcp, skills] of [['planner', true, '', 'factory:plan'], ['builder', true, '', 'factory:build'], ['reviewer', false, '', 'factory:review'], ['verifier', false, 'playwright', '']]) {
+    const head = fs.readFileSync(new URL(`../agents/${name}.md`, import.meta.url), 'utf8').split('---')[1];
+    const field = (k) => (head.match(new RegExp(`^${k}:\\s*(.*)$`, 'm')) || [])[1] || '';
+    assert.equal(/\b(Edit|Write)\b/.test(field('tools')), edits, `${name} edits`);
+    assert.deepEqual([field('mcp'), field('skills')], [mcp, skills], name);
+  }
   console.log('smoke: ok');
 } finally {
   server.kill();
