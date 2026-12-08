@@ -1,50 +1,80 @@
 # Software factory
 
-A local kanban board for one GitHub repo, where Claude agents take an issue through **plan → build → review → verify** with [OpenSpec](https://openspec.dev), stop only for your decisions, and hand you a PR to merge. On the board you can see what each agent is doing, answer it, talk to it, or stop it.
+You write GitHub issues. A crew of Claude Code agents turns each one into a merged PR through [OpenSpec](https://openspec.dev): **plan → build → review → verify**. You are the fifth member of the crew: you only decide, approve and merge.
+
+Every agent is a real Claude Code session, run through the Agent SDK on your Claude Code login. You can watch it, message it, interrupt it, or open it in your terminal and take over.
 
 ```
-browser board ── server.mjs (conductor) ── Claude Agent SDK ── planner · builder · reviewer · verifier
-                      │                                          (each in the card's own git worktree)
-                      └── gh: issues, comments, labels, PRs, project Status column
+board (browser, installable) ── factory server ── Agent SDK ── Planner · Builder · Reviewer · Verifier
+                                     │                          (each card in its own git worktree)
+                                     └── gh: issues, comments, labels, PRs
 ```
 
-GitHub is the source of truth: issues are the cards, the GitHub Project's **Status** field is the column, and every stop is also an issue comment, so you can answer from your phone too.
+## Run it in a repo
 
-## Set up a project
+Run it inside a clone of the repo, with `gh auth login` done and Claude Code signed in:
 
-1. In the target repo: `openspec init --tools claude` and commit it (the agents use its `openspec-propose` and `openspec-apply-change` skills).
-2. Copy `factory.example.json` to the target repo root as `factory.json` and fill in `repo`, `project` (the GitHub Project's owner and number) and `verify`. Add `.factory/` to its `.gitignore`.
-3. The Project needs a single-select **Status** field with `Backlog`, `Ready`, `In progress`, `In review` and `Done`. A **Priority** field (`P0`–`P2`) is optional and sets the order of auto picks.
-4. `gh auth login`, and Claude Code signed in (the Agent SDK uses it).
-5. Here: `npm install`, then `npm start -- ~/Projects/<target>` and open http://localhost:4400.
+```sh
+npx github:GuilhermeCampano/factory      # or: clone this repo, npm install, npm link, then `factory`
+```
 
-## Using the board
+On first run it:
 
-- **Run** a card to start it, or turn **Auto** on: the factory takes the top card (Ready, then Backlog, by Priority), one at a time, up to `maxNewPerSession`.
-- A live card shows its agent and its latest step. Open it to read the full transcript.
-- **Needs you** cards wait for an answer: pick options or type your own, then send. A reply in an issue comment works too: the loop checks every minute.
-- **Message the agent:** while an agent works, your message goes to it; afterwards, it starts a new turn with the last agent and doesn't move the card.
-- **Stop** interrupts the agent. **Continue** resumes the card from its stage.
+- writes `factory.json`, guessing the setup and verify commands from `package.json`. Check them, then commit the file.
+- runs `openspec init --tools claude` if the repo doesn't use OpenSpec yet.
+- adds `.factory/` (state, logs, worktrees) to `.gitignore`.
+
+Then it serves the board at http://localhost:4400. You get one board per repo; give a second repo another `port` in its `factory.json`.
+
+## The board
+
+- **Stations, not GitHub columns.** The columns are Inbox → Plan → Build → Review → Verify → Merge → Done. Card state lives in `.factory/`, not in a GitHub Project.
+- **Inbox:** every open issue (or only those with `inboxLabel`). It's sorted by a `P0`–`P3` label (`P1` or `priority:P1`); drag cards, or press Alt+↑/↓, to set your own order.
+- **The crew:** each agent works on one card at a time, so up to four cards are in flight. A card that needs a busy agent waits its turn ("Waiting for the Builder").
+- **Auto** takes the top Inbox card whenever the Planner is free, until `dailyBudgetUsd` is spent.
+- **Your desk** (the "You" tile) holds everything waiting on you:
+  - questions, with the recommended option already picked
+  - plan approvals, for high-impact changes
+  - PRs ready to merge, with their review, verification and CI state
+  While a card waits on you, its agent moves on to other cards. Stops are posted on the issue too, so a reply in a GitHub comment works.
+- **A card** shows the station track, the OpenSpec change (summary, tasks, QA matrix), the evidence, the PR, and the agent's live session:
+  - **Send** queues your message for after the agent's current step.
+  - **Interrupt and tell** stops that step and delivers the message now.
+  - **Pause**, **Continue**, and **Open in terminal**, which copies `claude --resume <session>`.
+- **Notifications:** turn them on once. You get a desktop notification whenever something lands on your desk. Install the board as an app from the browser's address bar for its own window and Dock icon.
 
 ## The pipeline
 
-| Stage | Agent | Does | Moves the card to |
-|---|---|---|---|
-| plan | planner (Opus, high) | `openspec-propose` into `openspec/changes/issue-<n>-<slug>/`, plus a QA matrix in `tasks.md`; rates the impact | Ready |
-| build | builder (Opus, medium) | `openspec-apply-change`, tests, draft PR | In progress → In review |
-| review | reviewer (Sonnet, high) | the diff against the change's specs; blockers go back to the builder | |
-| verify | verifier (Sonnet, medium) | proves every scenario and QA row; failures go back to the builder | |
-| handoff | the server | `openspec archive`, evidence into the PR body, PR ready, "ready for you" comment | |
-| merge | you | merge; GitHub's project workflow moves it to Done | Done |
+| Station | Agent | Does |
+|---|---|---|
+| Plan | Planner (Opus, high) | `openspec-propose` into `openspec/changes/issue-<n>-<slug>/`, plus a QA matrix at the end of `tasks.md`; rates the impact |
+| Build | Builder (Opus, medium) | `openspec-apply-change`, tests, draft PR; it also fixes what review and verify send back |
+| Review | Reviewer (Sonnet, high) | checks the diff against the change's specs; posts nits and a walkthrough for you |
+| Verify | Verifier (Sonnet, medium) | proves every scenario and QA case; the evidence goes into the PR |
+| Merge | You | the server has already archived the OpenSpec change and marked the PR ready; you merge on GitHub, and the card moves to Done |
 
-**Stops** (a `Factory · needs you` comment and the `factory:needs-human` label): plan questions, approval of a high-impact plan, a builder question, review questions, and anything still failing after `maxFixRounds` fix rounds. The factory never merges or deploys.
+**Stops** (a `Factory · needs you` comment plus the `factory:needs-human` label):
+- plan questions
+- approval of a high-impact plan
+- a builder question
+- review questions
+- anything still failing after `maxFixRounds`
 
-Agent prompts live in `agents/*.md`; the frontmatter sets the model, effort and disallowed tools. Runtime state, logs and worktrees go in the target's `.factory/`.
+The factory never merges or deploys. Agent prompts live in `agents/*.md`; their frontmatter sets the model, effort and disallowed tools.
+
+## `factory.json`
+
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`.
 
 ## Not ported from Saolora's factory (yet)
 
-Triage (set Priority on the board yourself), the feature journey-evidence run, the post-deploy watch, and evidence pages as published artifacts. The verifier's evidence goes in the PR description instead.
+Triage, the feature journey-evidence run, the post-deploy watch, and evidence pages as published artifacts.
 
 ## Check
 
-`npm test` starts the server against a fake `gh` and checks the board API and the local-only guards (Host, Origin and JSON content type, since a message here runs an agent).
+`npm test` runs the server against a fake `gh` in a fresh folder. It checks:
+
+- first-run setup
+- the board and the Inbox order
+- the tasks and QA matrix read from OpenSpec
+- the local-only guards (Host, Origin and JSON content type, since a message here runs an agent)

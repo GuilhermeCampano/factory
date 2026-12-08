@@ -1,81 +1,106 @@
-// Software factory: board server and conductor.
-// Usage: node server.mjs <project path>   (the project has factory.json and openspec/)
+#!/usr/bin/env node
+// Software factory: sets a repo up on first run, then serves its board and runs the crew.
+// Usage: factory [repo path]   (default: the current folder)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 
 const exec = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(process.argv[2] || process.cwd());
+const OPENSPEC = path.resolve(path.dirname(createRequire(import.meta.url).resolve('@fission-ai/openspec')), '../bin/openspec.js');
+const ENV = { ...process.env, OPENSPEC_TELEMETRY: '0' };
+const sh = async (cmd, args, cwd = ROOT) => (await exec(cmd, args, { cwd, env: ENV, maxBuffer: 64 << 20 })).stdout.trim();
+const openspec = (args, cwd) => sh(process.execPath, [OPENSPEC, ...args], cwd);
+const readJson = (f, fallback) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : fallback);
+
+// ---------- first run: factory.json, OpenSpec, .gitignore ----------
+async function setUp() {
+  const file = path.join(ROOT, 'factory.json');
+  if (!fs.existsSync(file)) {
+    const repo = await sh('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'])
+      .catch(() => { throw new Error(`${ROOT} is not a GitHub repo gh can see: run this inside a clone, after \`gh auth login\``); });
+    const scripts = readJson(path.join(ROOT, 'package.json'), {}).scripts || {};
+    const has = (f) => fs.existsSync(path.join(ROOT, f));
+    const head = await sh('git', ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => 'origin/main');
+    const cfg = {
+      repo,
+      base: head.replace(/^origin\//, ''),
+      setup: has('pnpm-lock.yaml') ? 'pnpm install --frozen-lockfile' : has('yarn.lock') ? 'yarn install --frozen-lockfile' : has('package-lock.json') ? 'npm ci' : '',
+      verify: ['typecheck', 'lint', 'test'].filter((k) => scripts[k]).map((k) => (k === 'test' ? 'npm test' : `npm run ${k}`)),
+      devServer: scripts.dev ? 'npm run dev' : '',
+      dailyBudgetUsd: null,
+    };
+    fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
+    console.log(`Wrote factory.json for ${repo}: check its verify commands, then commit it.`);
+  }
+  if (!fs.existsSync(path.join(ROOT, 'openspec'))) {
+    console.log('Setting up OpenSpec (openspec init --tools claude)…');
+    await openspec(['init', '--tools', 'claude', '--scope', 'project', '--no-animation', '.'], ROOT);
+  }
+  const ignore = path.join(ROOT, '.gitignore');
+  const text = fs.existsSync(ignore) ? fs.readFileSync(ignore, 'utf8') : '';
+  if (!/^\/?\.factory\/?$/m.test(text)) fs.appendFileSync(ignore, `${text && !text.endsWith('\n') ? '\n' : ''}.factory/\n`);
+}
+await setUp();
+
 const cfg = {
   base: 'main',
   setup: '',
   verify: [],
   devServer: '',
+  inboxLabel: '',
   permissionMode: 'auto',
   maxFixRounds: 2,
-  maxNewPerSession: 3,
+  dailyBudgetUsd: null,
   highImpact: 'data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts',
   port: 4400,
-  ...JSON.parse(fs.readFileSync(path.join(ROOT, 'factory.json'), 'utf8')),
+  ...readJson(path.join(ROOT, 'factory.json')),
 };
-if (!fs.existsSync(path.join(ROOT, 'openspec'))) throw new Error(`${ROOT} has no openspec/: run \`openspec init --tools claude\` there first`);
+if (process.env.FACTORY_PORT) cfg.port = Number(process.env.FACTORY_PORT);
 const DATA = path.join(ROOT, '.factory');
 fs.mkdirSync(path.join(DATA, 'log'), { recursive: true });
-const OPENSPEC = path.join(HERE, 'node_modules/.bin/openspec');
 
-// ---------- shell and GitHub ----------
-const sh = async (cmd, args, cwd = ROOT) => (await exec(cmd, args, { cwd, maxBuffer: 64 << 20 })).stdout.trim();
+// ---------- GitHub ----------
 const gh = (...args) => sh('gh', args);
 const repo = ['--repo', cfg.repo];
 const comment = (n, body) => gh('issue', 'comment', String(n), ...repo, '--body', body);
 const label = (n, add) => gh('issue', 'edit', String(n), ...repo, add ? '--add-label' : '--remove-label', 'factory:needs-human').catch(() => {});
+await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B').catch(() => {}); // already there
 
-let proj; // project id, status field and its options
-async function loadProject() {
-  const { owner, number } = cfg.project;
-  const view = JSON.parse(await gh('project', 'view', String(number), '--owner', owner, '--format', 'json'));
-  const { fields } = JSON.parse(await gh('project', 'field-list', String(number), '--owner', owner, '--format', 'json'));
-  const status = fields.find((f) => f.name === 'Status');
-  proj = { id: view.id, title: view.title, url: view.url, statusId: status.id, columns: status.options };
-  await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B').catch(() => {}); // already there
-}
-
-let items = [];
-async function refreshBoard() {
-  const { owner, number } = cfg.project;
-  const out = JSON.parse(await gh('project', 'item-list', String(number), '--owner', owner, '--limit', '1000', '--format', 'json'));
-  items = out.items
-    .filter((i) => i.content?.type === 'Issue' && i.content.repository === cfg.repo)
-    .map((i) => ({ id: i.id, number: i.content.number, title: i.title, url: i.content.url, status: i.status || 'Backlog', priority: i.priority || '', labels: i.labels || [] }));
-  broadcast({ type: 'board' });
-}
-async function move(n, column) {
-  const it = items.find((i) => i.number === n);
-  const opt = proj.columns.find((o) => o.name === column);
-  if (!it || !opt || it.status === column) return;
-  await gh('project', 'item-edit', '--id', it.id, '--project-id', proj.id, '--field-id', proj.statusId, '--single-select-option-id', opt.id);
-  it.status = column;
+const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
+let issues = [];
+async function refreshIssues() {
+  const list = JSON.parse(await gh('issue', 'list', ...repo, '--state', 'open', '--limit', '500', '--json', 'number,title,url,labels'));
+  issues = list.map((i) => {
+    const labels = i.labels.map((l) => l.name);
+    const p = labels.map((l) => l.match(PRIORITY)).find(Boolean);
+    return { number: i.number, title: i.title, url: i.url, labels, priority: p ? `P${p[1]}` : '' };
+  });
+  // Cards the factory took keep their place after their issue closes (merged → Done).
+  for (const c of Object.values(state.cards)) if (!issues.some((i) => i.number === c.number)) issues.push({ number: c.number, title: c.title, url: c.url, labels: [], priority: '' });
   broadcast({ type: 'board' });
 }
 
-// ---------- state (one record per card the factory touched) ----------
+// ---------- state: one record per card the factory took, the Inbox order, spend per day ----------
 const STATE = path.join(DATA, 'state.json');
-const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { cards: {} };
+const state = { cards: {}, order: [], spend: {}, ...readJson(STATE, {}) };
 const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
+const today = () => new Date().toISOString().slice(0, 10);
+const overBudget = () => cfg.dailyBudgetUsd != null && (state.spend[today()] || 0) >= cfg.dailyBudgetUsd;
 let auto = false;
-let startedThisSession = 0;
 
 function card(n) {
   if (!state.cards[n]) {
-    const it = items.find((i) => i.number === n);
-    const slug = (it?.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+    const it = issues.find((i) => i.number === n) || {};
+    const slug = (it.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
     const change = `issue-${n}${slug ? '-' + slug : ''}`;
-    state.cards[n] = { number: n, change, branch: `feature/${change}`, worktree: path.join(DATA, 'worktrees', change), stage: 'plan', sessions: {}, fixRounds: 0, cost: 0 };
+    state.cards[n] = { number: n, title: it.title, url: it.url, change, branch: `feature/${change}`, worktree: path.join(DATA, 'worktrees', change), stage: 'plan', sessions: {}, timeline: [], fixRounds: 0, cost: 0 };
   }
   return state.cards[n];
 }
@@ -89,7 +114,8 @@ function broadcast(msg) {
 function emit(n, e) {
   e = { at: Date.now(), ...e };
   fs.appendFileSync(path.join(DATA, 'log', `${n}.jsonl`), JSON.stringify(e) + '\n');
-  if (live.has(n) && e.kind !== 'start') live.get(n).last = e;
+  const run = live.get(n);
+  if (run && ['text', 'tool', 'progress'].includes(e.kind)) run.last = e.text.split('\n')[0];
   broadcast({ type: 'event', n, e });
 }
 function readLog(n) {
@@ -97,12 +123,30 @@ function readLog(n) {
   return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').slice(-800).map((l) => JSON.parse(l)) : [];
 }
 
-// ---------- agents ----------
-const agents = Object.fromEntries(['planner', 'builder', 'reviewer', 'verifier'].map((name) => {
+// ---------- the crew ----------
+const CREW = ['planner', 'builder', 'reviewer', 'verifier'];
+const agents = Object.fromEntries(CREW.map((name) => {
   const [, head, prompt] = fs.readFileSync(path.join(HERE, 'agents', `${name}.md`), 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const meta = Object.fromEntries(head.split('\n').map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
   return [name, { model: meta.model, effort: meta.effort, disallowedTools: (meta.disallowedTools || '').split(',').map((s) => s.trim()).filter(Boolean), prompt }];
 }));
+
+// One card per agent at a time: a card waits its turn for the agent its stage needs.
+const busy = {}; // agent -> card number
+const waiting = Object.fromEntries(CREW.map((a) => [a, []]));
+async function acquire(name, c) {
+  while (busy[name] !== undefined) {
+    c.queuedFor = name;
+    broadcast({ type: 'board' });
+    await new Promise((r) => waiting[name].push(r));
+  }
+  c.queuedFor = null;
+  busy[name] = c.number;
+}
+function release(name) {
+  delete busy[name];
+  waiting[name].shift()?.();
+}
 
 const ANSWER = {
   type: 'object',
@@ -144,7 +188,7 @@ function inbox() {
   };
 }
 
-const live = new Map(); // issue number -> { agent, q, input, last, started }
+const live = new Map(); // card number -> { agent, q, input, last, started, keep }
 const brief = (i = {}) => String(i.command || i.file_path || i.pattern || i.skill || i.description || i.url || JSON.stringify(i)).slice(0, 160);
 
 function toEvents(m) {
@@ -161,58 +205,66 @@ function toEvents(m) {
 
 // Runs one agent session on a card. Returns its structured answer, or null if stopped.
 async function runAgent(c, name, prompt, { resume, talk = false } = {}) {
+  if (!talk) await acquire(name, c);
   const a = agents[name];
   const input = inbox();
   input.push(prompt);
-  const q = query({
-    prompt: input,
-    options: {
-      cwd: c.worktree,
-      model: a.model,
-      effort: a.effort,
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: a.prompt },
-      settingSources: ['user', 'project', 'local'],
-      permissionMode: cfg.permissionMode,
-      disallowedTools: a.disallowedTools,
-      agentProgressSummaries: true,
-      ...(talk ? {} : { outputFormat: { type: 'json_schema', schema: ANSWER } }),
-      ...(resume ? { resume } : {}),
-    },
-  });
-  const run = { agent: name, q, input, started: Date.now() };
-  live.set(c.number, run);
-  c.lastAgent = name;
-  emit(c.number, { kind: 'start', agent: name, text: talk ? 'talk' : c.stage });
-  emit(c.number, { kind: 'user', agent: name, text: prompt });
+  const run = { agent: name, input, started: Date.now(), keep: false, last: '' };
   let answer = null;
   try {
-    for await (const m of q) {
+    run.q = query({
+      prompt: input,
+      options: {
+        cwd: c.worktree,
+        model: a.model,
+        effort: a.effort,
+        systemPrompt: { type: 'preset', preset: 'claude_code', append: a.prompt },
+        settingSources: ['user', 'project', 'local'],
+        permissionMode: cfg.permissionMode,
+        disallowedTools: a.disallowedTools,
+        agentProgressSummaries: true,
+        ...(talk ? {} : { outputFormat: { type: 'json_schema', schema: ANSWER } }),
+        ...(resume ? { resume } : {}),
+      },
+    });
+    live.set(c.number, run);
+    c.lastAgent = name;
+    emit(c.number, { kind: 'start', agent: name, text: talk ? 'talk' : c.stage });
+    emit(c.number, { kind: 'user', agent: name, text: prompt });
+    for await (const m of run.q) {
       if (m.type === 'system' && m.subtype === 'init') { c.sessions[name] = m.session_id; save(); }
       for (const e of toEvents(m)) emit(c.number, { agent: name, ...e });
       if (m.type === 'result') {
         c.cost += m.total_cost_usd || 0;
+        state.spend[today()] = (state.spend[today()] || 0) + (m.total_cost_usd || 0);
         if (m.structured_output) answer = m.structured_output;
-        run.minutes = Math.round((Date.now() - run.started) / 60000);
-        // ponytail: ends after the first result; a message sent in the last instant of a turn may go unanswered (resend it).
-        input.end();
+        // After "Interrupt and tell", the owner's message runs as the next turn: keep the session open for it.
+        // ponytail: a plain Send in the last instant of a turn may go unanswered; resend it.
+        if (run.keep) run.keep = false;
+        else input.end();
       }
     }
   } finally {
     live.delete(c.number);
+    if (!talk) {
+      release(name);
+      c.timeline.push({ stage: c.stage, agent: name, start: run.started, end: Date.now() });
+    }
     save();
     broadcast({ type: 'board' });
   }
   if (!talk && answer) {
-    await comment(c.number, `Factory · ${c.stage} · ${name} (${a.model} · ${a.effort}) · ${answer.status} · ${run.minutes ?? '?'} min · $${c.cost.toFixed(2)} so far`).catch(() => {});
+    const min = Math.round((Date.now() - run.started) / 60000);
+    await comment(c.number, `Factory · ${c.stage} · ${name} (${a.model} · ${a.effort}) · ${answer.status} · ${min} min · $${c.cost.toFixed(2)} so far`).catch(() => {});
   }
   return answer;
 }
 
-// ---------- stops ----------
+// ---------- stops: what lands on the owner's desk ----------
 async function stop(c, title, questions = [], kind = 'questions') {
   const lines = questions.map((q, i) =>
     `${i + 1}. ${q.type ? `[${q.type}] ` : ''}${q.text}\n${(q.options || []).map((o, j) => `   ${String.fromCharCode(97 + j)}) ${o}${j === q.recommended ? ' (recommended)' : ''}`).join('\n')}`);
-  c.waiting = { title, kind, questions, at: new Date().toISOString() };
+  c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString() };
   save();
   await comment(c.number, `Factory · needs you · ${title}\n\n${lines.join('\n\n')}\n\nReply on the board or in a comment, e.g. \`1b 2a\`, \`all recommended\` or \`approve\`.`);
   await label(c.number, true);
@@ -223,7 +275,7 @@ async function answerStop(c, text, { post = true } = {}) {
   if (!c.waiting) return;
   if (post) await comment(c.number, text);
   await label(c.number, false);
-  if (c.waiting.kind === 'approve' && /^\s*approve/i.test(text)) { c.approved = true; c.stage = 'build'; }
+  if (c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text)) { c.approved = true; c.stage = 'build'; }
   else c.answer = text;
   c.waiting = null;
   save();
@@ -234,12 +286,18 @@ async function answerStop(c, text, { post = true } = {}) {
 // ---------- the pipeline ----------
 const ctx = (c) => `Repo ${cfg.repo}. Issue #${c.number}. Change \`${c.change}\`. Base branch ${cfg.base}.`;
 
-async function ensureWorktree(c) {
-  if (fs.existsSync(c.worktree)) return;
-  await sh('git', ['fetch', 'origin', cfg.base]);
-  const exists = await sh('git', ['branch', '--list', c.branch]);
-  await sh('git', ['worktree', 'add', ...(exists ? [] : ['-b', c.branch]), c.worktree, exists ? c.branch : `origin/${cfg.base}`]);
-  if (cfg.setup) await sh('sh', ['-c', cfg.setup], c.worktree);
+let gitChain = Promise.resolve(); // worktree changes in the main checkout, one at a time
+function inMainCheckout(fn) {
+  return (gitChain = gitChain.catch(() => {}).then(fn));
+}
+function ensureWorktree(c) {
+  return inMainCheckout(async () => {
+    if (fs.existsSync(c.worktree)) return;
+    await sh('git', ['fetch', 'origin', cfg.base]);
+    const exists = await sh('git', ['branch', '--list', c.branch]);
+    await sh('git', ['worktree', 'add', ...(exists ? [c.worktree, c.branch] : ['-b', c.branch, c.worktree, `origin/${cfg.base}`])]);
+    if (cfg.setup) await sh('sh', ['-c', cfg.setup], c.worktree);
+  });
 }
 
 // The owner's answer to a review, verify or stuck stop goes to the builder as a fix, with one more round allowed.
@@ -269,15 +327,14 @@ const STAGES = {
     c.answer = null;
     if (!r) return;
     c.impact = r.impact;
+    c.summary = r.summary;
     if (r.status !== 'ready') return stop(c, r.status === 'blocked' ? 'blocked' : 'plan questions', r.questions || []);
     if (r.impact === 'high' && !c.approved) {
-      return stop(c, 'approve the plan', [{ text: `${r.summary}\n\nImpact high: ${r.impactReason || ''}`, options: ['approve', 'replan with my notes'], recommended: 0 }], 'approve');
+      return stop(c, 'approve the plan', [{ text: `${r.summary}\n\nHigh impact: ${r.impactReason || ''}`, options: ['approve', 'replan with my notes'], recommended: 0 }], 'approve');
     }
-    await move(c.number, 'Ready');
     c.stage = 'build';
   },
   async build(c) {
-    await move(c.number, 'In progress');
     const r = c.answer
       ? await runAgent(c, 'builder', `${ctx(c)} Job: answer. The owner answered:\n\n${c.answer}`, { resume: c.sessions.builder })
       : await runAgent(c, 'builder', `${ctx(c)} Job: build.\n\nVerify commands:\n${cfg.verify.join('\n')}`);
@@ -285,13 +342,13 @@ const STAGES = {
     if (!r) return;
     if (r.pr) c.pr = r.pr;
     if (r.status !== 'built' && r.status !== 'fixed') return stop(c, `build ${r.status}`, r.questions || []);
-    await move(c.number, 'In review');
     c.stage = 'review';
   },
   async review(c) {
     if (c.answer) return ownerFix(c);
     const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}.`);
     if (!r) return;
+    c.review = r.summary;
     if (r.status === 'clean') c.stage = 'verify';
     else if (r.status === 'blockers') await fix(c, r.items || []);
     else await stop(c, 'review questions', r.questions || []);
@@ -300,13 +357,14 @@ const STAGES = {
     if (c.answer) return ownerFix(c);
     const r = await runAgent(c, 'verifier', `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}`);
     if (!r) return;
+    c.verified = r.summary;
     if (r.status !== 'pass') return fix(c, r.items || []);
     c.evidence = r.evidence;
     c.stage = 'handoff';
   },
   async handoff(c) {
     const wt = c.worktree;
-    await sh(OPENSPEC, ['archive', c.change, '--yes'], wt);
+    await openspec(['archive', c.change, '--yes'], wt);
     await sh('git', ['add', '-A'], wt);
     await sh('git', ['commit', '-m', `chore(${c.change}): archive openspec change`], wt).catch(() => {});
     await sh('git', ['push'], wt);
@@ -315,17 +373,18 @@ const STAGES = {
     await gh('pr', 'edit', pr, ...repo, '--body', `${body}\n\n## Evidence\n\n${c.evidence || ''}`);
     await gh('pr', 'ready', pr, ...repo);
     await comment(c.number, `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.`);
-    emit(c.number, { kind: 'stop', text: `ready for you · PR #${pr}` });
+    emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
     c.stage = 'merge';
   },
 };
 
 const driving = new Set();
 async function drive(n) {
-  if (driving.has(n)) return;
+  if (driving.has(n) || live.has(n)) return;
   driving.add(n);
   const c = card(n);
   c.paused = false;
+  c.error = null;
   try {
     while (!c.waiting && !c.paused && STAGES[c.stage]) {
       await STAGES[c.stage](c);
@@ -333,7 +392,8 @@ async function drive(n) {
       broadcast({ type: 'board' });
     }
   } catch (e) {
-    emit(n, { kind: 'error', text: e.stderr || e.message });
+    c.error = String(e.stderr || e.message).slice(0, 2000);
+    emit(n, { kind: 'error', text: c.error });
     c.paused = true;
     save();
   } finally {
@@ -344,27 +404,51 @@ async function drive(n) {
 }
 
 // ---------- the loop ----------
-const PRIORITY = { P0: 0, P1: 1, P2: 2 };
+function inboxCards() {
+  const rank = (i) => { const k = state.order.indexOf(i.number); return k < 0 ? 1e6 : k; };
+  return issues
+    .filter((i) => !state.cards[i.number] && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
+    .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
+}
+
 let ticking = false;
 async function tick() {
   if (ticking) return;
   ticking = true;
   try {
-    await refreshBoard();
-    // Owner replies posted on GitHub release a stop.
-    for (const c of Object.values(state.cards).filter((c) => c.waiting)) {
-      const { comments } = JSON.parse(await gh('issue', 'view', String(c.number), ...repo, '--json', 'comments'));
-      const reply = comments.findLast((m) => m.createdAt > c.waiting.at && !m.body.startsWith('Factory ·'));
-      if (reply) await answerStop(c, reply.body, { post: false });
+    await refreshIssues();
+    for (const c of Object.values(state.cards)) {
+      // An owner reply posted on GitHub releases a stop.
+      if (c.waiting) {
+        const { comments } = JSON.parse(await gh('issue', 'view', String(c.number), ...repo, '--json', 'comments'));
+        const reply = comments.findLast((m) => m.createdAt > c.waiting.at && !m.body.startsWith('Factory ·'));
+        if (reply) await answerStop(c, reply.body, { post: false });
+      }
+      // A PR waiting for the merge: follow CI, and move the card to Done once merged.
+      if (c.stage === 'merge' && c.pr) {
+        const pr = JSON.parse(await gh('pr', 'view', String(c.pr), ...repo, '--json', 'state,statusCheckRollup'));
+        const checks = (pr.statusCheckRollup || []).map((k) => k.conclusion || k.state);
+        c.ci = checks.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k)) ? 'failing'
+          : checks.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k)) ? 'passing' : 'pending';
+        if (pr.state === 'MERGED') {
+          c.stage = 'done';
+          c.doneAt = Date.now();
+          await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => {}));
+          emit(c.number, { kind: 'stop', text: `merged · PR #${c.pr}` });
+        }
+        save();
+      }
     }
-    if (!auto || driving.size) return;
-    const open = (i) => !state.cards[i.number]?.waiting && !state.cards[i.number]?.paused && !i.labels.some((l) => l.startsWith('factory:'));
-    const unfinished = items.find((i) => open(i) && state.cards[i.number] && STAGES[state.cards[i.number].stage]);
-    if (unfinished) return void drive(unfinished.number);
-    if (startedThisSession >= cfg.maxNewPerSession) { auto = false; broadcast({ type: 'board' }); return; }
-    const next = ['Ready', 'Backlog'].flatMap((col) =>
-      items.filter((i) => i.status === col && open(i) && !state.cards[i.number]).sort((a, b) => (PRIORITY[a.priority] ?? 9) - (PRIORITY[b.priority] ?? 9) || a.number - b.number))[0];
-    if (next) { startedThisSession++; drive(next.number); }
+    broadcast({ type: 'board' });
+    if (!auto) return;
+    // Carry on every card that is mid-way; the agent queues keep it to one card per agent.
+    for (const c of Object.values(state.cards)) if (STAGES[c.stage] && !c.waiting && !c.paused && !driving.has(c.number)) drive(c.number);
+    // Take a new card when the planner is free and no card waits for it.
+    const plannerFree = busy.planner === undefined && !Object.values(state.cards).some((c) => c.stage === 'plan' && driving.has(c.number));
+    if (plannerFree && !overBudget()) {
+      const next = inboxCards()[0];
+      if (next) drive(next.number);
+    }
   } catch (e) {
     console.error('tick:', e.stderr || e.message);
   } finally {
@@ -372,49 +456,138 @@ async function tick() {
   }
 }
 
-await loadProject();
-await refreshBoard();
-setInterval(tick, 60_000);
+// ---------- what the page reads ----------
+const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
+const COLUMN = { plan: 'Plan', build: 'Build', review: 'Review', verify: 'Verify', handoff: 'Merge', merge: 'Merge', done: 'Done' };
 
-// ---------- HTTP ----------
-const HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`]);
-const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
-const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => ok(s ? JSON.parse(s) : {})); });
+function changeDir(c) {
+  const dir = path.join(c.worktree, 'openspec/changes');
+  if (fs.existsSync(path.join(dir, c.change))) return path.join(dir, c.change);
+  const archive = path.join(dir, 'archive');
+  const found = fs.existsSync(archive) && fs.readdirSync(archive).find((d) => d.endsWith(`-${c.change}`));
+  return found ? path.join(archive, found) : null;
+}
 
-function boardView() {
+// tasks.md: implementation tasks, then the planner's "## QA matrix" section.
+function readTasks(c) {
+  const dir = changeDir(c);
+  const f = dir && path.join(dir, 'tasks.md');
+  const out = { tasks: [], qa: [] };
+  if (!f || !fs.existsSync(f)) return out;
+  let inQa = false;
+  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+    if (/^#+\s/.test(line)) inQa = /^#+\s*QA matrix/i.test(line);
+    const m = line.match(/^\s*- \[([ xX])\]\s+(.*)$/);
+    if (!m) continue;
+    const done = m[1] !== ' ';
+    if (!inQa) { out.tasks.push({ text: m[2], done }); continue; }
+    const q = m[2].match(/^([A-Z]\d+)\s+(.*?)(?:\s*\(check:\s*([^)]+)\))?$/);
+    out.qa.push({ id: q ? q[1] : '', text: q ? q[2] : m[2], check: q?.[3] || '', done });
+  }
+  return out;
+}
+
+function readProposal(c) {
+  const dir = changeDir(c);
+  const f = dir && path.join(dir, 'proposal.md');
+  if (!f || !fs.existsSync(f)) return '';
+  const text = fs.readFileSync(f, 'utf8');
+  const why = text.match(/^##\s*Why\s*\n+([\s\S]*?)(?:\n##\s|$)/m);
+  return (why ? why[1] : text.replace(/^#.*\n/, '')).trim().split('\n\n')[0];
+}
+
+function summary(i) {
+  const c = state.cards[i.number];
+  const run = live.get(i.number);
+  const t = c && ['build', 'review', 'verify'].includes(c.stage) ? readTasks(c) : null;
   return {
-    project: { title: proj.title, url: proj.url, repo: cfg.repo },
-    columns: proj.columns.map((o) => o.name),
-    auto,
-    cards: items.map((i) => {
-      const c = state.cards[i.number];
-      const l = live.get(i.number);
-      return { ...i, factory: c && { stage: c.stage, change: c.change, pr: c.pr, impact: c.impact, waiting: c.waiting, paused: c.paused, cost: c.cost, fixRounds: c.fixRounds, lastAgent: c.lastAgent },
-        live: l && { agent: l.agent, since: l.started, last: l.last } };
-    }),
+    number: i.number, title: i.title, url: i.url, priority: i.priority,
+    column: c ? COLUMN[c.stage] || 'Plan' : 'Inbox',
+    stage: c?.stage || null,
+    agent: run?.agent || c?.queuedFor || null, working: !!run, queued: !run && !!c?.queuedFor, last: run?.last || '',
+    waiting: c?.waiting || null, paused: !!c?.paused, error: c?.error || null,
+    progress: t?.tasks.length ? { done: t.tasks.filter((x) => x.done).length, total: t.tasks.length } : null,
+    pr: c?.pr || null, ci: c?.ci || null, impact: c?.impact || null, cost: c?.cost || 0, fixRounds: c?.fixRounds || 0, doneAt: c?.doneAt || 0,
   };
 }
 
+function boardView() {
+  const cards = [...inboxCards(), ...issues.filter((i) => state.cards[i.number])].map(summary);
+  const oldDone = cards.filter((c) => c.column === 'Done').sort((a, b) => b.doneAt - a.doneAt).slice(10);
+  return {
+    repo: cfg.repo,
+    auto,
+    spentToday: state.spend[today()] || 0,
+    budget: cfg.dailyBudgetUsd,
+    columns: COLUMNS,
+    crew: CREW.map((name) => {
+      const n = busy[name];
+      return { name, model: agents[name].model, effort: agents[name].effort, card: n ?? null, title: n != null ? state.cards[n]?.title : null, doing: n != null ? live.get(n)?.last || '' : '', queue: waiting[name].length };
+    }),
+    cards: cards.filter((c) => !oldDone.includes(c)),
+  };
+}
+
+function cardView(n) {
+  const i = issues.find((x) => x.number === n) || { number: n };
+  const c = state.cards[n];
+  if (!c) return { ...summary(i), tasks: [], qa: [], timeline: [] };
+  const session = c.sessions[c.lastAgent];
+  return {
+    ...summary(i), ...readTasks(c),
+    change: c.change, branch: c.branch, proposal: readProposal(c) || c.summary || '',
+    timeline: c.timeline, evidence: c.evidence || '', review: c.review || '', verified: c.verified || '',
+    lastAgent: c.lastAgent || null,
+    resume: session ? `cd "${c.worktree}" && claude --resume ${session}` : null,
+  };
+}
+
+// ---------- HTTP ----------
+await refreshIssues();
+setInterval(tick, 60_000);
+
+const HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`]);
+const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (d) => (s += d)); req.on('end', () => ok(s ? JSON.parse(s) : {})); });
+const STATIC = { '/': ['index.html', 'text/html'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/sw.js': ['sw.js', 'text/javascript'] };
+
 const routes = {
   'GET /api/board': (req, res) => json(res, 200, boardView()),
+  'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
   'GET /api/log': (req, res, n) => json(res, 200, readLog(n)),
   'POST /api/auto': async (req, res) => { auto = !!(await readBody(req)).on; json(res, 200, { auto }); broadcast({ type: 'board' }); if (auto) tick(); },
-  'POST /api/run': (req, res, n) => { const c = card(n); c.paused = false; if (!STAGES[c.stage] && c.stage !== 'merge') c.stage = 'plan'; drive(n); json(res, 200, { ok: true }); },
+  'POST /api/order': async (req, res) => { state.order = ((await readBody(req)).order || []).map(Number); save(); broadcast({ type: 'board' }); json(res, 200, { ok: true }); },
+  'POST /api/run': (req, res, n) => {
+    if (live.has(n)) return json(res, 409, { error: 'An agent is talking on this card: wait for it to finish.' });
+    if (state.cards[n]?.waiting) return json(res, 409, { error: 'This card waits for your answer.' });
+    drive(n);
+    json(res, 200, { ok: true });
+  },
   'POST /api/stop': async (req, res, n) => {
-    const c = card(n); c.paused = true; save();
-    const l = live.get(n);
-    if (l) { await l.q.interrupt().catch(() => {}); l.input.end(); }
-    emit(n, { kind: 'stop', text: 'stopped by the owner' });
+    const c = card(n);
+    c.paused = true;
+    save();
+    const run = live.get(n);
+    if (run) { run.keep = false; run.input.end(); await run.q?.interrupt().catch(() => {}); }
+    emit(n, { kind: 'stop', text: 'paused by you' });
     json(res, 200, { ok: true });
   },
   'POST /api/answer': async (req, res, n) => { await answerStop(card(n), (await readBody(req)).text); json(res, 200, { ok: true }); },
   'POST /api/message': async (req, res, n) => {
-    const { text } = await readBody(req);
-    const c = card(n);
-    const l = live.get(n);
-    if (l) { l.input.push(text); emit(n, { kind: 'user', agent: l.agent, text }); }
-    else if (c.lastAgent && c.sessions[c.lastAgent]) runAgent(c, c.lastAgent, text, { resume: c.sessions[c.lastAgent], talk: true }).catch((e) => emit(n, { kind: 'error', text: e.message }));
-    else return json(res, 409, { error: 'No agent has worked on this card yet. Press Run first.' });
+    const { text, interrupt } = await readBody(req);
+    if (!text?.trim()) return json(res, 400, { error: 'Empty message.' });
+    const c = state.cards[n];
+    const run = live.get(n);
+    if (run) {
+      emit(n, { kind: 'user', agent: run.agent, text: interrupt ? `(interrupted) ${text}` : text });
+      if (interrupt) run.keep = true;
+      run.input.push(text);
+      if (interrupt) await run.q.interrupt().catch(() => {});
+    } else if (c?.lastAgent && c.sessions[c.lastAgent] && !driving.has(n)) {
+      runAgent(c, c.lastAgent, text, { resume: c.sessions[c.lastAgent], talk: true }).catch((e) => emit(n, { kind: 'error', text: e.message }));
+    } else {
+      return json(res, 409, { error: driving.has(n) ? 'The card is waiting for its agent: try again once it starts.' : 'No agent has worked on this card yet. Press Run first.' });
+    }
     json(res, 200, { ok: true });
   },
 };
@@ -424,7 +597,11 @@ http.createServer(async (req, res) => {
   if (!HOSTS.has(req.headers.host)) return json(res, 403, { error: 'bad host' });
   if (req.method !== 'GET' && (req.headers['content-type'] !== 'application/json' || (req.headers.origin && !HOSTS.has(req.headers.origin.replace(/^https?:\/\//, ''))))) return json(res, 403, { error: 'bad origin' });
   const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(path.join(HERE, 'public/index.html'))); }
+  if (STATIC[url.pathname]) {
+    const [file, type] = STATIC[url.pathname];
+    res.writeHead(200, { 'content-type': type });
+    return res.end(fs.readFileSync(path.join(HERE, 'public', file)));
+  }
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     res.write(': hi\n\n');

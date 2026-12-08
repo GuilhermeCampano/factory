@@ -1,13 +1,13 @@
 {
   "repo": "your-user/your-repo",
-  "project": { "owner": "your-user", "number": 1 },
   "base": "main",
   "setup": "npm ci",
   "verify": ["npm run typecheck", "npm run lint", "npm test"],
   "devServer": "npm run dev -- --port 5190",
+  "inboxLabel": "",
   "highImpact": "data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts",
+  "dailyBudgetUsd": 30,
   "permissionMode": "auto",
   "maxFixRounds": 2,
-  "maxNewPerSession": 3,
   "port": 4400
 }
