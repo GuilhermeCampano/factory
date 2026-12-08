@@ -27,10 +27,10 @@ fs.writeFileSync(path.join(proj, '.factory/evidence/2/evidence.json'), JSON.stri
 fs.writeFileSync(path.join(proj, '.factory/evidence/2/h1-phone.png'), 'png');
 fs.writeFileSync(path.join(proj, '.factory/state.json'), JSON.stringify({ cards: { 2: { number: 2, title: 'Settings', url: 'https://github.com/me/app/issues/2', change, worktree: wt, stage: 'build', sessions: {}, timeline: [], fixRounds: 0, cost: 0 } } }));
 
-const issue = (n, labels = []) => ({ number: n, title: `Card ${n}`, url: `https://github.com/me/app/issues/${n}`, labels: labels.map((name) => ({ name })) });
+const issue = (n, labels = [], body = '') => ({ number: n, title: `Card ${n}`, url: `https://github.com/me/app/issues/${n}`, labels: labels.map((name) => ({ name })), body });
 const canned = {
   'repo view': 'me/app',
-  'issue list': JSON.stringify([issue(1, ['P2']), issue(2), issue(3, ['priority:P1'])]),
+  'issue list': JSON.stringify([issue(1, ['P2'], 'Value.\n\nDepends on: #3, #99'), issue(2), issue(3, ['priority:P1'])]),
 };
 fs.writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env node
 const c = ${JSON.stringify(canned)}; process.stdout.write(c[process.argv.slice(2, 4).join(' ')] || '');`, { mode: 0o755 });
@@ -51,6 +51,7 @@ try {
   assert.deepEqual(board.crew.map((a) => a.name), ['planner', 'builder', 'reviewer', 'verifier']);
   const inbox = () => board.cards.filter((c) => c.column === 'Inbox').map((c) => c.number);
   assert.deepEqual(inbox(), [3, 1], 'Inbox sorted by priority label');
+  assert.deepEqual(board.cards.find((c) => c.number === 1).waitsFor, [3], 'waits for open dependencies only (#99 is closed)');
   const two = board.cards.find((c) => c.number === 2);
   assert.equal(two.column, 'Build');
   assert.deepEqual(two.progress, { done: 1, total: 2 }, 'progress from the spec\'s tasks, QA rows excluded');

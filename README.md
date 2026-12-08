@@ -33,6 +33,14 @@ On first run it:
 
 Then it serves the board at http://localhost:4400. You get one board per repo; give a second repo another `port` in its `factory.json`.
 
+## From an idea to issues
+
+```sh
+factory idea "let customers use discount codes"
+```
+
+This opens your own Claude Code session with the factory's skills loaded, on `/factory:idea`. It questions the idea, writes a brief to `docs/ideas/<slug>.md`, and settles the screens and data decisions with you, one question at a time. Then it splits the work into stories with acceptance criteria and creates the GitHub issues: a parent issue and one sub-issue per story. A story that needs another one first says `Depends on: #n`, and Auto doesn't take it until that issue closes. To resume, run `/factory:idea <slug>`.
+
 ## The board
 
 - **Stations, not GitHub columns.** The columns are Inbox → Plan → Build → Review → Verify → Merge → Done. Card state lives in `.factory/`, not in a GitHub Project.
@@ -92,7 +100,7 @@ See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inb
 
 ## Not ported from Saolora's factory (yet)
 
-Coming next: turning an idea into issues (`factory:idea`). Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage and the post-deploy watch.
+Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage and the post-deploy watch.
 
 ## Check
 

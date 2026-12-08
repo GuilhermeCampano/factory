@@ -12,6 +12,12 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 
 const exec = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// `factory idea [what]` opens the owner's own Claude Code session with the factory's skills, on /factory:idea.
+if (process.argv[2] === 'idea') {
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync('claude', ['--plugin-dir', path.join(HERE, 'plugin'), `/factory:idea ${process.argv.slice(3).join(' ')}`.trim()], { stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
 const ROOT = path.resolve(process.argv[2] || process.cwd());
 const PLUGIN = path.join(HERE, 'plugin'); // the factory's own skills, loaded into each agent session
 const PLAYWRIGHT = path.join(path.dirname(createRequire(import.meta.url).resolve('@playwright/mcp')), 'cli.js');
@@ -71,11 +77,14 @@ await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B')
 const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 let issues = [];
 async function refreshIssues() {
-  const list = JSON.parse(await gh('issue', 'list', ...repo, '--state', 'open', '--limit', '500', '--json', 'number,title,url,labels'));
+  const list = JSON.parse(await gh('issue', 'list', ...repo, '--state', 'open', '--limit', '500', '--json', 'number,title,url,labels,body'));
+  const open = new Set(list.map((i) => i.number));
   issues = list.map((i) => {
     const labels = i.labels.map((l) => l.name);
     const p = labels.map((l) => l.match(PRIORITY)).find(Boolean);
-    return { number: i.number, title: i.title, url: i.url, labels, priority: p ? `P${p[1]}` : '' };
+    // "Depends on: #12, #14" lines (factory:idea writes them): the card waits until those issues close.
+    const deps = [...(i.body || '').matchAll(/^\s*Depends on:(.*)$/gim)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((d) => Number(d[1])));
+    return { number: i.number, title: i.title, url: i.url, labels, priority: p ? `P${p[1]}` : '', waitsFor: deps.filter((d) => open.has(d)) };
   });
   // Cards the factory took keep their place after their issue closes (merged → Done).
   for (const c of Object.values(state.cards)) if (!issues.some((i) => i.number === c.number)) issues.push({ number: c.number, title: c.title, url: c.url, labels: [], priority: '' });
@@ -471,7 +480,7 @@ async function tick() {
     // Take a new card when the planner is free and no card waits for it.
     const plannerFree = busy.planner === undefined && !Object.values(state.cards).some((c) => c.stage === 'plan' && driving.has(c.number));
     if (plannerFree && !overBudget()) {
-      const next = inboxCards()[0];
+      const next = inboxCards().find((i) => !i.waitsFor?.length);
       if (next) drive(next.number);
     }
   } catch (e) {
@@ -516,7 +525,7 @@ function summary(i) {
   const run = live.get(i.number);
   const t = c && ['build', 'review', 'verify'].includes(c.stage) ? readTasks(c) : null;
   return {
-    number: i.number, title: i.title, url: i.url, priority: i.priority,
+    number: i.number, title: i.title, url: i.url, priority: i.priority, waitsFor: c ? [] : i.waitsFor || [],
     column: c ? COLUMN[c.stage] || 'Plan' : 'Inbox',
     stage: c?.stage || null,
     agent: run?.agent || c?.queuedFor || null, working: !!run, queued: !run && !!c?.queuedFor, last: run?.last || '',

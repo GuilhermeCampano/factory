@@ -23,7 +23,7 @@ Read the whole spec: why, boundaries, acceptance criteria, code map, tasks, QA m
 - While building, run only the tests for the files you changed, plus the typecheck. Most runners have a way to do this, for example `vitest related --run <files>`, `jest --findRelatedTests <files>` or `pytest <paths>`.
 - Run the spec's verification commands and the project's verify commands once, at the end.
 - Don't rerun a suite that already passed on the same code.
-- Never run e2e or coverage. The Verifier and CI run those.
+- Never run e2e or coverage, and never start the dev server or open the app in a browser. The Verifier and CI do that.
 
 ## 4. Stop instead of guessing
 

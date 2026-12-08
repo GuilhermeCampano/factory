@@ -21,6 +21,7 @@ git diff origin/<base>...HEAD > "$D/diff.patch"
 du -k "$D/diff.patch"
 ```
 
+- Read the owner's decisions too: the spec's `## Decisions from the owner`, and the issue's comments (`gh issue view <n> --comments`). The factory posts every answer the owner gives there. A decision the owner already made settles the matter: never ask it again, and never count following it as a finding.
 - If the diff is empty, stop: there is nothing to review.
 - `claims.md` holds what the author says the change does. Only the edge-case reviewer reads it, and only at the end, so it can't steer the tracing.
 
@@ -72,6 +73,8 @@ Sort each group into one bucket:
 | **deferred** | the problem was there before this change; or only `maybe-false` that would be `medium` or `high` if true; or the fix is in CLAUDE.md, AGENTS.md or another spec | listed in the walkthrough |
 
 A blocker names its file and line, what goes wrong, and the fix.
+
+A gap in the tests alone, where the code does what the spec says but a test wouldn't catch it breaking, is a **nit**, never a blocker. The Verifier judges whether each QA row's test really proves it. A gap blocks only when the code is wrong too.
 
 ## 5. Post
 

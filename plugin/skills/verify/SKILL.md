@@ -24,7 +24,7 @@ Each row's check says what counts as proof:
 | Check | Proof |
 |---|---|
 | `unit`, `component` | The test that asserts this row passes. Give its file and name, for example `src/cart.test.js › H1 SAVE10 takes 10% off`. A passing suite with no test for the row fails the case: "no test". So does a test that would pass even if the behaviour broke. |
-| `e2e` | The test exists and asserts the row. CI runs it, so you don't. |
+| `e2e` | The test exists, asserts the row, and passes. Run the project's e2e command once (for example `npm run e2e`). If it has none, CI runs it, and the test only has to exist and assert the row. |
 | `screenshot` | A screenshot at the size the row names: phone 390×844, desktop 1440×900. |
 | `a11y` | A scan or a keyboard pass in the browser: focus order, names, contrast. Give the result. |
 | `manual` | Write down what the owner should check. It never fails the run. |
