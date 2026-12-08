@@ -81,7 +81,7 @@ const isEpic = (i) => i.labels.includes('epic') || i.labels.includes('idea');
 
 // factory:idea gives each epic a short acronym and prefixes its stories "ACRONYM-01: …" (the epic itself just "ACRONYM: …").
 // Strip that prefix off here so every other piece of code sees a plain title, and carry the code as its own field for the board's chip.
-const CODE = /^([A-Z][A-Z0-9]{1,5}(?:-\d{1,3})?):\s*/;
+const CODE = /^([A-Z][A-Z0-9]{1,4}(?:-\d{1,3})?):\s*/;
 const splitCode = (title) => { const m = CODE.exec(title || ''); return m ? { code: m[1], title: title.slice(m[0].length) } : { code: '', title: title || '' }; };
 
 const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;

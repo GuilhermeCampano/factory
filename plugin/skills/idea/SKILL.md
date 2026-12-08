@@ -44,7 +44,7 @@ Status: <the step you are on; never a PR's or a merge's state, which goes stale>
 
 The factory board shows this file as the epic's own page, a tab per section, so keep these headings. A ` ```mermaid ` block is drawn as a diagram there, and a `[name](link)` under `## Screens` shows as a mockup button.
 
-Pick the epic's `Code` when you create the brief: 2–6 letters from the title (`BOOK`, `PAY`), upper case, not already used by another epic (check `docs/epics/*.md` and open issues labelled `epic`). This is routine: choose it yourself and say what you chose in one line.
+Pick the epic's `Code` when you create the brief: 3–4 letters from the title, 5 at most (`BOOK`, `PAY`), upper case, not already used by another epic (check `docs/epics/*.md` and open issues labelled `epic`). This is routine: choose it yourself and say what you chose in one line.
 
 Work on a branch `epic/<slug>` from the base branch. If the working tree has uncommitted changes, stop and say so. Commit after each step with `docs(epic-<slug>): <step>`.
 
