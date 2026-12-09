@@ -112,7 +112,7 @@ Later: a journey run across the stories of one feature once they all merge, and 
 
 ## Check
 
-`npm run typecheck` runs `tsc --noEmit`. `npm test` compiles the server, then runs it against a fake `gh` in a fresh folder. It checks:
+`npm run typecheck` runs `tsc --noEmit`. `npm test` compiles the server, then runs two suites. `test/pipeline.test.mjs` runs the whole pipeline on fakes: a scripted Agent SDK (`test/fakes/sdk.mjs`, swapped in by a module hook, so no test calls a real model) and a fake `gh` that keeps issues, comments, labels and PRs in a file. It covers every stage, every kind of stop and its answer (on the board or as a GitHub reply), fix rounds up to stuck, and a merged PR moving the card to Done. `test/smoke.mjs` runs the server against a fake `gh` in a fresh folder. It checks:
 
 - first-run setup (it adds nothing to the repo but `factory.json` and a `.gitignore` line)
 - the board and the Inbox order
