@@ -152,7 +152,7 @@ test('the Review log and Run result are read into JSON and checked line by line'
   const badBucket = spec.replace('[nit]', '[minor]');
   const [b] = problems(badBucket);
   assert.equal(b.line, lineOf(badBucket, '[minor]'));
-  assert.match(b.message, /bucket must be one of: blocker, nit, deferred, pre-existing/);
+  assert.match(b.message, /bucket must be one of: blocker, question, nit, deferred, pre-existing/);
 
   const badVerdict = spec.replace('→ posted', '→ maybe');
   assert.equal(problems(badVerdict)[0].line, lineOf(badVerdict, '→ maybe'));

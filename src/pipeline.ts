@@ -10,13 +10,23 @@ import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
 import { evidenceRecord } from './evidence.js';
+import {
+  closeRound,
+  numbered,
+  openRound,
+  recordRunResult,
+  recordStage,
+  reviewersOf,
+  specPath,
+  toFix,
+} from './history.js';
 
 import { tick } from './loop.js';
 
 // ---------- the pipeline ----------
 export const ctx = (c: Card) =>
   `Repo ${cfg.repo}. Issue #${c.number}. Change \`${c.change}\`. Spec \`${specPath(c)}\`. Base branch ${cfg.base}.`;
-export const specPath = (c: Card) => c.spec || `docs/specs/${c.change}.md`;
+export { specPath };
 
 export let gitChain: Promise<unknown> = Promise.resolve(); // worktree changes in the main checkout, one at a time
 export function inMainCheckout<T>(fn: () => Promise<T>): Promise<T> {
@@ -40,11 +50,16 @@ export function ensureWorktree(c: Card) {
 
 // The owner's answer to a review, verify or stuck stop goes to the builder as a fix, with one more round allowed.
 export function ownerFix(c: Card) {
-  const a = c.answer;
+  const a = c.answer ?? '';
   c.answer = null;
   c.fixRounds = Math.min(c.fixRounds, cfg.maxFixRounds - 1);
-  return fix(c, [`The owner decided: ${a}`]);
+  // The round the owner answered (a reviewer's questions, a stuck fix) stays open; else the answer starts one.
+  const open = c.openRound?.findings ?? [];
+  if (!c.openRound) openRound(c, ['owner'], [{ id: 'O1', bucket: 'blocker', text: oneLine(a), verdict: '' }]);
+  return fix(c, [...toFix(open), `The owner decided: ${a}`]);
 }
+
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 export async function fix(c: Card, items: string[]): Promise<void> {
   if (c.fixRounds >= cfg.maxFixRounds)
@@ -62,8 +77,10 @@ export async function fix(c: Card, items: string[]): Promise<void> {
     { resume: c.sessions.builder },
   );
   if (!r) return;
-  if (r.status === 'fixed' || r.status === 'built') move(c, 'review');
-  else await stop(c, `fix ${r.status}`, r.questions || []);
+  if (r.status === 'fixed' || r.status === 'built') {
+    await closeRound(c, r.summary, r.rejected);
+    move(c, 'review');
+  } else await stop(c, `fix ${r.status}`, r.questions || []);
 }
 
 export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
@@ -111,8 +128,12 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.`);
     if (!r) return;
     c.review = r.summary;
-    if (r.status === 'clean') move(c, 'verify');
-    else if (r.status === 'blockers') await fix(c, r.items || []);
+    const findings = numbered(r.findings || []);
+    openRound(c, reviewersOf(r), findings);
+    if (r.status === 'clean') {
+      await closeRound(c, 'nothing');
+      move(c, 'verify');
+    } else if (r.status === 'blockers') await fix(c, toFix(findings).length ? toFix(findings) : r.items || []);
     else await stop(c, 'review questions', r.questions || []);
   },
   async verify(c) {
@@ -138,11 +159,19 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       path.join(evidenceDir(c.number), 'evidence.json'),
       JSON.stringify(evidenceRecord(c, r, specPath(c)), null, 2),
     );
-    if (r.status !== 'pass') return fix(c, r.items || []);
+    if (r.status !== 'pass') {
+      const failing = numbered(
+        (r.items || []).map((text) => ({ bucket: 'blocker', text })),
+        'V',
+      );
+      openRound(c, ['verifier'], failing);
+      return fix(c, toFix(failing));
+    }
     c.evidence = r.evidence;
     move(c, 'handoff');
   },
   async handoff(c) {
+    await recordRunResult(c);
     const pr = String(c.pr);
     const body = (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(
       /\n## Evidence[\s\S]*$/,
@@ -178,7 +207,9 @@ export async function drive(n: number) {
     // A stage can stop the card (waiting) or the owner can pause it while the stage runs: check after each one.
     const held = () => !!c.waiting || !!c.paused;
     for (let step = STAGES[c.stage]; step && !held(); step = STAGES[c.stage]) {
+      const was = c.stage;
       await step(c);
+      if (c.stage !== was) await recordStage(c);
       save();
       broadcast({ type: 'board' });
     }

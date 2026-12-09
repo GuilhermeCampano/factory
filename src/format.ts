@@ -234,3 +234,16 @@ function checkJson(text: string, hint?: Kind): Checked {
     return { kind, problems: [{ line: 1, rule: 'format/kind', message: `${kind} is Markdown, not JSON` }] };
   return { kind, problems: schemaProblems(kind, data, doc, counter, 0) };
 }
+
+/**
+ * Sets fields in a file's frontmatter and keeps the rest as written (order, quoting, comments).
+ * A field already there keeps its place; a new one goes at the end.
+ */
+export function setFields(text: string, fields: Record<string, unknown>): string {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text);
+  if (!m) throw new Error('no frontmatter to update');
+  const doc = parseDocument(m[1] ?? '');
+  if (doc.errors.length || !isMap(doc.contents)) throw new Error('the frontmatter is not a YAML map');
+  for (const [k, v] of Object.entries(fields)) doc.set(k, v);
+  return `---\n${doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n$/, '')}\n---\n${text.slice(m[0].length)}`;
+}

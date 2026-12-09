@@ -197,3 +197,58 @@ export function renderRound(r: Round): string {
 export function renderRunResult(r: RunResult): string {
   return [`Score: ${r.score}`, `PR: ${r.pr}`, `Evidence: ${r.evidence}`, `Fix rounds: ${r.fixRounds}`].join('\n');
 }
+
+// ---------- editing a spec's text ----------
+// The lines of `## <name>`: [heading index, end index) in the file's lines, or null. Fenced code is skipped.
+function bounds(lines: string[], name: string): [number, number] | null {
+  let fence = false;
+  let start = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i] ?? '';
+    if (/^(```|~~~)/.test(l)) fence = !fence;
+    if (fence || !/^## /.test(l)) continue;
+    if (start >= 0) return [start, i];
+    if (l.slice(3).trim() === name) start = i;
+  }
+  return start >= 0 ? [start, lines.length] : null;
+}
+
+const trimEnd = (xs: string[]) => {
+  while (xs.length && !xs[xs.length - 1]?.trim()) xs.pop();
+  return xs;
+};
+
+// Replaces the body of `## <name>`, or adds the section: before `## <before>` if that exists, else at the end.
+export function putSection(text: string, name: string, body: string, before?: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const block = [`## ${name}`, '', ...body.split('\n'), ''];
+  const at = bounds(lines, name);
+  if (at) lines.splice(at[0], at[1] - at[0], ...block);
+  else {
+    const next = before ? bounds(lines, before) : null;
+    if (next) lines.splice(next[0], 0, ...block);
+    else {
+      trimEnd(lines);
+      lines.push('', ...block);
+    }
+  }
+  return trimEnd(lines).join('\n') + '\n';
+}
+
+// The body of `## <name>` as text, without its heading and surrounding blank lines.
+export function sectionBody(text: string, name: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const at = bounds(lines, name);
+  if (!at) return '';
+  return trimEnd(lines.slice(at[0] + 1, at[1]))
+    .join('\n')
+    .replace(/^\n+/, '');
+}
+
+/** Adds a round to the Review log (numbered after the rounds already there), keeping the Run result last. */
+export function appendRound(text: string, round: Omit<Round, 'round'>): { text: string; round: number } {
+  const n = (readSpecLog(text).log.reviewLog?.length ?? 0) + 1;
+  const old = sectionBody(text, 'Review log');
+  const entry = renderRound({ ...round, round: n });
+  return { text: putSection(text, 'Review log', old ? `${old}\n\n${entry}` : entry, 'Run result'), round: n };
+}

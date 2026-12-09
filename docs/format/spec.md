@@ -5,8 +5,10 @@ each case, and the owner reads it to approve. It also keeps the story's history:
 Review log, and the run's result closes it.
 
 - **Path:** `docs/specs/issue-<n>-<slug>.md`, where `issue-<n>-<slug>` is the card's change name.
-- **Written by:** the Planner (`factory:plan`), on the story's branch. The review and fix rounds append to
-  `## Review log`; the hand-off writes `## Run result`. The factory updates `status` and `review_round`.
+- **Written by:** the Planner (`factory:plan`), on the story's branch. After that the factory keeps its history
+  (`src/history.ts`): it sets `status` as the card moves, adds a `## Review log` round when each review or fix round
+  ends, and writes `## Run result` at hand-off. Each change is a commit on the branch (`docs(spec): ...`, without the
+  repo's commit hooks); the hand-off pushes them. Agents never write these parts.
 - **Read by:** everyone after the Planner, the board's card (tasks, QA matrix, Why, impact), the retro step.
 
 ## Frontmatter
@@ -21,9 +23,9 @@ Review log, and the run's result closes it.
 | `serves` | when the epic has a PRD | list of `FR-<n>` and `NFR-<n>` | the requirements it serves |
 | `impact` | yes | `high`, `medium`, `low` | |
 | `impact_reason` | yes | text | one line: why that impact |
-| `status` | yes | `planned`, `building`, `in-review`, `verifying`, `done`, `stopped` | where the story is; any other value is invalid |
+| `status` | yes | `planned`, `building`, `in-review`, `verifying`, `done`, `stopped` | where the story is (below); any other value is invalid |
 | `baseline` | yes | a commit SHA | the base-branch commit it was planned on |
-| `review_round` | yes | 0 or more | review rounds finished so far |
+| `review_round` | yes | 0 or more | rounds in the Review log so far |
 | `updated` | yes | `YYYY-MM-DD` | |
 
 ## Sections
@@ -51,13 +53,23 @@ cases, `I` interrupted and doubled, `A` accessibility and locale, `P` performanc
 row; one that does not apply has one row `- [ ] W1 n/a: <reason>`. The check is one of `unit`, `component`, `e2e`,
 `screenshot`, `a11y`, `manual`.
 
-**Review log entry.** Each round has these lines:
+**Status.** The Planner writes `planned`. The factory sets `building` when the card moves to build, `in-review` to
+review, `verifying` to verify, and `done` at hand-off: the factory's work is done, and whether the PR merged is
+GitHub's to say. `stopped` is for a story the owner dropped; the factory never writes it.
 
-- `Reviewers:` `solo`, or the lenses run (`blind, edge cases, verification gap, acceptance`)
-- `Findings:` then one line each: `- <id> [<bucket>] <finding> (<file>:<line>) → <verdict>`, where the bucket is
-  `blocker`, `nit`, `deferred` or `pre-existing`, and the verdict is `fixed`, `rejected: <why>`, `posted` or
-  `logged as DW-<n>`; `- none` when the round found nothing
-- `Fixed:` what the fix round changed, or `nothing`
+**Review log entry.** A round is written when it ends: a clean review at once, a review with blockers or questions
+once the Builder's fix ends. A Verifier's failing checks and an owner's own fix instruction get rounds of their own.
+Each round has these lines:
+
+- `Reviewers:` `solo`, the lenses run (`blind, edge cases, verification gap, acceptance`), `verifier` or `owner`
+- `Findings:` then one line each: `- <id> [<bucket>] <finding> (<file>:<line>) → <verdict>`; `- none` when the
+  round found nothing. The `(<file>:<line>)` part is optional.
+  - The bucket is `blocker`, `question` (the owner decides), `nit`, `deferred` or `pre-existing`.
+  - The id is the bucket's letter and its number in the round (`B1`, `Q1`, `N1`, `D1`, `P1`), `V<n>` for a
+    Verifier's failing check, `O1` for an owner's fix instruction.
+  - The verdict is `fixed`, `rejected: <why>` (the Builder chose not to fix it), `posted` (on the PR: nits, and
+    deferred items in the walkthrough) or `logged as DW-<n>` (in the deferred-work log, FMT-07).
+- `Fixed:` what the fix round changed, in one line, or `nothing`
 
 ## Example
 
