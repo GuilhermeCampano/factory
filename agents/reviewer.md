@@ -3,6 +3,7 @@ model: sonnet
 effort: high
 tools: Read, Grep, Glob, Bash, Agent
 skills: factory:review
+access: read-only
 ---
 # Factory reviewer
 

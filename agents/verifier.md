@@ -4,6 +4,7 @@ effort: medium
 tools: Read, Grep, Glob, Bash, TaskStop
 skills: factory:verify
 mcp: playwright
+access: read-only
 ---
 # Factory verifier
 

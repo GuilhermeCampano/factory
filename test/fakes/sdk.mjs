@@ -4,8 +4,12 @@
 // session that never answers until it is interrupted (to stop the server mid-stage), or { "overBudget": true } for
 // a session the SDK ends at its maxBudgetUsd. Any answer may carry `cost`, the dollars that turn spent (0.01 if not).
 // Totals are cumulative per session, as the real SDK reports them, and survive a restart (a resumed session goes on
-// from its total). Every session is appended to FAKE_AGENT_LOG as one JSON line: { agent, prompt, resume, model, maxBudgetUsd }.
+// from its total). An answer may carry `run`: shell commands the agent runs through its Bash tool before it answers,
+// each checked by the session's PreToolUse hooks first, then run in its working directory with its environment; what
+// happened is appended to FAKE_AGENT_LOG.ran.jsonl as { agent, command, denied, code, stderr }.
+// Every session is appended to FAKE_AGENT_LOG as one JSON line: { agent, prompt, resume, model, maxBudgetUsd }.
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 const agentsDir = path.join(import.meta.dirname, '../../agents');
@@ -38,6 +42,30 @@ function next(agent) {
   return answer;
 }
 
+async function bash(agent, command, options) {
+  let denied = null;
+  for (const m of options?.hooks?.PreToolUse ?? [])
+    if (!m.matcher || new RegExp(`^(?:${m.matcher})$`).test('Bash'))
+      for (const hook of m.hooks) {
+        const out = await hook(
+          { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } },
+          'tool-1',
+          {
+            signal: new AbortController().signal,
+          },
+        );
+        if (out?.hookSpecificOutput?.permissionDecision === 'deny')
+          denied = out.hookSpecificOutput.permissionDecisionReason;
+      }
+  const r = denied
+    ? null
+    : spawnSync('sh', ['-c', command], { cwd: options?.cwd, env: options?.env, encoding: 'utf8' });
+  fs.appendFileSync(
+    `${process.env.FAKE_AGENT_LOG}.ran.jsonl`,
+    JSON.stringify({ agent, command, denied, code: r?.status ?? null, stderr: r?.stderr ?? '' }) + '\n',
+  );
+}
+
 export function query({ prompt, options }) {
   const agent = agentOf(options);
   const session = options?.resume || `fake-${agent}-${++sessions}`;
@@ -55,11 +83,15 @@ export function query({ prompt, options }) {
         resume: options?.resume || null,
         model: options?.model,
         maxBudgetUsd: options?.maxBudgetUsd ?? null,
+        envKeys: Object.keys(options?.env ?? {}).sort(),
+        agentEnv: options?.env?.FACTORY_AGENT ?? null,
+        disallowedTools: options?.disallowedTools ?? [],
       }) + '\n',
     );
     addCost(session, 0, !options?.resume);
     yield { type: 'system', subtype: 'init', session_id: session };
     const answer = next(agent);
+    for (const command of answer.run ?? []) await bash(agent, command, options);
     if (answer.hang) await new Promise((r) => (wake = r));
     if (stopped) {
       // An interrupted turn still reports what it spent so far, as the real SDK does.
