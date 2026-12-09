@@ -13,6 +13,8 @@ export interface Config {
   permissionMode: PermissionMode;
   maxFixRounds: number;
   dailyBudgetUsd: number | null;
+  /** The most one card may spend, all its agents and fix rounds together. Null: no cap. */
+  cardBudgetUsd: number | null;
   highImpact: string;
   port: number;
   /** GitHub logins whose comments may answer a stop. Default: the repo's owner. */
@@ -63,7 +65,7 @@ export interface Question {
 }
 export interface Waiting {
   title: string;
-  kind: 'questions' | 'approve';
+  kind: 'questions' | 'approve' | 'budget';
   from: AgentName | undefined;
   questions: Question[];
   at: string;
@@ -90,7 +92,10 @@ export interface Card {
   worktree: string;
   stage: Stage;
   sessions: Partial<Record<AgentName, string>>;
-  timeline: { stage: Stage; agent: AgentName; start: number; end: number }[];
+  /** One entry per agent session: its stage, when it ran, and what it cost (tokens: input, output and cache). */
+  timeline: { stage: Stage; agent: AgentName; start: number; end: number; cost?: number; tokens?: number }[];
+  /** The latest running total each agent session reported (the SDK's total is cumulative), so each dollar counts once. */
+  costSeen?: Record<string, number>;
   fixRounds: number;
   cost: number;
   queuedFor?: AgentName | null;
@@ -166,6 +171,11 @@ export interface Run {
   keep: boolean;
   last: string;
   q?: Query;
+  /** Dollars and tokens this session spent so far. */
+  cost: number;
+  tokens: number;
+  /** Stopped by a budget: the card's cap or the day's. */
+  budget?: 'card' | 'day';
 }
 /** A failed `gh` or `git` call carries what the command said on stderr. */
 export const errText = (e: unknown): string =>

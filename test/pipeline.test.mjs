@@ -2,6 +2,7 @@
 // in a real git repo with a bare origin. Every stage transition, stop, answer and fix round, and no real model.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { factory } from './fakes/factory.mjs';
 
 const plan = (extra = {}) => ({ status: 'ready', summary: 'Sort by title.', impact: 'low', ...extra });
@@ -265,7 +266,13 @@ test('a server killed mid-build resumes the saved session, and posts nothing twi
   const f = await factory({ planner: [plan()], builder: [{ hang: true }, built], reviewer: [clean], verifier: [pass] });
   t.after(f.close);
   await f.run();
-  await f.eventually(() => f.sessions().some((s) => s.agent === 'builder'));
+  // Kill it once the builder is mid-session: its session id saved and its (hanging) turn under way. Killing it any
+  // earlier tests a different case (no session to resume), which CI hit when the server was slow to save.
+  await f.eventually(
+    () =>
+      f.left().builder.length === 1 &&
+      JSON.parse(fs.readFileSync(f.stateFile, 'utf8')).cards[1]?.sessions?.builder === 'fake-builder-2',
+  );
   await f.restart();
   await f.until('merge');
   const builders = f.sessions().filter((s) => s.agent === 'builder');

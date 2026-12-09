@@ -41,6 +41,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 - **Inbox:** every open issue (or only those with `inboxLabel`). It's sorted by a `P0`–`P3` label (`P1` or `priority:P1`); drag cards, or press Alt+↑/↓, to set your own order.
 - **The crew:** each agent works on one card at a time, so up to four cards are in flight. A card that needs a busy agent waits its turn ("Waiting for the Builder").
 - **Auto** takes the top Inbox card whenever the Planner is free, until `dailyBudgetUsd` is spent.
+- **Budgets:** `cardBudgetUsd` caps what one card may spend, all its agents together, and `dailyBudgetUsd` caps the day (UTC). Each session gets only the room left, so a running agent is stopped when it reaches a cap, and once the day's cap is crossed every other running agent stops too. The card then stops on `budget`: raise the cap in factory.json and reply "continue", and the agent picks up in its own session. Each station on a card shows its minutes and cost (hover for tokens), and each agent's GitHub comment gives minutes, tokens and cost.
 - **Your turn** (top right) holds everything waiting on you:
   - questions, with the recommended option already picked
   - plan approvals, for high-impact changes
@@ -96,5 +97,5 @@ The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `owners` (GitHub logins whose comments may answer a stop).
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `owners` (GitHub logins whose comments may answer a stop).
 

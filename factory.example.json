@@ -7,6 +7,7 @@
   "inboxLabel": "",
   "highImpact": "data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts",
   "dailyBudgetUsd": 30,
+  "cardBudgetUsd": 10,
   "permissionMode": "auto",
   "maxFixRounds": 2,
   "port": 4400,

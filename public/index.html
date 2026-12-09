@@ -2227,7 +2227,7 @@
                     h('strong', { style: 'color: var(--ink)' }, 'Nothing needs you.'),
                     h('br'),
                     board.auto && board.budget != null && board.spentToday >= board.budget
-                      ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way carry on; new ones start after midnight UTC.`
+                      ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way stop at the cap; raise dailyBudgetUsd in factory.json or wait until midnight UTC.`
                       : 'The crew carries on. A plan, a question or a PR lands here when it needs you.',
                   ),
                 ),
@@ -3291,8 +3291,10 @@
         openN = n;
         const order = ['Plan', 'Build', 'Review', 'Verify', 'Merge'];
         const at = order.indexOf(c.column);
-        const spent = (agent) =>
-          (c.timeline || []).filter((t) => t.agent === agent).reduce((s, t) => s + (t.end - t.start), 0);
+        const runs = (agent) => (c.timeline || []).filter((t) => t.agent === agent);
+        const spent = (agent) => runs(agent).reduce((s, t) => s + (t.end - t.start), 0);
+        const dollars = (agent) => runs(agent).reduce((s, t) => s + (t.cost || 0), 0);
+        const tokens = (agent) => runs(agent).reduce((s, t) => s + (t.tokens || 0), 0);
         const k = c.agent || c.lastAgent || 'planner';
         const head = [
           h(
@@ -3316,6 +3318,7 @@
                   c.impact && `${c.impact} impact`,
                   c.pr && `PR #${c.pr}`,
                   c.fixRounds && `${c.fixRounds} fix round${c.fixRounds > 1 ? 's' : ''}`,
+                  c.cost > 0 && `$${c.cost.toFixed(2)} spent`,
                 ]
                   .filter(Boolean)
                   .join(' · ') || 'In the Inbox',
@@ -3328,12 +3331,15 @@
                 'ol',
                 { class: 'track', 'aria-label': 'Stations' },
                 order.map((name, i) => {
-                  const t = STATION[name] !== 'you' && spent(STATION[name]);
+                  const agent = STATION[name] !== 'you' && STATION[name];
+                  const t = agent && spent(agent);
+                  const usd = agent ? dollars(agent) : 0;
                   return h(
                     'li',
                     {
                       class: `seg ${c.column === 'Done' || i < at ? 'done' : i === at ? 'now' : ''}`,
                       'aria-current': i === at ? 'step' : null,
+                      title: t ? `${mins(t)}, ${tokens(agent).toLocaleString()} tokens, $${usd.toFixed(2)}` : null,
                     },
                     name,
                     t ? h('span', { class: 'mins' }, ` · ${mins(t)}`) : null,

@@ -86,7 +86,26 @@ const cards = {
     },
   }),
   7: card(7, 'Refunds', 'PAY-02', 'review', { cost: 3.1, pr: 12, fixRounds: 1, ci: 'passing' }),
-  8: card(8, 'Payout schedule', 'PAY-03', 'merge', { cost: 4.4, pr: 13, ci: 'passing', impact: 'medium' }),
+  8: card(8, 'Payout schedule', 'PAY-03', 'merge', {
+    cost: 4.4,
+    pr: 13,
+    ci: 'passing',
+    impact: 'medium',
+    // One session per station, with what each cost (the card's stations show minutes and dollars).
+    timeline: [
+      ['plan', 'planner', 9, 0.62, 410_000],
+      ['build', 'builder', 34, 2.18, 1_900_000],
+      ['review', 'reviewer', 12, 0.94, 820_000],
+      ['verify', 'verifier', 15, 0.66, 600_000],
+    ].map(([stage, agent, min, cost, tokens], k) => ({
+      stage,
+      agent,
+      start: Date.now() - (5 - k) * 3600e3,
+      end: Date.now() - (5 - k) * 3600e3 + min * 60e3,
+      cost,
+      tokens,
+    })),
+  }),
   6: card(6, 'Card charge', 'PAY-01', 'done', { cost: 5.2, pr: 11, doneAt: Date.now() - 3600e3 }),
 };
 fs.writeFileSync(
