@@ -9,5 +9,6 @@
   "dailyBudgetUsd": 30,
   "permissionMode": "auto",
   "maxFixRounds": 2,
-  "port": 4400
+  "port": 4400,
+  "owners": ["your-user"]
 }

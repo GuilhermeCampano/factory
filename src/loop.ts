@@ -1,5 +1,5 @@
 // The loop: the Inbox order, and the tick that reads GitHub, releases answered stops and starts cards.
-import { errText, type Item } from './types.js';
+import { errText, type Item, type Waiting } from './types.js';
 import { STAGES, drive, driving, inMainCheckout } from './pipeline.js';
 import { answerStop } from './stops.js';
 import { auto, broadcast, emit, overBudget, save, state } from './state.js';
@@ -18,6 +18,26 @@ export function inboxCards() {
     .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
 }
 
+/** A comment as `gh issue view --json comments` gives it. */
+export interface GhComment {
+  body: string;
+  createdAt: string;
+  author?: { login: string } | null;
+}
+export const isOwner = (login: string | undefined) =>
+  !!login && cfg.owners.some((o) => o.toLowerCase() === login.toLowerCase());
+
+/** The newest owner reply since the stop, and the other people's replies not logged yet (marked as seen on `w`). */
+export function ownerReply(w: Waiting, comments: GhComment[]) {
+  const since = comments.filter((m) => m.createdAt > w.at && !m.body.startsWith('Factory ·'));
+  const seen = new Set(w.ignored);
+  const ignored = since.filter(
+    (m) => !isOwner(m.author?.login) && !seen.has(`${m.createdAt} ${m.author?.login ?? ''}`),
+  );
+  w.ignored = [...seen, ...ignored.map((m) => `${m.createdAt} ${m.author?.login ?? ''}`)];
+  return { answer: since.findLast((m) => isOwner(m.author?.login)), ignored };
+}
+
 export let ticking = false;
 export async function tick() {
   if (ticking) return;
@@ -25,14 +45,19 @@ export async function tick() {
   try {
     await refreshIssues();
     for (const c of Object.values(state.cards)) {
-      // An owner reply posted on GitHub releases a stop.
+      // An owner reply posted on GitHub releases a stop. Anyone else's reply is logged once and ignored.
       if (c.waiting) {
         const { comments } = JSON.parse(await gh('issue', 'view', String(c.number), ...repo, '--json', 'comments')) as {
-          comments: { body: string; createdAt: string }[];
+          comments: GhComment[];
         };
-        const since = c.waiting.at;
-        const reply = comments.findLast((m) => m.createdAt > since && !m.body.startsWith('Factory ·'));
-        if (reply) await answerStop(c, reply.body, { post: false });
+        const reply = ownerReply(c.waiting, comments);
+        for (const m of reply.ignored)
+          emit(c.number, {
+            kind: 'progress',
+            text: `ignored a reply from @${m.author?.login ?? 'unknown'}: not an owner`,
+          });
+        if (reply.ignored.length) save();
+        if (reply.answer) await answerStop(c, reply.answer.body, { post: false });
       }
       // A draft or ready PR: follow its quality gates (lint, unit, e2e, ...) from Build onward, and move the card to Done once merged.
       if (c.pr && c.stage !== 'done') {

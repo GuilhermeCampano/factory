@@ -33,7 +33,11 @@ else if (cmd === 'issue' && sub === 'list')
     })),
   );
 else if (cmd === 'issue' && sub === 'comment') {
-  issue().comments.push({ body: opt('--body'), createdAt: new Date().toISOString() });
+  issue().comments.push({
+    body: opt('--body'),
+    createdAt: new Date().toISOString(),
+    author: { login: s.repo.split('/')[0] },
+  });
   save();
 } else if (cmd === 'issue' && sub === 'edit') {
   const i = issue();

@@ -76,14 +76,29 @@ test("the planner's questions stop the card; the answer replans in the same sess
   assert.ok(!first.resume);
 });
 
-test('a reply on the GitHub issue releases a stop', async (t) => {
+test("only an owner's reply on the GitHub issue releases a stop", async (t) => {
   const q = { status: 'questions', summary: '?', questions: [{ text: 'Which order?', options: ['title', 'date'] }] };
   const f = await factory({ planner: [q, plan()], builder: [built], reviewer: [clean], verifier: [pass] });
   t.after(f.close);
   await f.run();
   await f.stopped('plan questions');
-  f.setGh((s) => s.issues[0].comments.push({ body: '1b', createdAt: new Date(Date.now() + 1000).toISOString() }));
+  const later = (s) => new Date(Date.now() + s * 1000).toISOString();
+  // A stranger's reply is logged once and leaves the stop in place.
+  f.setGh((s) => s.issues[0].comments.push({ body: '1a', createdAt: later(1), author: { login: 'stranger' } }));
   await f.api('POST', '/api/auto', { on: true }); // turning Auto on runs a tick now
+  const ignored = () =>
+    f.api('GET', '/api/log?n=1').then((l) => l.filter((e) => /ignored a reply from @stranger/.test(e.text)));
+  await f.eventually(async () => (await ignored()).length === 1);
+  await f.api('POST', '/api/auto', { on: false });
+  await f.api('POST', '/api/auto', { on: true }); // a second tick does not log it again
+  await new Promise((r) => setTimeout(r, 500));
+  await f.api('POST', '/api/auto', { on: false });
+  assert.equal((await ignored()).length, 1);
+  assert.equal((await f.card()).waiting?.title, 'plan questions');
+  assert.equal(f.sessions().filter((s) => s.agent === 'planner').length, 1);
+  // The owner's reply releases it (logins match without regard to case).
+  f.setGh((s) => s.issues[0].comments.push({ body: '1b', createdAt: later(2), author: { login: 'Me' } }));
+  await f.api('POST', '/api/auto', { on: true });
   await f.until('merge');
   await f.api('POST', '/api/auto', { on: false });
   assert.match(f.sessions().filter((s) => s.agent === 'planner')[1].prompt, /The owner answered:\n\n1b/);

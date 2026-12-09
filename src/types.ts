@@ -15,6 +15,8 @@ export interface Config {
   dailyBudgetUsd: number | null;
   highImpact: string;
   port: number;
+  /** GitHub logins whose comments may answer a stop. Default: the repo's owner. */
+  owners: string[];
 }
 /** An open issue as `gh issue list --json` gives it. */
 export interface GhIssue {
@@ -62,6 +64,8 @@ export interface Waiting {
   from: AgentName | undefined;
   questions: Question[];
   at: string;
+  /** Comments from people not in `owners` that were seen and ignored (createdAt + login), so each is logged once. */
+  ignored?: string[];
 }
 export type Stage = 'plan' | 'build' | 'review' | 'verify' | 'handoff' | 'merge' | 'done';
 export interface Check {
