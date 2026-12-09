@@ -128,25 +128,42 @@ fs.writeFileSync(
   path.join(proj, 'docs/epics/pay.md'),
   `# Payments\n\nIdea: Sellers get paid on time.\n\n## Brief\n\nSellers wait a month for their money. A shop with two owners splits payouts by hand.\n\n## Screens\n\n- [Checkout](https://example.com/mock) - ready, paying, declined, paid\n\n## Architecture\n\n\`\`\`mermaid\nflowchart LR\n  Checkout --> API[Payments API]\n  API --> Stripe\n  API --> Ledger[(Ledger)]\n\`\`\`\n\n## Stories\n\nPAY-01 to PAY-04.\n\n## Decisions\n\n- Weekly payouts.\n`,
 );
-const canned = {
-  'repo view': 'me/app',
-  'issue list': JSON.stringify(issues),
-  'issue view': JSON.stringify({ comments: [] }),
-  'pr view': JSON.stringify({
-    state: 'OPEN',
-    additions: 120,
-    deletions: 14,
-    changedFiles: 6,
-    statusCheckRollup: [{ name: 'check', conclusion: 'SUCCESS' }],
-  }),
+// The loop's one GraphQL query (src/snapshot.ts): the issues page, no replies on stops, and every PR open and green.
+const nodes = issues.map((i) => ({
+  ...i,
+  author: { login: 'me' },
+  labels: { nodes: i.labels },
+  timelineItems: { nodes: [] },
+  subIssues: {
+    nodes: (subs[i.number] || []).map((n) => ({
+      number: n,
+      title: issues.find((x) => x.number === n).title,
+      state: 'OPEN',
+    })),
+  },
+}));
+const pr = {
+  state: 'OPEN',
+  additions: 120,
+  deletions: 14,
+  changedFiles: 6,
+  commits: {
+    nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'check', conclusion: 'SUCCESS' }] } } } }],
+  },
 };
 fs.writeFileSync(
   path.join(bin, 'gh'),
   `#!/usr/bin/env node
-const a = process.argv.slice(2), c = ${JSON.stringify(canned)}, subs = ${JSON.stringify(subs)}, issues = ${JSON.stringify(issues)};
-const m = a[0] === 'api' && /issues\\/(\\d+)\\/sub_issues/.exec(a[1] || '');
-if (m) process.stdout.write(JSON.stringify((subs[m[1]] || []).map((n) => ({ ...issues.find((i) => i.number === n), state: 'open' }))));
-else process.stdout.write(c[a.slice(0, 2).join(' ')] || '');`,
+const a = process.argv.slice(2), out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v));
+if (a[0] === 'repo') out('me/app');
+else if (a[0] === 'issue' && a[1] === 'view') out({ comments: [] });
+else if (a[0] === 'api' && a[1] === 'graphql') {
+  const q = a.find((x) => x.startsWith('query=')) || '';
+  const repository = { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: ${JSON.stringify(nodes)} } };
+  for (const [, n] of q.matchAll(/\\bc(\\d+): issue\\(/g)) repository['c' + n] = { comments: { nodes: [] } };
+  for (const [, n] of q.matchAll(/\\bp(\\d+): pullRequest\\(/g)) repository['p' + n] = ${JSON.stringify(pr)};
+  out({ data: { rateLimit: { remaining: 5000, resetAt: '2099-01-01T00:00:00Z' }, repository } });
+} else out('');`,
   { mode: 0o755 },
 );
 

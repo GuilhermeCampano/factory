@@ -6,7 +6,8 @@ import { move } from './transitions.js';
 import { auto, broadcast, emit, overBudget, save, state } from './state.js';
 import { busy } from './crew.js';
 import { cfg, sh } from './config.js';
-import { gh, isEpic, isOwner, issues, refreshIssues, repo } from './github.js';
+import { isEpic, isOwner, issues, refreshIssues } from './github.js';
+import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
 // ---------- the loop ----------
 export function inboxCards() {
@@ -22,13 +23,6 @@ export function inboxCards() {
     .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
 }
 
-/** A comment as `gh issue view --json comments` gives it. */
-export interface GhComment {
-  body: string;
-  createdAt: string;
-  author?: { login: string } | null;
-}
-
 /** The newest owner reply since the stop, and the other people's replies not logged yet (marked as seen on `w`). */
 export function ownerReply(w: Waiting, comments: GhComment[]) {
   const since = comments.filter((m) => m.createdAt > w.at && !m.body.startsWith('Factory ·'));
@@ -40,18 +34,37 @@ export function ownerReply(w: Waiting, comments: GhComment[]) {
   return { answer: since.findLast((m) => isOwner(m.author?.login)), ignored };
 }
 
+/** Reads GitHub once (snapshot.ts) and refreshes the board's issues. Undefined while GitHub asks the loop to wait. */
+export async function read(): Promise<Snapshot | undefined> {
+  if (Date.now() < nextAllowed) return undefined;
+  const cards = Object.values(state.cards);
+  try {
+    const snap = await readSnapshot(
+      cards.filter((c) => c.waiting).map((c) => c.number),
+      [...new Set(cards.filter((c) => c.pr && c.stage !== 'done').map((c) => c.pr as number))],
+    );
+    refreshIssues(snap);
+    return snap;
+  } catch (e) {
+    if (!(e instanceof RateLimited)) throw e;
+    holdUntil(e.until);
+    console.error('tick:', e.message);
+    broadcast({ type: 'board' });
+    return undefined;
+  }
+}
+
 export let ticking = false;
 export async function tick() {
   if (ticking) return;
   ticking = true;
   try {
-    await refreshIssues();
+    const snap = await read();
+    if (!snap) return;
     for (const c of Object.values(state.cards)) {
       // An owner reply posted on GitHub releases a stop. Anyone else's reply is logged once and ignored.
-      if (c.waiting) {
-        const { comments } = JSON.parse(await gh('issue', 'view', String(c.number), ...repo, '--json', 'comments')) as {
-          comments: GhComment[];
-        };
+      const comments = snap.comments.get(c.number);
+      if (c.waiting && comments) {
         const reply = ownerReply(c.waiting, comments);
         for (const m of reply.ignored)
           emit(c.number, {
@@ -62,37 +75,15 @@ export async function tick() {
         if (reply.answer) await answerStop(c, reply.answer.body, { post: false });
       }
       // A draft or ready PR: follow its quality gates (lint, unit, e2e, ...) from Build onward, and move the card to Done once merged.
-      if (c.pr && c.stage !== 'done') {
-        const pr = JSON.parse(
-          await gh(
-            'pr',
-            'view',
-            String(c.pr),
-            ...repo,
-            '--json',
-            'state,statusCheckRollup,additions,deletions,changedFiles',
-          ),
-        ) as {
-          state: string;
-          additions?: number;
-          deletions?: number;
-          changedFiles?: number;
-          statusCheckRollup?: {
-            name?: string;
-            context?: string;
-            conclusion?: string;
-            state?: string;
-            detailsUrl?: string;
-            targetUrl?: string;
-          }[];
-        };
-        c.diff = { added: pr.additions || 0, removed: pr.deletions || 0, files: pr.changedFiles || 0 };
-        c.checks = (pr.statusCheckRollup || []).map((k) => ({
+      const pr = c.pr && c.stage !== 'done' ? snap.prs.get(c.pr) : undefined;
+      if (pr) {
+        c.diff = { added: pr.additions, removed: pr.deletions, files: pr.changedFiles };
+        c.checks = pr.checks.map((k) => ({
           name: k.name || k.context || 'check',
           status: (k.conclusion || k.state || '').toLowerCase() || 'pending',
           url: k.detailsUrl || k.targetUrl || '',
         }));
-        const statuses = (c.checks ?? []).map((k) => k.status.toUpperCase());
+        const statuses = c.checks.map((k) => k.status.toUpperCase());
         c.ci = statuses.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k))
           ? 'failing'
           : statuses.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k))
@@ -102,7 +93,7 @@ export async function tick() {
           move(c, 'done');
           c.doneAt = Date.now();
           await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => ''));
-          emit(c.number, { kind: 'stop', text: `merged · PR #${c.pr}` });
+          emit(c.number, { kind: 'stop', text: `merged · PR #${String(c.pr)}` });
         }
         save();
       }

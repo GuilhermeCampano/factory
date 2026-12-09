@@ -2233,7 +2233,11 @@
                 ),
               ]),
         );
-        $('deskhint').textContent = mine.length ? 'Agents moved on meanwhile' : '';
+        $('deskhint').textContent = board.githubWaitsUntil
+          ? `GitHub rate limit: next read at ${new Date(board.githubWaitsUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+          : mine.length
+            ? 'Agents moved on meanwhile'
+            : '';
         $('cols').replaceChildren(
           ...board.columns.map((name) => {
             const cards = board.cards.filter((c) => c.column === name);

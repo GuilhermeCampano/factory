@@ -1,5 +1,6 @@
 // GitHub through `gh`: comments, labels, and the open issues and epics the board shows.
-import type { Epic, GhIssue, Item } from './types.js';
+import type { Epic, Item } from './types.js';
+import type { Snapshot, SnapshotIssue } from './snapshot.js';
 import { broadcast, state } from './state.js';
 import { cfg, sh } from './config.js';
 
@@ -53,96 +54,57 @@ export const splitCode = (title: string | undefined): { code: string; title: str
 export const isOwner = (login: string | undefined) =>
   !!login && cfg.owners.some((o) => o.toLowerCase() === login.toLowerCase());
 
-interface IssueEvent {
-  event: string;
-  label?: { name: string };
-  actor?: { login: string } | null;
-}
-// Issues an owner labelled for the Inbox, remembered while they keep the label so each is looked up once.
-const ownerLabelled = new Set<number>();
 /** Whether the latest time the issue got `inboxLabel`, an owner added it (the label event's actor, not the issue's author). */
-async function labelledByOwner(n: number): Promise<boolean> {
-  if (ownerLabelled.has(n)) return true;
-  const events: IssueEvent[] = [];
-  for (let page = 1; ; page++) {
-    const batch = JSON.parse(
-      await gh('api', `repos/${cfg.repo}/issues/${n}/events?per_page=100&page=${page}`),
-    ) as IssueEvent[];
-    events.push(...batch);
-    if (batch.length < 100) break;
-  }
-  const last = events.findLast((e) => e.event === 'labeled' && e.label?.name === cfg.inboxLabel);
-  if (isOwner(last?.actor?.login)) ownerLabelled.add(n);
-  return ownerLabelled.has(n);
-}
-/** An owner's issue is trusted; anyone else's only once an owner gave it `inboxLabel`. A failed lookup is untrusted. */
-async function trusted(i: GhIssue, labels: string[]): Promise<boolean> {
-  if (!labels.includes(cfg.inboxLabel)) ownerLabelled.delete(i.number);
+const labelledByOwner = (i: SnapshotIssue) => isOwner(i.labelled.findLast((e) => e.label === cfg.inboxLabel)?.actor);
+/** An owner's issue is trusted; anyone else's only once an owner gave it `inboxLabel`. */
+function trusted(i: SnapshotIssue, labels: string[]): boolean {
   if (isOwner(i.author?.login)) return true;
   if (!cfg.inboxLabel || !labels.includes(cfg.inboxLabel)) return false;
-  return labelledByOwner(i.number).catch(() => false);
+  return labelledByOwner(i);
 }
 
 export const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 export let issues: Item[] = [];
 export let epics: Epic[] = [];
-export async function refreshIssues() {
-  const list = JSON.parse(
-    await gh(
-      'issue',
-      'list',
-      ...repo,
-      '--state',
-      'open',
-      '--limit',
-      '500',
-      '--json',
-      'number,title,url,labels,body,author',
-    ),
-  ) as GhIssue[];
+/** The board's issues and epics, from the tick's snapshot (snapshot.ts): no call of its own. */
+export function refreshIssues(snap: Snapshot) {
+  const list = snap.issues;
   const open = new Set(list.map((i) => i.number));
-  issues = await Promise.all(
-    list.map(async (i) => {
-      const labels = i.labels.map((l) => l.name);
-      const p = labels.map((l) => l.match(PRIORITY)).find(Boolean);
-      // "Depends on: #12, #14" lines (factory:idea writes them): the card waits until those issues close.
-      const deps = [...(i.body || '').matchAll(/^\s*Depends on:(.*)$/gim)].flatMap((m) =>
-        [...(m[1] ?? '').matchAll(/#(\d+)/g)].map((d) => Number(d[1])),
-      );
-      const { code, title } = splitCode(i.title);
-      return {
-        number: i.number,
-        title,
-        code,
-        url: i.url,
-        body: i.body || '',
-        labels,
-        priority: p ? `P${p[1]}` : '',
-        waitsFor: deps.filter((d) => open.has(d)),
-        dependsOn: deps,
-        trusted: await trusted(i, labels),
-      };
-    }),
-  );
+  issues = list.map((i) => {
+    const labels = i.labels.map((l) => l.name);
+    const p = labels.map((l) => l.match(PRIORITY)).find(Boolean);
+    // "Depends on: #12, #14" lines (factory:idea writes them): the card waits until those issues close.
+    const deps = [...(i.body || '').matchAll(/^\s*Depends on:(.*)$/gim)].flatMap((m) =>
+      [...(m[1] ?? '').matchAll(/#(\d+)/g)].map((d) => Number(d[1])),
+    );
+    const { code, title } = splitCode(i.title);
+    return {
+      number: i.number,
+      title,
+      code,
+      url: i.url,
+      body: i.body || '',
+      labels,
+      priority: p ? `P${p[1]}` : '',
+      waitsFor: deps.filter((d) => open.has(d)),
+      dependsOn: deps,
+      trusted: trusted(i, labels),
+    };
+  });
   // An epic (factory:idea's parent issue) is not a card: its stories, its sub-issues, are.
-  epics = await Promise.all(
-    issues.filter(isEpic).map(async (i) => {
-      const subs: { number: number; title: string; state: string }[] = await gh(
-        'api',
-        `repos/${cfg.repo}/issues/${i.number}/sub_issues`,
-      )
-        .then((s) => JSON.parse(s) as { number: number; title: string; state: string }[])
-        .catch(() => []);
-      return {
-        number: i.number,
-        title: i.title,
-        code: i.code,
-        url: i.url,
-        body: i.body ?? '',
-        stories: subs.map((x) => ({ number: x.number, ...splitCode(x.title), closed: x.state === 'closed' })),
-      };
-    }),
-  );
+  const subs = new Map(list.map((i) => [i.number, i.subIssues]));
+  epics = issues.filter(isEpic).map((i) => ({
+    number: i.number,
+    title: i.title,
+    code: i.code,
+    url: i.url,
+    body: i.body ?? '',
+    stories: (subs.get(i.number) ?? []).map((x) => ({
+      number: x.number,
+      ...splitCode(x.title),
+      closed: x.state.toLowerCase() === 'closed',
+    })),
+  }));
   // Cards the factory took keep their place after their issue closes (merged → Done).
   for (const c of Object.values(state.cards))
     if (!issues.some((i) => i.number === c.number))

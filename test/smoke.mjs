@@ -56,22 +56,35 @@ fs.writeFileSync(
   }),
 );
 
+// Issues as the loop's GraphQL query (src/snapshot.ts) returns them.
 const issue = (n, labels = [], body = '', author = 'me') => ({
   number: n,
   title: `Card ${n}`,
   url: `https://github.com/me/app/issues/${n}`,
-  labels: labels.map((name) => ({ name })),
+  labels: { nodes: labels.map((name) => ({ name })) },
   body,
   author: { login: author },
+  timelineItems: { nodes: [] },
+  subIssues: { nodes: [] },
 });
 const canned = {
   'repo view': 'me/app',
-  'issue list': JSON.stringify([
-    issue(1, ['P2'], 'Value.\n\nDepends on: #3, #99'),
-    issue(2),
-    issue(3, ['priority:P1']),
-    issue(4, ['P0'], '', 'stranger'), // not an owner's: never in the Inbox
-  ]),
+  'api graphql': JSON.stringify({
+    data: {
+      rateLimit: { remaining: 5000, resetAt: '2099-01-01T00:00:00Z' },
+      repository: {
+        issues: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [
+            issue(1, ['P2'], 'Value.\n\nDepends on: #3, #99'),
+            issue(2),
+            issue(3, ['priority:P1']),
+            issue(4, ['P0'], '', 'stranger'), // not an owner's: never in the Inbox
+          ],
+        },
+      },
+    },
+  }),
 };
 fs.writeFileSync(
   path.join(bin, 'gh'),
