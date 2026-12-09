@@ -11,7 +11,11 @@ const a = process.argv.slice(2);
 fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify(a) + '\n');
 const opt = (k) => a[a.indexOf(k) + 1];
 const out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v));
-const save = () => fs.writeFileSync(file, JSON.stringify(s, null, 2));
+// Written to a temp file and renamed, so a test never reads it half written.
+const save = () => {
+  fs.writeFileSync(file + '.tmp', JSON.stringify(s, null, 2));
+  fs.renameSync(file + '.tmp', file);
+};
 const [cmd, sub, id] = a;
 const issue = () => s.issues.find((i) => i.number === Number(id));
 

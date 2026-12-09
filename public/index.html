@@ -1942,6 +1942,8 @@
         for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
         return e;
       };
+      // A side menu's scrolling body: a named region keyboard users can focus and scroll (axe: scrollable-region-focusable).
+      const SBODY = () => ({ class: 'sbody', tabindex: '0', role: 'region', 'aria-labelledby': 'side-title' });
       let toastT;
       function flash(text) {
         const t = $('toast');
@@ -3337,7 +3339,7 @@
             : null,
         ];
 
-        const body = h('div', { class: 'sbody' });
+        const body = h('div', SBODY());
         if (!c.stage) {
           const waits = c.waitsFor || [];
           // "Part of" and "Depends on" lines are shown above, as links: leave them out of the issue text.
@@ -3900,7 +3902,7 @@
           );
         const body = h(
           'div',
-          { class: 'sbody' },
+          SBODY(),
           h(
             'section',
             { class: 'stack', style: 'gap: 32px' },
@@ -3960,8 +3962,7 @@
       async function agentSide(name) {
         const a = board.crew.find((x) => x.name === name),
           A = AGENT[name];
-        if (!a)
-          return panel('', [h('h2', { id: 'side-title' }, 'No such agent'), closeBtn()], h('div', { class: 'sbody' }));
+        if (!a) return panel('', [h('h2', { id: 'side-title' }, 'No such agent'), closeBtn()], h('div', SBODY()));
         const [[c, log], rules] = await Promise.all([
           a.card != null ? Promise.all([api(`/api/card?n=${a.card}`), api(`/api/log?n=${a.card}`)]) : [null, []],
           api(`/api/agent?name=${name}`),
@@ -4050,7 +4051,7 @@
           head,
           h(
             'div',
-            { class: 'sbody' },
+            SBODY(),
             tabsEl(
               [
                 ['session', 'Doing now'],
