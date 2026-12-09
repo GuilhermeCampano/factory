@@ -1,0 +1,143 @@
+{
+  "meta": {
+    "format": "factory/spec@1",
+    "code": "PAY-03",
+    "issue": "#21",
+    "title": "Payout schedule",
+    "epic": "PAY",
+    "serves": ["FR-17"],
+    "impact": "high",
+    "impact_reason": "Money moves between accounts on a schedule.",
+    "status": "done",
+    "baseline": "4f2c9e1",
+    "review_round": 2,
+    "updated": "2026-12-08"
+  },
+  "title": "Payout schedule (#21)",
+  "impact": "high",
+  "impactReason": "Money moves between accounts on a schedule.",
+  "why": "Shop owners are paid by hand each month. They should be paid weekly without doing anything.",
+  "sections": {
+    "Why": "Shop owners are paid by hand each month. They should be paid weekly without doing anything.",
+    "What changes": "A weekly job pays each verified owner what the ledger owes them, writing each payout before sending it (AD-10).",
+    "Boundaries": "- Always: a payout is written with status `sending` before Stripe is called.\n- Never: split payouts (PAY-04); emails (PAY-05).",
+    "Acceptance criteria": "- AC1 Given a verified owner with 40.00 EUR owed, when the Monday job runs, then one payout of 40.00 EUR is sent and\n  marked sent.\n- AC2 Given the job crashed after sending, when it runs again, then no second payout is made.",
+    "Code map": "- `src/jobs/payouts.ts` – the weekly job\n- `src/db/payouts.ts` – ledger reads and writes\n- `src/pages/Payouts.tsx` – the schedule card",
+    "Tasks": "- [x] 1 `src/db/payouts.ts` – insert, mark sent, owed amount – the ledger the job needs\n- [x] 2 `src/jobs/payouts.ts` – the job with an idempotency key – AC1, AC2\n- [x] 3 `src/pages/Payouts.tsx` – the next payout card – owners see when they are paid",
+    "QA matrix": "- [x] H1 owner owed 40.00 EUR → one payout sent (check: unit)\n- [x] W1 unverified owner → no payout, page says why (check: screenshot)\n- [x] F1 Stripe answers 500 → payout stays `sending`, retried next run (check: unit)\n- [x] E1 owed 0.00 → no payout (check: unit)\n- [x] I1 crash after send, run again → no second payout (check: unit)\n- [x] A1 schedule card read by a screen reader → date and amount read with currency (check: a11y)\n- [x] P1 10,000 owners → job ends under 5 minutes (check: unit)",
+    "Verification": "- `npm test` → all pass\n- `npm run e2e -- payouts` → the payouts screens pass",
+    "Deferred items": "- DW-3 `src/db/payouts.ts` rounds amounts in JavaScript: taken in, amounts are now integer cents.",
+    "Review log": "### Round 1 · 2026-12-07\nReviewers: blind, edge cases, verification gap, acceptance\nFindings:\n- B1 [blocker] the key is the owner id alone, so a second payout the same week reuses it (src/jobs/payouts.ts:41) → fixed\n- N1 [nit] `owed` could be named `amountOwed` (src/db/payouts.ts:12) → posted\n- D1 [pre-existing] currency is assumed EUR in checkout (src/checkout/charge.ts:88) → logged as DW-7\nFixed: the key is now owner and ISO week.\n\n### Round 2 · 2026-12-08\nReviewers: solo\nFindings:\n- none\nFixed: nothing",
+    "Run result": "Score: 7 / 7 passed\nPR: #31\nEvidence: .factory/evidence/21/evidence.json\nFix rounds: 1"
+  },
+  "tasks": [
+    {
+      "done": true,
+      "text": "1 `src/db/payouts.ts` – insert, mark sent, owed amount – the ledger the job needs"
+    },
+    {
+      "done": true,
+      "text": "2 `src/jobs/payouts.ts` – the job with an idempotency key – AC1, AC2"
+    },
+    {
+      "done": true,
+      "text": "3 `src/pages/Payouts.tsx` – the next payout card – owners see when they are paid"
+    }
+  ],
+  "qa": [
+    {
+      "id": "H1",
+      "text": "owner owed 40.00 EUR → one payout sent",
+      "check": "unit",
+      "done": true
+    },
+    {
+      "id": "W1",
+      "text": "unverified owner → no payout, page says why",
+      "check": "screenshot",
+      "done": true
+    },
+    {
+      "id": "F1",
+      "text": "Stripe answers 500 → payout stays `sending`, retried next run",
+      "check": "unit",
+      "done": true
+    },
+    {
+      "id": "E1",
+      "text": "owed 0.00 → no payout",
+      "check": "unit",
+      "done": true
+    },
+    {
+      "id": "I1",
+      "text": "crash after send, run again → no second payout",
+      "check": "unit",
+      "done": true
+    },
+    {
+      "id": "A1",
+      "text": "schedule card read by a screen reader → date and amount read with currency",
+      "check": "a11y",
+      "done": true
+    },
+    {
+      "id": "P1",
+      "text": "10,000 owners → job ends under 5 minutes",
+      "check": "unit",
+      "done": true
+    }
+  ],
+  "log": {
+    "reviewLog": [
+      {
+        "line": 60,
+        "round": 1,
+        "date": "2026-12-07",
+        "reviewers": ["blind", "edge cases", "verification gap", "acceptance"],
+        "findings": [
+          {
+            "line": 63,
+            "id": "B1",
+            "bucket": "blocker",
+            "text": "the key is the owner id alone, so a second payout the same week reuses it",
+            "where": "src/jobs/payouts.ts:41",
+            "verdict": "fixed"
+          },
+          {
+            "line": 64,
+            "id": "N1",
+            "bucket": "nit",
+            "text": "`owed` could be named `amountOwed`",
+            "where": "src/db/payouts.ts:12",
+            "verdict": "posted"
+          },
+          {
+            "line": 65,
+            "id": "D1",
+            "bucket": "pre-existing",
+            "text": "currency is assumed EUR in checkout",
+            "where": "src/checkout/charge.ts:88",
+            "verdict": "logged as DW-7"
+          }
+        ],
+        "fixed": "the key is now owner and ISO week."
+      },
+      {
+        "line": 68,
+        "round": 2,
+        "date": "2026-12-08",
+        "reviewers": "solo",
+        "findings": [],
+        "fixed": "nothing"
+      }
+    ],
+    "runResult": {
+      "line": 75,
+      "score": "7 / 7 passed",
+      "pr": "#31",
+      "evidence": ".factory/evidence/21/evidence.json",
+      "fixRounds": 1
+    }
+  }
+}
