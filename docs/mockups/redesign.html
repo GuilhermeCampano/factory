@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory redesign: mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700;800&family=Atkinson+Hyperlegible+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Design proposal, not the app. Static frames for every page and state, built from the app's own tokens.
+   Plan: keep the command-menu system (navy ink on pale blue, pills to press, diagonals divide, red = your turn,
+   yellow = merged). From game menus take one thing loudly, the Menu: a grid of chunky tiles with live badges,
+   a striped selected tile and button prompts. Everything else stays quiet. */
+:root { --canvas: #B9C6D8; font-family: 'Atkinson Hyperlegible Next', system-ui, sans-serif; }
+body { margin: 0; background: var(--canvas); color: #0B2447; }
+.sheet { padding: 48px; }
+.sheet > h2 { font-size: 40px; font-weight: 800; margin: 0 0 6px; letter-spacing: -.01em; }
+.sheet > p { margin: 0 0 32px; font-size: 18px; max-width: 70ch; color: #24426E; }
+.frames { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { margin-top: 12px; max-width: 1280px; font-size: 16px; color: #24426E; }
+figcaption b { color: #0B2447; display: block; font-size: 18px; }
+
+/* ---------- The screen: the app's tokens ---------- */
+.screen {
+  --bg: #E3EBF6; --band: rgba(255,255,255,.45); --top: #FFFFFF; --card: #FFFFFF; --ink: #0B2447; --sub: #3E5D8C; --sub2: #2A4A78; --well: #E3EBF6; --well2: #CBD8EA;
+  --sel: #0B2447; --onsel: #FFFFFF; --onselsub: #C9D7EE; --liveonsel: #6FD3AE; --red: #C42B1C; --onred: #FFFFFF; --redbg: #FDE8E5; --redsub: #8A3A2E; --okbg: #DCF2E9; --yellow: #FFD84D; --onyellow: #0B2447; --live: #0F7356;
+  --P: #1F5FD1; --B: #9A5B00; --R: #7A3FB0; --V: #0F7356; --D: #087E95; --Dbg: #E2F3F6; --Dwell: #C8E6EC; --onav: #FFFFFF; --bar: #0B2447; --onbar: #C9D7EE; --lane: rgba(11,36,71,.045); --shade: rgba(11,36,71,.16);
+  position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.5;
+  display: flex; flex-direction: column; border-radius: 14px; box-shadow: 0 30px 60px -30px rgba(11,36,71,.5);
+}
+.screen.dark {
+  --bg: #0F2D52; --band: rgba(255,255,255,.035); --top: #132F58; --card: #16396A; --ink: #EEF4FB; --sub: #B4C8E0; --sub2: #C3D3E6; --well: #0F2D52; --well2: #2A5288;
+  --sel: #EEF4FB; --onsel: #0B2447; --onselsub: #2A4A78; --liveonsel: #0F7356; --red: #FF9B8E; --onred: #0F2D52; --redbg: #3B2B4D; --redsub: #F0C9CF; --okbg: #14504A; --yellow: #F3D35C; --onyellow: #0F2D52; --live: #6FD3AE;
+  --P: #8DB4FF; --B: #F0B45A; --R: #C9A2F2; --V: #6FD3AE; --D: #6AD2E6; --Dbg: #12384F; --Dwell: #1B4A63; --onav: #0F2D52; --bar: #081B33; --onbar: #B4C8E0; --lane: rgba(0,0,0,.16); --shade: rgba(0,0,0,.3);
+}
+.screen::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 0 8%, var(--band) 8% 13.5%, transparent 13.5% 26%, var(--band) 26% 29%, transparent 29% 40.5%, var(--band) 40.5% 46.5%, transparent 46.5% 58%, var(--band) 58% 63.5%, transparent 63.5% 76%, var(--band) 76% 79%, transparent 79%); }
+.screen > * { position: relative; }
+.d { width: 1280px; height: 800px; }
+.t { width: 860px; height: 230px; }
+.dn { width: 1280px; height: 230px; }
+.m { width: 390px; height: 844px; border-radius: 36px; }
+.screen * { box-sizing: border-box; }
+:where(.screen) button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+.screen h1, .screen h2, .screen h3, .screen p { margin: 0; }
+.ic { flex: none; display: block; }
+.grow { flex: 1; min-width: 0; }
+.sub { color: var(--sub); font-size: 14px; }
+.mono { font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 14px; }
+.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Shared pieces from the app */
+.lift { filter: drop-shadow(0 2px 0 var(--shade)) drop-shadow(0 4px 6px rgba(11,36,71,.06)); }
+.plate { background: var(--card); border-radius: 20px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 22px; font-weight: 700; background: var(--sel); color: var(--onsel); border-radius: 999px; white-space: nowrap; }
+.btn.two { background: var(--well2); color: var(--ink); }
+.btn.red { background: var(--red); color: var(--onred); }
+.btn.sm { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.btn[disabled] { opacity: .45; }
+.link { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.av { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: var(--onav); }
+.av.s { width: 22px; height: 22px; font-size: 12px; } .av.l { width: 44px; height: 44px; font-size: 20px; }
+.av.P { background: var(--P); } .av.B { background: var(--B); } .av.R { background: var(--R); } .av.V { background: var(--V); } .av.D { background: var(--D); } .av.Y { background: var(--red); color: var(--onred); }
+.code { display: inline-block; white-space: nowrap; font-family: 'Atkinson Hyperlegible Mono', monospace; font-weight: 700; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--well); color: var(--sub2); }
+.bar { display: block; height: 6px; border-radius: 3px; background: var(--well); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--ink); }
+.bar.live > i { background: var(--live); } .bar.D > i { background: var(--D); }
+.tabc { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); height: 26px; padding: 0 10px 0 14px; display: inline-flex; align-items: center; background: var(--sel); color: var(--onsel); font-weight: 800; font-size: 13px; }
+.tabc.you { background: var(--red); color: var(--onred); } .tabc.merged { background: var(--yellow); color: var(--onyellow); } .tabc.D { background: var(--D); color: var(--onav); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--live); flex: none; }
+.dot.ring { box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 25%, transparent); }
+.dot.red { background: var(--red); } .dot.idle { background: var(--well2); }
+kbd { display: inline-grid; place-items: center; min-width: 30px; height: 26px; padding: 0 8px; border-radius: 999px; background: var(--onbar); color: var(--bar); font: 800 13px 'Atkinson Hyperlegible Next', sans-serif; }
+
+/* ---------- The header ---------- */
+.top { display: flex; align-items: center; gap: 20px; height: 76px; padding: 0 28px; background: var(--top); box-shadow: 0 1px 0 var(--shade), 0 12px 24px -16px rgba(11,36,71,.22); z-index: 2; flex: none; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.word { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+.repo { display: inline-flex; align-items: center; gap: 6px; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); padding: 5px 12px 5px 20px; background: var(--well); color: var(--sub2) !important; font-size: 14px !important; font-weight: 700; }
+/* The page track: the active page is the ink cursor and always shows its name; others show theirs when there is room */
+.track { display: flex; padding: 4px; gap: 2px; border-radius: 999px; background: var(--well); }
+.track a { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border-radius: 999px; font-weight: 700; color: var(--sub2); white-space: nowrap; }
+.track a.on { background: var(--sel); color: var(--onsel); box-shadow: 0 2px 0 var(--shade); }
+.track a.hov { background: var(--well2); color: var(--ink); }
+.count { min-width: 22px; height: 22px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--well2); color: var(--ink); font-size: 12px; font-weight: 800; }
+.track a.on .count { background: var(--onselsub); color: var(--sel); }
+.count.red { background: var(--red); color: var(--onred); }
+.top.compact .track a:not(.on) .lbl { display: none; }
+.top.compact .track a:not(.on) { padding: 0 12px; }
+.turnpill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 16px; border-radius: 999px; background: var(--redbg); color: var(--red) !important; font-weight: 800; }
+.turnpill b { min-width: 28px; height: 28px; display: grid; place-items: center; border-radius: 999px; background: var(--red); color: var(--onred); font-size: 14px; }
+.turnpill.zero { background: var(--well); color: var(--sub2) !important; } .turnpill.zero b { background: var(--well2); color: var(--ink); }
+.auto { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 6px; border-radius: 999px; background: var(--well); font-weight: 700; }
+.auto i { width: 46px; height: 32px; border-radius: 999px; background: var(--well2); position: relative; }
+.auto i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--card); box-shadow: 0 2px 0 var(--shade); }
+.auto.on i { background: var(--live); } .auto.on i::after { left: 18px; background: #fff; }
+.menubtn { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--sel); color: var(--onsel) !important; box-shadow: 0 3px 0 var(--shade); }
+.menubtn.open { background: var(--card); color: var(--ink) !important; outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* Phone: a slim header and a tab bar at the thumb */
+.mtop { display: flex; align-items: center; gap: 10px; padding: 52px 18px 12px; background: var(--top); box-shadow: 0 1px 0 var(--shade); z-index: 2; flex: none; }
+.mtop .word { font-size: 22px; }
+.mtop .repo { padding: 3px 10px 3px 16px; font-size: 13px !important; }
+.turnbub { min-width: 40px; height: 40px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; background: var(--red); color: var(--onred) !important; font-weight: 800; }
+.tabbar { margin-top: auto; flex: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 8px 10px 30px; background: var(--top); box-shadow: 0 -1px 0 var(--shade), 0 -12px 24px -16px rgba(11,36,71,.2); z-index: 2; }
+.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 6px; border-radius: 20px; font-size: 12px; font-weight: 700; color: var(--sub2); position: relative; }
+.tabbar a.on { background: var(--sel); color: var(--onsel); }
+.tabbar a .badge { position: absolute; top: 2px; right: 14px; }
+.tabbar a.menu.open { background: var(--card); color: var(--ink); outline: 3px solid var(--ink); outline-offset: -3px; }
+.badge { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; background: var(--red); color: var(--onred); font-size: 11px; font-weight: 800; box-shadow: 0 0 0 2px var(--top); }
+.badge.ink { background: var(--sel); color: var(--onsel); }
+
+.keys { flex: none; margin-top: auto; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 28px; background: var(--bar); color: var(--onbar); font-size: 15px; z-index: 2; }
+.keys .k { display: inline-flex; align-items: center; gap: 8px; margin-left: 14px; }
+
+/* ---------- The Menu: the one loud thing ---------- */
+.scrim { position: absolute; inset: 0; background: rgba(11,36,71,.42); backdrop-filter: blur(3px); z-index: 5; }
+.screen.dark .scrim { background: rgba(3,12,26,.6); }
+.launch { position: absolute; z-index: 6; background: var(--top); border-radius: 32px; padding: 26px 28px 20px; box-shadow: 0 6px 0 var(--shade), 0 40px 80px -30px rgba(0,0,0,.5); overflow: hidden; }
+.launch::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 120px; pointer-events: none;
+  background: repeating-linear-gradient(115deg, transparent 0 22px, var(--well) 22px 34px); opacity: .7;
+  -webkit-mask: linear-gradient(#000, transparent); mask: linear-gradient(#000, transparent); }
+.launch > * { position: relative; }
+.lhead { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.lhead h2 { font-size: 28px; font-weight: 800; }
+.tiles { display: grid; gap: 14px; }
+.tile { position: relative; border-radius: 26px; background: var(--card); padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 128px;
+  box-shadow: 0 0 0 2px var(--well2) inset, 0 4px 0 var(--well2); }
+.tile .disc { width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; color: #fff; }
+.tile b { font-size: 17px; line-height: 1.2; }
+.tile .sub { margin-top: -6px; font-size: 13px; }
+.tile .badge { position: absolute; top: 12px; right: 12px; min-width: 26px; height: 26px; font-size: 13px; box-shadow: none; }
+/* The selected tile: ink fill, moving stripes, a ring, and it sits a little higher */
+.tile.on { background: var(--sel); color: var(--onsel); transform: translateY(-4px) scale(1.03); box-shadow: 0 0 0 4px var(--top), 0 0 0 7px var(--sel), 0 10px 0 -2px var(--shade); overflow: hidden; }
+.tile.on::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 16px, rgba(255,255,255,.07) 16px 28px); }
+.screen.dark .tile.on::before { background: repeating-linear-gradient(115deg, transparent 0 16px, rgba(11,36,71,.08) 16px 28px); }
+.tile.on .sub { color: var(--onselsub); }
+.tile.on > :not(.badge) { position: relative; }
+.c-ink { background: var(--sel) !important; color: var(--onsel) !important; } .tile.on .c-ink { background: var(--onsel) !important; color: var(--sel) !important; }
+.c-P { background: var(--P); } .c-B { background: var(--B); } .c-R { background: var(--R); } .c-V { background: var(--V); } .c-D { background: var(--D); } .c-Y { background: var(--red); } .c-s { background: var(--sub2); }
+.screen.dark .tile .disc:not(.c-ink) { color: #0F2D52; }
+.lfoot { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 2px dashed var(--well2); color: var(--sub); font-size: 14px; }
+.lfoot kbd { background: var(--well2); color: var(--ink); }
+.sheetm { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--top); border-radius: 32px 32px 0 0; padding: 12px 18px 112px; box-shadow: 0 -30px 60px -30px rgba(0,0,0,.5); }
+.sheetm::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 110px; pointer-events: none; border-radius: 32px 32px 0 0;
+  background: repeating-linear-gradient(115deg, transparent 0 18px, var(--well) 18px 28px); opacity: .7; -webkit-mask: linear-gradient(#000, transparent); mask: linear-gradient(#000, transparent); }
+.sheetm > * { position: relative; }
+.grab { width: 44px; height: 5px; border-radius: 3px; background: var(--well2); margin: 0 auto 14px; }
+.sheetm .tile { min-height: 104px; padding: 12px; border-radius: 22px; gap: 8px; }
+.sheetm .tile .disc { width: 42px; height: 42px; border-radius: 14px; }
+.sheetm .tile b { font-size: 14px; }
+
+/* ---------- Board ---------- */
+.page { flex: 1; min-height: 0; padding: 22px 28px 16px; display: flex; flex-direction: column; gap: 18px; }
+.crew { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.agent { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.agent b { display: block; line-height: 1.2; }
+.agent.busy { background: var(--sel); color: var(--onsel); } .agent.busy .sub { color: var(--onselsub); }
+.lanes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.lane { background: var(--lane); border-radius: 20px; padding: 14px 10px; display: flex; flex-direction: column; gap: 10px; }
+.lane h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; padding: 0 4px; }
+.lane h3 .n { color: var(--sub); font-weight: 700; }
+.lane > .sub { padding: 0 4px; margin-top: -8px; }
+.card { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; }
+.card b { line-height: 1.25; }
+.card.wait { background: var(--redbg); } .card.wait .sub { color: var(--red); font-weight: 700; }
+.card .row1 { display: flex; align-items: center; gap: 6px; margin: -2px -12px 2px 0; }
+.card .tabc { margin-left: auto; height: 22px; font-size: 12px; }
+.empty { padding: 4px; color: var(--sub); font-size: 14px; }
+/* Loading: plates in the right places, with a slow diagonal sheen */
+.sk { background: var(--well2); border-radius: 10px; position: relative; overflow: hidden; }
+.sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.55) 45%, transparent 60%); }
+.screen.dark .sk::after { background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.08) 45%, transparent 60%); }
+.skcard { height: 84px; border-radius: 20px; background: var(--card); padding: 12px; display: flex; flex-direction: column; gap: 8px; opacity: .9; }
+.loadpill { display: inline-flex; align-items: center; gap: 12px; }
+.stripes { width: 40px; height: 14px; border-radius: 999px; overflow: hidden; background: repeating-linear-gradient(115deg, var(--onbar) 0 6px, transparent 6px 12px); opacity: .9; }
+/* Errors and empties: a plate that says what happened and what to do */
+.notice { align-self: center; margin: auto; width: 600px; padding: 0 0 26px; overflow: hidden; }
+.notice .nh { display: flex; align-items: center; gap: 12px; padding: 18px 28px 0; }
+.notice h2 { font-size: 26px; font-weight: 800; line-height: 1.2; padding: 10px 28px 0; }
+.notice p { padding: 8px 28px 0; color: var(--sub2); font-size: 17px; }
+.notice .acts { display: flex; gap: 10px; padding: 20px 28px 0; align-items: center; }
+.cmd { margin: 16px 28px 0; padding: 12px 16px; border-radius: 14px; background: var(--well); display: flex; align-items: center; gap: 10px; }
+.cmd .mono { flex: 1; }
+.notice.err { box-shadow: inset 6px 0 0 var(--red); }
+.notice .big { position: absolute; right: -30px; bottom: -40px; opacity: .07; color: var(--ink); }
+.banner { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 28px; background: var(--warnbg, #FBEBC7); color: #5C3A00; font-weight: 700; z-index: 1; }
+.screen.dark .banner { background: #4A3F26; color: #F2C46B; }
+.dim { opacity: .45; filter: saturate(.6); pointer-events: none; }
+
+/* ---------- Page heads ---------- */
+.phead { display: flex; align-items: flex-end; gap: 20px; }
+.phead h1 { font-size: 34px; font-weight: 800; letter-spacing: -.015em; line-height: 1.1; }
+.phead p { color: var(--sub2); margin-top: 6px; max-width: 64ch; }
+
+/* ---------- Deploy ---------- */
+.dep { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px 1fr; gap: 22px; }
+.targets { display: flex; flex-direction: column; gap: 10px; }
+.target { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.target .tico { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; background: var(--Dbg); color: var(--D); flex: none; }
+.target b { display: block; line-height: 1.2; }
+.target.on { background: var(--sel); color: var(--onsel); } .target.on .sub { color: var(--onselsub); } .target.on .tico { background: rgba(255,255,255,.14); color: var(--onsel); }
+.screen.dark .target.on .tico { background: rgba(11,36,71,.12); }
+.target .stat { margin-left: auto; }
+.addt { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 20px; border: 2px dashed var(--well2); color: var(--sub2); font-weight: 700; }
+.dmain { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.pipe { display: grid; grid-template-columns: 1fr 44px 1fr; align-items: stretch; }
+.env { padding: 0 0 18px; display: flex; flex-direction: column; overflow: hidden; }
+.env .eh { display: flex; align-items: center; gap: 10px; padding: 14px 18px 0; }
+.env .eh h3 { font-size: 18px; font-weight: 800; }
+.env .ver { padding: 6px 18px 0; display: flex; align-items: baseline; gap: 10px; }
+.env .ver b { font-size: 40px; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.env .what { padding: 2px 18px 0; color: var(--sub2); }
+.env .acts { display: flex; gap: 8px; align-items: center; padding: 14px 18px 0; margin-top: auto; }
+.env.wait { background: var(--redbg); } .env.wait .what { color: var(--redsub); }
+.env.bad { background: var(--redbg); box-shadow: inset 0 6px 0 var(--red); }
+.env.going { box-shadow: inset 0 6px 0 var(--D); }
+.steps { padding: 10px 18px 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.steps li { display: flex; align-items: center; gap: 10px; list-style: none; }
+.steps .st { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+.st.ok { background: var(--okbg); color: var(--live); } .st.now { background: var(--D); color: var(--onav); } .st.todo { background: var(--well); color: var(--sub); } .st.no { background: var(--red); color: var(--onred); }
+.steps ul { margin: 0; padding: 0; }
+/* The connector between environments: a chunky diagonal arrow, an order you can read */
+.conn { display: grid; place-items: center; color: var(--sub); }
+.conn span { width: 30px; height: 64px; background: var(--well2); clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%, 45% 50%); }
+.list { padding: 6px 0; }
+.list h3 { font-size: 16px; font-weight: 800; padding: 10px 18px 6px; display: flex; align-items: center; gap: 8px; }
+.lrow { display: grid; white-space: nowrap; align-items: center; gap: 12px; padding: 9px 18px; font-size: 15px; }
+.lrow + .lrow { box-shadow: 0 -1px 0 var(--well); }
+.lrow .ok { color: var(--live); font-weight: 800; } .lrow .no { color: var(--red); font-weight: 800; }
+.chipD { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--Dbg); color: var(--D); font-weight: 800; font-size: 13px; }
+.screen.dark .chipD { color: var(--D); }
+.chipR { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--red); color: var(--onred); font-weight: 800; font-size: 13px; }
+
+/* Confirm box */
+.dlg { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -46%); width: 560px; overflow: hidden; border-radius: 28px; background: var(--card); box-shadow: 0 6px 0 var(--shade), 0 40px 80px -30px rgba(0,0,0,.6); }
+.dlg .dh { background: var(--red); color: var(--onred); padding: 20px 26px 18px; clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%); padding-bottom: 30px; }
+.dlg .dh h2 { font-size: 24px; font-weight: 800; }
+.dlg .db { padding: 6px 26px 24px; display: flex; flex-direction: column; gap: 12px; }
+
+/* ---------- Side panel (editor), in the Deployer's colour ---------- */
+.side { position: absolute; z-index: 6; top: 0; right: 0; bottom: 0; width: 660px; background: var(--Dbg); display: flex; flex-direction: column;
+  clip-path: polygon(34px 0, 100% 0, 100% 100%, 0 100%); }
+.side::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40px; background: var(--D); clip-path: polygon(34px 0, 40px 0, 6px 100%, 0 100%); }
+.side .sh { background: var(--sel); color: var(--onsel); padding: 22px 30px 18px 60px; display: flex; align-items: flex-start; gap: 14px; flex: none; box-shadow: 0 5px 0 var(--D); }
+.side .sh h2 { font-size: 26px; font-weight: 800; line-height: 1.15; }
+.side .sh .sub { color: var(--onselsub); }
+.side .sh kbd { background: var(--onsel); color: var(--sel); }
+.side .sb { flex: 1; min-height: 0; overflow: hidden; padding: 16px 30px 0 60px; display: flex; flex-direction: column; gap: 13px; }
+.side .bigico { position: absolute; right: -40px; bottom: 40px; color: var(--D); opacity: .1; pointer-events: none; }
+.fld { display: flex; flex-direction: column; gap: 6px; }
+.fld > label { font-weight: 800; font-size: 15px; }
+.fld .help { color: var(--sub); font-size: 14px; }
+.inp { min-height: 44px; white-space: nowrap; padding: 10px 16px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 2px var(--Dwell); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inp.focus { box-shadow: inset 0 0 0 3px var(--D), 0 0 0 4px color-mix(in srgb, var(--D) 22%, transparent); }
+.inp.bad { box-shadow: inset 0 0 0 3px var(--red); background: var(--redbg); }
+.inp .ph { color: var(--sub); }
+.ferr { display: flex; gap: 8px; align-items: center; color: var(--red); font-weight: 700; font-size: 14px; }
+.ferr::before { content: "!"; width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: var(--onred); display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 12px; border-radius: 999px; background: var(--Dwell); font-size: 14px; font-weight: 700; }
+.chip i { width: 18px; height: 18px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-style: normal; font-size: 12px; }
+.seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--Dwell); gap: 2px; align-self: flex-start; }
+.seg span { height: 38px; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 999px; font-weight: 700; color: var(--sub2); font-size: 15px; }
+.seg span.on { background: var(--sel); color: var(--onsel); box-shadow: 0 2px 0 var(--shade); }
+.envrow { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 18px; background: var(--card); }
+.envrow b { display: block; line-height: 1.2; }
+.sw { width: 50px; height: 30px; border-radius: 999px; background: var(--well2); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 0 var(--shade); }
+.sw.on { background: var(--live); } .sw.on::after { left: 23px; }
+.handle { color: var(--sub); letter-spacing: -2px; font-weight: 800; }
+.savebar { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 30px 14px 60px; background: var(--sel); color: var(--onsel); }
+.savebar .btn { background: var(--onsel); color: var(--sel); } .savebar .btn.two { background: rgba(255,255,255,.14); color: var(--onsel); }
+.screen.dark .savebar .btn.two { background: rgba(11,36,71,.12); }
+.savebar.bad { background: var(--red); color: var(--onred); }
+.toast { position: absolute; z-index: 7; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 12px 20px 12px 14px; border-radius: 999px; background: var(--sel); color: var(--onsel); font-weight: 700; box-shadow: 0 4px 0 var(--shade), 0 20px 40px -20px rgba(0,0,0,.5); white-space: nowrap; }
+.toast .st { width: 26px; height: 26px; }
+
+/* ---------- Settings ---------- */
+.set { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px 1fr; gap: 24px; }
+.snav { display: flex; flex-direction: column; gap: 4px; }
+.snav a { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; border-radius: 999px; font-weight: 700; color: var(--sub2); }
+.snav a.on { background: var(--sel); color: var(--onsel); box-shadow: 0 2px 0 var(--shade); }
+.sform { padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+.sform h2 { font-size: 22px; font-weight: 800; }
+.arow { display: grid; grid-template-columns: 200px 1fr 1fr 130px; gap: 12px; align-items: center; padding: 10px 0; }
+.arow + .arow { box-shadow: 0 -2px 0 var(--well); }
+.sel2 { height: 42px; padding: 0 14px; border-radius: 14px; background: var(--well); display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+.sel2.changed { box-shadow: inset 0 0 0 2px var(--P); background: color-mix(in srgb, var(--P) 10%, var(--card)); }
+.step { display: inline-flex; align-items: center; border-radius: 999px; background: var(--well); height: 42px; }
+.step span { width: 38px; text-align: center; font-weight: 800; } .step b { width: 40px; text-align: center; }
+.mrow { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.mrow + .mrow { box-shadow: 0 -2px 0 var(--well); }
+.mrow .tico { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; color: #fff; flex: none; }
+
+/* ---------- Activity ---------- */
+.feed { padding: 8px 0; overflow: hidden; }
+.frow { display: grid; grid-template-columns: 70px 34px 1fr auto; gap: 12px; align-items: center; padding: 10px 20px; }
+.frow + .frow { box-shadow: 0 -1px 0 var(--well); }
+.frow .tm { color: var(--sub); font-variant-numeric: tabular-nums; font-size: 14px; }
+.daysep { padding: 12px 20px 4px; font-weight: 800; color: var(--sub2); font-size: 14px; }
+.filters { display: flex; gap: 8px; }
+.fpill { height: 38px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; background: var(--card); font-weight: 700; font-size: 14px; box-shadow: 0 2px 0 var(--shade); }
+.fpill.on { background: var(--sel); color: var(--onsel); }
+
+/* Epics */
+.epic { display: grid; grid-template-columns: 90px 1fr 260px 180px; align-items: center; gap: 18px; padding: 16px 22px; }
+.epic .segs { display: flex; gap: 4px; }
+.epic .segs i { flex: 1; height: 10px; border-radius: 5px; background: var(--well2); }
+.epic .segs i.d { background: var(--yellow); } .epic .segs i.w { background: var(--P); } .epic .segs i.y { background: var(--red); }
+.ecode { font-family: 'Atkinson Hyperlegible Mono', monospace; font-weight: 700; font-size: 16px; clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); background: var(--sel); color: var(--onsel); padding: 4px 12px 4px 16px; justify-self: start; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+// ---------- Icons (24 grid, stroked) ----------
+const P = {
+  board: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
+  epics: '<path d="M4 7.5l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/>',
+  deploy: '<path d="M12 15V3.5"/><path d="M7 8.5l5-5 5 5"/><path d="M4 14v4.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V14"/>',
+  activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  settings: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-0"/><circle cx="16" cy="6" r="2.5"/><circle cx="10" cy="12" r="2.5"/><circle cx="18" cy="18" r="2.5"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2.2"/>',
+  you: '<path d="M5 21V4h12l-2.5 4.5L17 13H5"/>',
+  crew: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M16 14.2a5.5 5.5 0 0 1 6 5.8"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.8 1.8H4.2z"/><path d="M10 21.5h4"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/>',
+  keys: '<rect x="2" y="6" width="20" height="12.5" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14.5h9"/>',
+  repo: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 4.5-6 3.5-11 7.8"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  server: '<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
+  web: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
+  infra: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/><path d="M3 3l18 18"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+const ic = (n, s = 22, w = 2.2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+
+// ---------- Navigation ----------
+const PAGES = [['board', 'Board'], ['epics', 'Epics', 2], ['deploy', 'Deploy', 3], ['activity', 'Activity']];
+function topbar({ page = 'board', compact = false, turn = 2, auto = true, open = false, hov = '' } = {}) {
+  const track = PAGES.map(([k, l, c]) => `<a class="${k === page ? 'on' : ''} ${k === hov ? 'hov' : ''}">${ic(k, 20)}<span class="lbl">${l}</span>${c ? `<span class="count">${c}</span>` : ''}</a>`).join('');
+  return `<header class="top ${compact ? 'compact' : ''}">
+    <div class="brand"><span class="word">Factory</span><button class="repo">me/app ${ic('down', 15, 2.6)}</button></div>
+    <nav class="track">${track}</nav><span class="grow"></span>
+    <button class="turnpill ${turn ? '' : 'zero'}">${ic('you', 18)}${compact ? '' : '<span>Your turn</span>'}<b>${turn}</b></button>
+    <button class="auto ${auto ? 'on' : ''}"><i></i><span>Auto</span></button>
+    <button class="menubtn ${open ? 'open' : ''}" aria-label="Menu">${ic('grid', 22)}</button>
+  </header>`;
+}
+function mtop({ turn = 2, title = '' } = {}) {
+  return `<header class="mtop"><span class="word">${title || 'Factory'}</span>${title ? '' : `<button class="repo">me/app ${ic('down', 14, 2.6)}</button>`}<span class="grow"></span>
+    ${turn ? `<button class="turnbub">${ic('you', 16)}${turn}</button>` : ''}</header>`;
+}
+function tabbar(page = 'board', open = false) {
+  const t = [['board', 'Board'], ['epics', 'Epics'], ['deploy', 'Deploy', 3], ['activity', 'Activity']];
+  return `<nav class="tabbar">${t.map(([k, l, c]) => `<a class="${k === page ? 'on' : ''}">${ic(k, 22)}<span>${l}</span>${c ? `<span class="badge ink">${c}</span>` : ''}</a>`).join('')}
+    <a class="menu ${open ? 'open' : ''}">${ic('grid', 22)}<span>Menu</span><span class="badge">2</span></a></nav>`;
+}
+const keys = (msg, extra = '') => `<footer class="keys"><span>${msg}</span><span class="grow"></span>${extra || `<span class="k"><kbd>←↑↓→</kbd> Move</span><span class="k"><kbd>Enter</kbd> Open</span><span class="k"><kbd>M</kbd> Menu</span>`}</footer>`;
+
+const TILES = [
+  ['board', 'Board', 'c-ink', '7 stories moving'], ['epics', 'Epics', 'c-P', '2 in progress'], ['deploy', 'Deploy', 'c-D', '3 ready for API', 3], ['you', 'Your turn', 'c-Y', 'A plan, a merge', 2],
+  ['activity', 'Activity', 'c-V', 'Everything, in order'], ['crew', 'Crew', 'c-R', '5 agents, 1 busy'], ['settings', 'Settings', 'c-s', 'factory.json'], ['coins', 'Usage', 'c-B', '$11 of $30 today'],
+  ['bell', 'Notifications', 'c-s', 'Off on this device'], ['moon', 'Dark theme', 'c-s', 'Switch with T'], ['keys', 'Shortcuts', 'c-s', 'All the keys'], ['repo', 'Switch repo', 'c-s', 'me/app'],
+];
+function tiles(sel = 'deploy', short = false) {
+  return TILES.map(([k, l, c, s, b]) => `<div class="tile ${k === sel ? 'on' : ''}"><span class="disc ${c}">${ic(k, short ? 22 : 26)}</span><b>${l}</b>${short ? '' : `<span class="sub">${s}</span>`}${b ? `<span class="badge ${k === 'you' ? '' : 'ink'}">${b}</span>` : ''}</div>`).join('');
+}
+function launcher() {
+  return `<div class="scrim"></div><div class="launch" style="left:50%;top:96px;transform:translateX(-50%);width:800px">
+    <div class="lhead"><h2>Menu</h2><span class="code" style="font-size:13px">me/app</span><span class="grow"></span><span class="sub">Esc closes</span></div>
+    <div class="tiles" style="grid-template-columns:repeat(4,1fr)">${tiles('deploy')}</div>
+    <div class="lfoot"><kbd>←↑↓→</kbd> Move <kbd>Enter</kbd> Open <kbd>M</kbd> Opens this from any page<span class="grow"></span>Deploy: ship merged work to API, Web and Infra</div></div>`;
+}
+
+// ---------- Board ----------
+const crew = (busy = { B: 'On BOOK-02' }) => `<div class="crew">${[['P', 'Planner'], ['B', 'Builder'], ['R', 'Reviewer'], ['V', 'Verifier'], ['D', 'Deployer']].map(([k, n]) =>
+  `<div class="plate lift agent ${busy[k] ? 'busy' : ''}"><span class="av ${k}">${k}</span><div class="cut"><b>${n}</b><span class="sub">${busy[k] || 'Free'}</span></div>${busy[k] ? '<span class="dot ring" style="margin-left:auto;background:var(--liveonsel)"></span>' : ''}</div>`).join('')}</div>`;
+const card = (code, title, sub = '', o = {}) => `<div class="plate lift card ${o.wait ? 'wait' : ''}"><div class="row1"><span class="code">${code}</span>${o.tab ? `<span class="tabc ${o.tab[0]}">${o.tab[1]}</span>` : ''}</div><b>${title}</b>${sub ? `<span class="sub">${sub}</span>` : ''}${o.bar ? `<span class="bar live" style="margin-top:4px"><i style="width:${o.bar}%"></i></span>` : ''}</div>`;
+const LANES = [['Inbox', '', 'Issues the crew can take'], ['Plan', 'P', 'Writing the spec'], ['Build', 'B', 'Code, tests, draft PR'], ['Review', 'R', 'The diff against the spec'], ['Verify', 'V', 'Every case proved'], ['Merge', 'Y', 'Yours to merge'], ['Done', '', 'Merged']];
+function lanes(fill) {
+  return `<div class="lanes">${LANES.map(([n, a, s], i) => `<section class="lane"><h3>${a ? `<span class="av s ${a}">${a}</span>` : ''}${n}${fill[i] && fill[i].n ? `<span class="n">${fill[i].n}</span>` : ''}</h3><span class="sub">${s}</span>${fill[i] ? fill[i].html : ''}</section>`).join('')}</div>`;
+}
+const BOARD = [
+  { n: 2, html: card('PAY-01', 'Card charge', 'Next up') + card('BOOK-03', 'Order history', 'Waits for BOOK-02') },
+  { n: 1, html: card('PAY-04', 'Plan: split payouts', 'Approve the plan', { wait: 1, tab: ['you', 'You'] }) },
+  { n: 1, html: card('BOOK-02', 'Checkout flow', '2 of 3 tasks', { bar: 66 }) },
+  { n: 1, html: card('PAY-02', 'Refunds', '1 fix round') },
+  { n: 0, html: '<p class="empty">Nothing to verify</p>' },
+  { n: 1, html: card('PAY-03', 'Payout schedule', 'Checks pass, merge it', { wait: 1, tab: ['you', 'You'] }) },
+  { n: 1, html: card('BOOK-04', 'Payment receipts', 'PR 5 merged', { tab: ['merged', 'Merged'] }) },
+];
+const boardLoaded = () => topbar() + `<div class="page">${crew()}${lanes(BOARD)}</div>` + keys('The Builder is on BOOK-02, task 3 of 3.');
+const skc = (w = 70) => `<div class="skcard"><span class="sk" style="width:44px;height:16px;border-radius:999px"></span><span class="sk" style="width:${w}%;height:14px"></span><span class="sk" style="width:45%;height:12px"></span></div>`;
+const boardLoading = () => topbar({ turn: 0 }) + `<div class="page"><div class="crew">${'<div class="plate agent" style="opacity:.9"><span class="sk" style="width:32px;height:32px;border-radius:50%"></span><div style="flex:1;display:grid;gap:6px"><span class="sk" style="width:60%;height:13px"></span><span class="sk" style="width:35%;height:11px"></span></div></div>'.repeat(5)}</div>
+  ${lanes([{ html: skc(80) + skc(60) + skc(70) }, { html: skc(65) }, { html: skc(75) }, { html: '' }, { html: '' }, { html: skc(55) }, { html: skc(70) }])}</div>`
+  + keys('<span class="loadpill"><span class="stripes"></span>Reading issues and pull requests from me/app</span>', '<span class="sub" style="color:var(--onbar)">Usually under 3 seconds</span>');
+const boardEmpty = () => topbar({ turn: 0 }) + `<div class="page">${crew({})}<div class="plate lift notice" style="position:relative">
+  <div class="nh"><span class="tabc">Inbox is empty</span></div>
+  <h2>No issues for the crew yet</h2>
+  <p>The crew takes open issues from me/app. Write one on GitHub, or shape a bigger idea into an epic and its stories.</p>
+  <div class="cmd"><span class="mono">/factory:idea</span><span class="sub">in Claude Code</span><button class="btn two sm">${ic('copy', 16)}Copy</button></div>
+  <div class="acts"><button class="btn">${ic('ext', 18)}New issue on GitHub</button><button class="link">How the crew picks issues</button></div>
+  </div></div>` + keys('Waiting for issues. The board checks every 30 seconds.', '<span class="k"><kbd>N</kbd> New issue</span><span class="k"><kbd>M</kbd> Menu</span>');
+const boardError = () => topbar({ turn: 0, auto: false }) + `<div class="page">${crew({})}<div class="plate lift notice err" style="position:relative">
+  <div class="nh"><span class="tabc you">Board not loaded</span><span class="sub">Tried 12:41</span></div>
+  <h2>GitHub didn't let Factory read me/app</h2>
+  <p>The gh command on this machine isn't signed in, so issues and pull requests can't load. Sign in, then try again. Auto stays off until the board loads.</p>
+  <div class="cmd"><span class="mono">gh auth login</span><button class="btn two sm">${ic('copy', 16)}Copy</button></div>
+  <div class="acts"><button class="btn">Try again</button><button class="link">Show what gh said</button></div></div></div>` + keys('Board not loaded. Nothing runs until it does.', '<span class="k"><kbd>R</kbd> Try again</span><span class="k"><kbd>M</kbd> Menu</span>');
+const boardOffline = () => topbar() + `<div class="banner">${ic('wifi', 20)}Lost the connection to the factory server. Trying again in 4 seconds.<span class="grow"></span><button class="link">Reconnect now</button></div>
+  <div class="page dim">${crew()}${lanes(BOARD)}</div>` + keys('Showing the board as of 12:44. Changes wait until the server is back.');
+
+// ---------- Deploy ----------
+const targets = (sel = 'api', o = {}) => `<div class="targets">
+  ${[['api', 'server', 'API', o.api || '3 to ship', o.apiDot || ''], ['web', 'web', 'Web', 'Up to date', ''], ['infra', 'infra', 'Infra', 'Plan ready', '']].map(([k, i, n, s, d]) =>
+    `<div class="plate lift target ${k === sel ? 'on' : ''}"><span class="tico">${ic(i, 22)}</span><div><b>${n}</b><span class="sub">${s}</span></div>${d}</div>`).join('')}
+  <div class="addt">${ic('plus', 20)}Add a target</div></div>`;
+const depHead = (msg = 'Free', busy = false) => `<div class="phead"><div><h1>Deploy</h1><p>Ships merged work to each target. Production always asks you first.</p></div><span class="grow"></span>
+  <div class="plate lift agent ${busy ? 'busy' : ''}" style="width:300px"><span class="av D">D</span><div class="cut"><b>Deployer</b><span class="sub">${msg}</span></div>${busy ? '<span class="dot ring" style="margin-left:auto;background:var(--liveonsel)"></span>' : ''}</div>
+  <button class="btn two">${ic('settings', 18)}Edit API</button></div>`;
+const env = (name, ver, what, acts, cls = '', extra = '', tab = '') => `<div class="plate lift env ${cls}"><div class="eh"><h3>${name}</h3>${tab}</div><div class="ver"><b>${ver}</b></div><p class="what">${what}</p>${extra}<div class="acts">${acts}</div></div>`;
+const conn = '<div class="conn"><span></span></div>';
+const RECENT = `<div class="plate lift list"><h3>Recent deploys</h3>
+  ${[['ok', 'Staging', 'v131', 'Today 12:20', '48s'], ['ok', 'Production', 'v128', 'Mon 16:02', '1m 04s'], ['no', 'Production', 'v127', 'Mon 15:40', 'Rolled back'], ['ok', 'Staging', 'v127', 'Mon 15:31', '51s']].map(([s, e, v, t, d]) =>
+    `<div class="lrow" style="grid-template-columns:26px 110px 60px 1fr 110px 50px"><span class="${s}">${s === 'ok' ? ic('check', 20, 3) : '✕'}</span><b>${e}</b><span class="num">${v}</span><span class="sub">${t}</span><span class="${s === 'no' ? 'no' : 'sub'}">${d}</span><span class="link">Log</span></div>`).join('')}</div>`;
+const SINCE = `<div class="plate lift list"><h3>Merged since production <span class="count">3</span></h3>
+  ${[['BOOK-02', 'Checkout flow', '4h ago'], ['PAY-03', 'Payout schedule', '1h ago'], ['BOOK-03', 'Order history', '20m ago']].map(([c, t, w]) => `<div class="lrow" style="grid-template-columns:80px 1fr auto"><span class="code">${c}</span><b>${t}</b><span class="sub">merged ${w}</span></div>`).join('')}</div>`;
+const deployReady = (dark) => topbar({ page: 'deploy' }) + `<div class="page">${depHead('Free. Staging got v131 at 12:20')}<div class="dep">${targets()}<div class="dmain">
+  <div class="pipe">${env('Staging', 'v131', 'Live since 12:20. Deploys by itself after every merge.', '<span class="dot"></span><span class="sub">Healthy</span>', '', '', '<span class="chipD">Auto</span>')}${conn}
+  ${env('Production', 'v128', '3 merged stories wait for it.', '<button class="btn">Deploy v131 to production</button><span class="sub">Asks you first</span>', '', '', `<span class="sub" style="margin-left:auto">${ic('lock', 18)}</span>`)}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${SINCE}${RECENT}</div></div></div></div>` + keys('API: production is 3 stories behind staging.');
+const deploying = () => topbar({ page: 'deploy' }) + `<div class="page">${depHead('Deploying v131 to production', true)}<div class="dep">${targets('api', { api: 'Deploying', apiDot: '<span class="dot ring" style="margin-left:auto;background:var(--liveonsel)"></span>' })}<div class="dmain">
+  <div class="pipe">${env('Staging', 'v131', 'Live since 12:20.', '<span class="dot"></span><span class="sub">Healthy</span>', '', '', '<span class="chipD">Auto</span>')}${conn}
+  ${env('Production', 'v128 <span style="font-size:22px;color:var(--D)">to v131</span>', 'Step 3 of 4. About 40 seconds left.', '<button class="btn two">Stop deploy</button><button class="link">Watch the session</button>', 'going',
+    `<ul class="steps"><li><span class="st ok">${ic('check', 14, 3.4)}</span>Build the image <span class="sub" style="margin-left:auto">22s</span></li><li><span class="st ok">${ic('check', 14, 3.4)}</span>Run database migrations <span class="sub" style="margin-left:auto">9s</span></li><li><span class="st now">3</span><b>Roll out to 4 servers</b><span class="bar D" style="flex:1;margin-left:12px;max-width:120px"><i style="width:50%"></i></span></li><li><span class="st todo">4</span>Check /health</li></ul>`)}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${SINCE}${RECENT}</div></div></div></div>` + keys('<span class="dot" style="background:var(--liveonsel);margin-right:8px"></span>The Deployer is rolling out v131 to production, 2 of 4 servers.');
+const deployFailed = () => topbar({ page: 'deploy', turn: 3 }) + `<div class="page">${depHead('Rolled production back to v128')}<div class="dep">${targets('api', { api: 'Deploy failed', apiDot: '<span class="dot red" style="margin-left:auto"></span>' })}<div class="dmain">
+  <div class="pipe">${env('Staging', 'v131', 'Live since 12:20.', '<span class="dot"></span><span class="sub">Healthy</span>', '', '', '<span class="chipD">Auto</span>')}${conn}
+  ${env('Production', 'v128', '<b style="color:var(--red)">v131 failed its health check, so production went back to v128.</b> GET /health answered 503 three times in 60 seconds. Users kept v128 the whole time.', '<button class="btn">Ask the Deployer to find the cause</button><button class="link">Read the log</button>', 'bad', '', '<span class="tabc you" style="margin-left:auto">Your turn</span>')}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${SINCE}${RECENT}</div></div></div></div>` + keys('API: the production deploy of v131 failed and rolled back.');
+const deployConfirm = () => deployReady() + `<div class="scrim"></div><div class="dlg"><div class="dh"><h2>Deploy v131 to production?</h2><span>API, from v128. Users get it in about 2 minutes.</span></div>
+  <div class="db"><b>What ships</b>
+  ${[['BOOK-02', 'Checkout flow'], ['PAY-03', 'Payout schedule'], ['BOOK-03', 'Order history']].map(([c, t]) => `<div style="display:flex;gap:10px;align-items:center"><span class="code">${c}</span>${t}</div>`).join('')}
+  <div style="background:var(--redbg);color:var(--redsub);padding:12px 14px;border-radius:14px"><b style="color:var(--red)">Changes the database.</b> PAY-03 adds a payouts table. Rolling back leaves the table in place.</div>
+  <div style="display:flex;gap:10px;margin-top:4px"><button class="btn red">Deploy to production</button><button class="btn two">Not now</button></div></div></div>`;
+const deployEmpty = () => topbar({ page: 'deploy' }) + `<div class="page"><div class="phead"><div><h1>Deploy</h1><p>Ships merged work to each target. Production always asks you first.</p></div></div>
+  <div class="plate lift notice" style="width:840px;margin-top:10px;position:relative"><div class="nh"><span class="tabc D">No targets yet</span></div>
+  <h2>Tell the Deployer where your code goes</h2><p>A target is one thing you ship, like an API, a website or infrastructure. Start from the closest match and edit it.</p>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:20px 28px 0">
+  ${[['server', 'API', 'Runs a deploy command for staging, then production'], ['web', 'Web', 'Starts a GitHub Actions workflow you already have'], ['infra', 'Infra', 'Shows you the Terraform plan, applies after you approve']].map(([i, n, s], x) =>
+    `<div class="tile ${x === 0 ? 'on' : ''}" style="min-height:150px"><span class="disc c-D">${ic(i, 24)}</span><b>${n}</b><span class="sub">${s}</span></div>`).join('')}</div>
+  <div class="acts"><button class="btn">Start from API</button><button class="link">Write factory.json by hand</button></div></div></div>` + keys('No deploy targets in factory.json.');
+const deployLoading = () => topbar({ page: 'deploy', turn: 0 }) + `<div class="page"><div class="phead"><div><h1>Deploy</h1><p>Ships merged work to each target. Production always asks you first.</p></div></div><div class="dep">
+  <div class="targets">${'<div class="plate target"><span class="sk" style="width:40px;height:40px;border-radius:14px"></span><div style="flex:1;display:grid;gap:6px"><span class="sk" style="width:50%;height:13px"></span><span class="sk" style="width:70%;height:11px"></span></div></div>'.repeat(3)}</div>
+  <div class="dmain"><div class="pipe">${'<div class="plate env" style="height:220px;padding:18px;gap:12px"><span class="sk" style="width:30%;height:16px"></span><span class="sk" style="width:40%;height:38px"></span><span class="sk" style="width:80%;height:13px"></span></div>'}${conn}${'<div class="plate env" style="height:220px;padding:18px;gap:12px"><span class="sk" style="width:30%;height:16px"></span><span class="sk" style="width:40%;height:38px"></span><span class="sk" style="width:80%;height:13px"></span></div>'}</div>
+  <div class="plate" style="height:200px;padding:18px;display:grid;gap:12px;align-content:start">${'<span class="sk" style="height:14px"></span>'.repeat(4)}</div></div></div></div>`
+  + keys('<span class="loadpill"><span class="stripes"></span>Asking each target what version it runs</span>');
+const deployTargetErr = () => topbar({ page: 'deploy' }) + `<div class="page">${depHead('Free')}<div class="dep">${targets('web', {})}<div class="dmain">
+  <div class="plate lift notice err" style="width:auto;margin:0;position:relative"><div class="nh"><span class="tabc you">Web not reachable</span><span class="sub">Checked 12:46</span></div>
+  <h2>Can't tell what version Web runs</h2><p>The version URL https://me-app.dev/version answered 404. Deploys still work. Without a version, Factory can't show what's waiting to ship.</p>
+  <div class="acts"><button class="btn">Fix the version URL</button><button class="btn two">Try again</button></div></div>${RECENT}</div></div></div>` + keys('Web: version unknown.');
+
+// ---------- Deploy editor ----------
+function editor({ bad = false } = {}) {
+  return deployReady() + `<div class="scrim"></div><aside class="side">
+  <div class="sh"><span class="av D l">D</span><div class="grow"><h2>Edit API</h2><span class="sub">Saved to factory.json in me/app</span></div><kbd>Esc</kbd></div>
+  <div class="sb">
+    <div style="display:grid;grid-template-columns:150px 1fr;gap:14px">
+      <div class="fld"><label>Name</label><div class="inp">API</div></div>
+      <div class="fld"><label>How it ships</label><div class="seg"><span class="on">Run a command</span><span>Start a GitHub workflow</span></div></div></div>
+    <div class="fld"><label>Changes that count</label><div class="inp"><span class="chip">api/**<i>✕</i></span><span class="chip">db/**<i>✕</i></span><span class="ph">Add a path</span><span class="help" style="margin-left:auto">Only merges touching these get deployed</span></div></div>
+    <div class="fld"><label>Command</label>${bad ? '<div class="inp bad"><span class="ph mono">npm run deploy -- --env {env}</span></div><span class="ferr">Add the command that deploys, or switch to a GitHub workflow.</span>' : '<div class="inp focus"><span class="mono">npm run deploy -- --env {env}</span></div><span class="help">{env} becomes staging or production. Runs on a clean copy of main.</span>'}</div>
+    <div class="fld"><label>Environments, in order</label>
+      <div class="envrow"><span class="handle">⋮⋮</span><div class="grow"><b>Staging</b><span class="sub">Deploys after every merge</span></div><span class="sw on"></span></div>
+      <div class="envrow"><span class="handle">⋮⋮</span><div class="grow"><b>Production</b><span class="sub">Asks you first. Can't be turned off.</span></div><span style="color:var(--sub)">${ic('lock', 20)}</span></div>
+      <div class="addt" style="padding:8px 14px">${ic('plus', 18)}Add an environment</div></div>
+    <div style="display:grid;grid-template-columns:1fr 100px 200px;gap:12px">
+      <div class="fld"><label>Health check</label>${bad ? '<div class="inp bad"><span class="mono">api.me-app.dev/health</span></div><span class="ferr">Start the URL with https://</span>' : '<div class="inp"><span class="mono">https://api.me-app.dev/health</span></div>'}</div>
+      <div class="fld"><label>Wait up to</label><div class="inp" style="justify-content:space-between"><b class="num">60</b><span class="sub">sec</span></div></div>
+      <div class="fld"><label>If it fails</label><div class="inp" style="justify-content:space-between;font-weight:700">Roll back, tell me${ic('down', 18)}</div></div></div>
+  </div>
+  ${bad ? `<div class="savebar bad"><b>Fix 2 fields to save</b><span class="grow"></span><button class="btn two">Discard changes</button><button class="btn" disabled>Save changes</button></div>`
+    : `<div class="savebar"><b>2 unsaved changes</b><span class="grow"></span><button class="btn two">Discard changes</button><button class="btn">Save changes</button></div>`}
+  </aside>`;
+}
+
+// ---------- Settings ----------
+const settings = (toast = false) => topbar({ page: '' }) + `<div class="page"><div class="phead"><div><h1>Settings</h1><p>Everything here is saved to factory.json in me/app, so the whole team gets it.</p></div></div>
+  <div class="set"><nav class="snav">${[['repo', 'Repository'], ['crew', 'Crew', 1], ['check', 'Checks'], ['deploy', 'Deploy targets'], ['coins', 'Budget'], ['bell', 'Notifications']].map(([i, n], x) => `<a class="${n === 'Crew' ? 'on' : ''}">${ic(i, 20)}${n}</a>`).join('')}</nav>
+  <div class="plate lift sform"><h2>Crew</h2><p class="sub" style="margin-top:-8px;font-size:15px">Which model each agent uses, and how hard it thinks. Bigger costs more per story.</p>
+  <div class="arow sub" style="padding:0"><span>Agent</span><span>Model</span><span>Effort</span><span>Fix rounds</span></div>
+  ${[['P', 'Planner', 'Opus', 'High'], ['B', 'Builder', 'Sonnet', 'Medium'], ['R', 'Reviewer', 'Opus', 'High'], ['V', 'Verifier', 'Sonnet', 'Medium'], ['D', 'Deployer', 'Sonnet', 'Low']].map(([k, n, m, e]) =>
+    `<div class="arow"><div style="display:flex;align-items:center;gap:12px"><span class="av ${k}">${k}</span><b>${n}</b></div><div class="sel2 ${k === 'B' && !toast ? 'changed' : ''}">${k === 'B' && !toast ? 'Opus' : m}${ic('down', 18)}</div><div class="sel2">${e}${ic('down', 18)}</div>${['B', 'V'].includes(k) ? '<div class="step"><span>−</span><b>2</b><span>+</span></div>' : '<span class="sub">Doesn\'t fix</span>'}</div>`).join('')}
+  </div></div></div>` + (toast ? `<div class="toast"><span class="st ok" style="display:grid;place-items:center;border-radius:50%">${ic('check', 16, 3.4)}</span>Saved. The next story uses the new settings.</div>` + keys('Settings saved to factory.json.')
+  : `<div class="savebar" style="padding-left:28px"><b>1 unsaved change: Builder uses Opus</b><span class="sub" style="color:var(--onselsub)">About $0.90 more per story</span><span class="grow"></span><button class="btn two">Discard changes</button><button class="btn">Save changes</button></div>`);
+
+// ---------- Activity ----------
+const activity = () => topbar({ page: 'activity' }) + `<div class="page"><div class="phead"><div><h1>Activity</h1><p>Everything the crew and you did, newest first.</p></div><span class="grow"></span>
+  <div class="filters">${['Everything', 'Your decisions', 'Deploys', 'Errors'].map((f, i) => `<span class="fpill ${i ? '' : 'on'}">${f}</span>`).join('')}</div></div>
+  <div class="plate lift feed"><div class="daysep">Today</div>
+  ${[['12:46', 'D', 'Deployed v131 to staging. Health check passed.', 'API'], ['12:41', 'Y', 'You approved the plan for split payouts.', 'PAY-04'], ['12:33', 'B', 'Opened a draft PR with 2 of 3 tasks done.', 'BOOK-02'], ['12:20', 'V', 'Proved 6 of 6 cases with screenshots.', 'PAY-03'], ['12:02', 'R', 'Asked for one fix: refunds above the charge amount.', 'PAY-02'], ['11:48', 'P', 'Wrote the spec: 4 tasks, medium impact.', 'BOOK-03']].map(([t, a, x, c]) =>
+    `<div class="frow"><span class="tm">${t}</span><span class="av ${a}">${a === 'Y' ? 'Y' : a}</span><span>${x}</span>${a === 'D' ? `<span class="chipD">${c}</span>` : `<span class="code">${c}</span>`}</div>`).join('')}
+  <div class="daysep">Yesterday</div>
+  <div class="frow"><span class="tm">16:02</span><span class="av D">D</span><span>Deployed v128 to production after you approved.</span><span class="chipD">API</span></div></div></div>` + keys('6 things happened today.');
+
+// ---------- Epics ----------
+const epics = (empty = false) => topbar({ page: 'epics' }) + `<div class="page"><div class="phead"><div><h1>Epics</h1><p>Each epic is an idea split into stories. It's done when every story is merged.</p></div><span class="grow"></span>${empty ? '' : '<button class="btn two">New epic</button>'}</div>
+  ${empty ? `<div class="plate lift notice" style="position:relative;margin-top:30px"><div class="nh"><span class="tabc">No epics yet</span></div><h2>Turn an idea into stories</h2><p>Describe the idea in Claude Code. The Planner asks a few questions, writes the brief, and splits it into stories with their own codes, like BOOK-01.</p><div class="cmd"><span class="mono">/factory:idea an online bookstore</span><button class="btn two sm">${ic('copy', 16)}Copy</button></div></div>`
+  : `<div style="display:flex;flex-direction:column;gap:12px">${[['BOOK', 'Online bookstore', ['d', 'w', 'w', '', ''], '1 of 5 merged'], ['PAY', 'Payments', ['d', 'y', 'w', 'y', ''], '1 of 5, 2 wait for you']].map(([c, n, s, x]) =>
+    `<div class="plate lift epic"><span class="ecode">${c}</span><b style="font-size:20px">${n}</b><span class="segs">${s.map((v) => `<i class="${v}"></i>`).join('')}</span><span class="sub" style="text-align:right">${x}</span></div>`).join('')}</div>`}</div>` + keys(empty ? 'No epics yet.' : '2 epics, 10 stories.');
+
+// ---------- Phone ----------
+const mBoard = () => mtop() + `<div class="page" style="padding:14px 16px;gap:12px">
+  <div class="track" style="overflow:hidden;align-self:stretch;justify-content:space-between">${[['Inbox', 2], ['Plan', 1], ['Build', 1], ['Review', 1], ['Merge', 1]].map(([n, c], i) => `<a class="${i === 2 ? 'on' : ''}" style="padding:0 10px;height:36px;font-size:14px">${n}<span class="count" style="min-width:18px;height:18px;font-size:11px">${c}</span></a>`).join('')}</div>
+  <p class="sub">Build: code, tests and a draft PR</p>
+  ${card('BOOK-02', 'Checkout flow', '2 of 3 tasks', { bar: 66 })}
+  <div class="plate lift agent busy"><span class="av B">B</span><div><b>Builder</b><span class="sub">Writing receipt.ts</span></div><span class="dot ring" style="margin-left:auto;background:var(--liveonsel)"></span></div>
+  <p class="sub" style="margin-top:6px">Swipe for the next station</p></div>` + tabbar('board');
+const mMenu = () => mtop() + `<div class="page dim" style="padding:14px 16px">${card('BOOK-02', 'Checkout flow', '2 of 3 tasks', { bar: 66 })}</div>` + tabbar('board', true)
+  + `<div class="scrim" style="bottom:0"></div><div class="sheetm"><div class="grab"></div><div class="lhead" style="margin-bottom:12px"><h2 style="font-size:24px">Menu</h2><span class="code">me/app</span></div>
+  <div class="tiles" style="grid-template-columns:repeat(3,1fr);gap:10px">${tiles('you', true)}</div></div>` + `<div style="position:absolute;left:0;right:0;bottom:0;z-index:7">${tabbar('board', true)}</div>`;
+const mDeploy = () => mtop() + `<div class="page" style="padding:14px 16px;gap:12px;overflow:hidden">
+  <div class="seg" style="background:var(--well);align-self:stretch;display:grid;grid-template-columns:repeat(3,1fr)">${['API', 'Web', 'Infra'].map((n, i) => `<span class="${i ? '' : 'on'}" style="justify-content:center">${n}</span>`).join('')}</div>
+  ${env('Staging', 'v131', 'Live since 12:20. Deploys after every merge.', '<span class="dot"></span><span class="sub">Healthy</span>', '', '', '<span class="chipD">Auto</span>')}
+  <div class="conn" style="height:28px"><span style="transform:rotate(90deg);height:44px;width:22px"></span></div>
+  ${env('Production', 'v128', '3 merged stories wait for it.', '<button class="btn" style="width:100%;justify-content:center">Deploy v131 to production</button>')}
+  <button class="btn two" style="justify-content:center">${ic('settings', 18)}Edit API</button></div>` + tabbar('deploy');
+const mEdit = () => `<div class="sh" style="background:var(--sel);color:var(--onsel);padding:52px 18px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 5px 0 var(--D);z-index:2"><span class="av D">D</span><div class="grow"><b style="font-size:20px">Edit API</b><div class="sub" style="color:var(--onselsub)">Saved to factory.json</div></div><button class="link" style="color:var(--onsel)">Close</button></div>
+  <div class="page" style="padding:16px;gap:14px;background:var(--Dbg)">
+  <div class="fld"><label>How it ships</label><div class="seg" style="align-self:stretch;display:grid;grid-template-columns:1fr 1fr"><span class="on" style="justify-content:center">Command</span><span style="justify-content:center">GitHub workflow</span></div></div>
+  <div class="fld"><label>Command</label><div class="inp focus"><span class="mono">npm run deploy -- --env {env}</span></div><span class="help">{env} becomes staging or production.</span></div>
+  <div class="fld"><label>Environments, in order</label><div class="envrow"><div class="grow"><b>Staging</b><span class="sub">After every merge</span></div><span class="sw on"></span></div><div class="envrow"><div class="grow"><b>Production</b><span class="sub">Asks you first</span></div>${ic('lock', 20)}</div></div>
+  <div class="fld"><label>Health check</label><div class="inp bad"><span class="mono">api.me-app.dev/health</span></div><span class="ferr">Start the URL with https://</span></div></div>
+  <div class="savebar" style="padding:14px 16px 34px"><b>2 changes</b><span class="grow"></span><button class="btn two sm">Discard</button><button class="btn sm">Save changes</button></div>`;
+const mSettings = () => mtop({ title: 'Settings' }) + `<div class="page" style="padding:14px 16px"><div class="plate lift" style="overflow:hidden">
+  ${[['repo', 'Repository', 'me/app, base main', 'c-ink'], ['crew', 'Crew', 'Models and effort', 'c-R'], ['check', 'Checks', 'lint, unit, e2e', 'c-V'], ['deploy', 'Deploy targets', 'API, Web, Infra', 'c-D'], ['coins', 'Budget', '$30 a day', 'c-B'], ['bell', 'Notifications', 'Off on this phone', 'c-s']].map(([i, n, s, c]) =>
+    `<div class="mrow"><span class="tico ${c}">${ic(i, 20)}</span><div class="grow"><b>${n}</b><div class="sub">${s}</div></div>${ic('chev', 20)}</div>`).join('')}</div></div>` + tabbar('');
+const mError = () => mtop({ turn: 0 }) + `<div class="page" style="padding:16px"><div class="plate lift notice err" style="width:auto;margin:auto 0">
+  <div class="nh" style="padding:16px 20px 0"><span class="tabc you">Board not loaded</span></div><h2 style="padding:10px 20px 0;font-size:22px">GitHub didn't let Factory read me/app</h2>
+  <p style="padding:8px 20px 0;font-size:16px">gh on the server isn't signed in. Run this where Factory runs, then try again.</p><div class="cmd" style="margin:14px 20px 0"><span class="mono">gh auth login</span>${ic('copy', 18)}</div>
+  <div class="acts" style="padding:18px 20px 0"><button class="btn">Try again</button></div></div></div>` + tabbar('board');
+const mLoading = () => mtop({ turn: 0 }) + `<div class="page" style="padding:14px 16px;gap:12px"><span class="sk" style="height:44px;border-radius:999px"></span>${skc(70)}${skc(55)}${skc(80)}
+  <div style="margin:auto;display:flex;align-items:center;gap:10px;color:var(--sub)"><span class="stripes" style="background:repeating-linear-gradient(115deg,var(--sub) 0 6px,transparent 6px 12px)"></span>Reading me/app</div></div>` + tabbar('board');
+
+// ---------- The canvas ----------
+const S = (cls, html, dark) => `<div class="screen ${cls} ${dark ? 'dark' : ''}">${html}</div>`;
+const F = (cls, html, title, note, dark) => `<figure>${S(cls, html, dark)}<figcaption><b>${title}</b>${note}</figcaption></figure>`;
+const navStrip = (o) => topbar(o) + `<div class="page">${crew()}</div>`;
+document.getElementById('app').innerHTML = `
+<section class="sheet" id="s-nav"><h2>Navigation</h2><p>More pages in the track (Board, Epics, Deploy, Activity). Your turn becomes its own red button with a count. Everything else lives in the Menu, one key away.</p><div class="frames">
+  ${F('dn', navStrip({}), 'Desktop, light', 'The active page is the ink cursor. Hovering another page shows a faint pill where the cursor would land.')}
+  ${F('dn', navStrip({ hov: 'epics', page: 'deploy' }), 'Desktop, dark, hovering Epics', 'Same layout, dark tokens. Deploy shows 3: merged stories waiting to ship.', true)}
+  ${F('t', navStrip({ compact: true }), 'Tablet, 860 wide', 'Pages fold to icons. The active page keeps its name; the pill stretches to fit when you switch.')}
+</div></section>
+<section class="sheet" id="s-menu"><h2>The Menu</h2><p>The one loud thing. A grid of chunky tiles with live badges, opened with M or the grid button. The selected tile fills with ink, lifts and gets moving stripes. Tiles pop in once, in a wave from the button.</p><div class="frames">
+  ${F('d', boardLoaded() + launcher(), 'Menu open on desktop', 'Arrow keys move between tiles. Each tile says what is behind it right now, so the Menu doubles as a status screen.')}
+  ${F('m', mMenu(), 'Menu on a phone', 'A sheet from the tab bar, three tiles a row. Your turn is selected.')}
+  ${F('m', mBoard(), 'Phone board', 'One station at a time, picked from a slim track. The tab bar sits at the thumb.')}
+</div></section>
+<section class="sheet" id="s-board"><h2>Board: every state</h2><p>Loading shows plates where content will land. Empty invites the next step. Errors say what happened and the exact fix.</p><div class="frames">
+  ${F('d', boardLoaded(), 'Loaded', 'The Deployer joins the crew row. Cards waiting on you turn red with a You tab.')}
+  ${F('d', boardLoaded(), 'Loaded, dark', '', true)}
+  ${F('d', boardLoading(), 'Loading', 'Skeleton plates with a slow diagonal sheen. The bottom bar says what is being read.')}
+  ${F('d', boardEmpty(), 'Empty repo', 'No issues yet: write one, or shape an idea into an epic.')}
+  ${F('d', boardError(), 'Error: GitHub sign-in', 'The exact command to fix it, copyable. Auto stays off until the board loads.')}
+  ${F('d', boardOffline(), 'Server connection lost', 'A banner, the last known board dimmed, and a countdown to the next try.')}
+  ${F('m', mLoading(), 'Phone, loading', '')}
+  ${F('m', mError(), 'Phone, error', '')}
+</div></section>
+<section class="sheet" id="s-deploy"><h2>Deploy</h2><p>Each target is a row on the left. Its environments run left to right in the order they deploy. Production always asks first.</p><div class="frames">
+  ${F('d', deployReady(), 'Ready to ship', 'Staging deploys by itself after each merge. Production is 3 stories behind.')}
+  ${F('d', deployConfirm(), 'Confirm production', 'The box lists what ships and calls out database changes before you press.')}
+  ${F('d', deploying(), 'Deploying', 'Steps in order with a live bar. Stop deploy and the Deployer\'s session are one press away.')}
+  ${F('d', deployFailed(), 'Failed and rolled back', 'Says what failed, that users kept v128, and the next step. It lands in Your turn.')}
+  ${F('d', deployFailed(), 'Failed, dark', '', true)}
+  ${F('d', deployTargetErr(), 'Target unreachable', 'Deploys still work; only the version readout is missing, and the box says so.')}
+  ${F('d', deployLoading(), 'Loading', '')}
+  ${F('d', deployEmpty(), 'First run: no targets', 'Three starting points, one per kind of target. Pick one and edit it.')}
+  ${F('m', mDeploy(), 'Phone deploy', 'Targets become a switch at the top; environments stack.')}
+</div></section>
+<section class="sheet" id="s-edit"><h2>Editable deploy settings</h2><p>Editing opens over the page in the Deployer's colour. Changes collect in a bar at the bottom until you save or discard them.</p><div class="frames">
+  ${F('d', editor(), 'Edit a target', 'Command or GitHub workflow, environments in deploy order, a health check, and what to do when it fails.')}
+  ${F('d', editor({ bad: true }), 'Validation errors', 'Each field says what to change. The bar turns red and counts what is left.')}
+  ${F('m', mEdit(), 'Phone editor', '')}
+</div></section>
+<section class="sheet" id="s-more"><h2>Settings, Activity, Epics</h2><p>Settings become editable and save to factory.json. Activity is the new page in the track.</p><div class="frames">
+  ${F('d', settings(), 'Settings: unsaved change', 'The changed field is outlined; the bar names the change and what it costs.')}
+  ${F('d', settings(true), 'Settings: saved', 'The toast uses the button\'s word: Save changes, then Saved.')}
+  ${F('m', mSettings(), 'Phone settings', '')}
+  ${F('d', activity(), 'Activity', 'Everything in order, with filters for your decisions, deploys and errors.')}
+  ${F('d', epics(), 'Epics', '')}
+  ${F('d', epics(true), 'Epics, empty', '')}
+</div></section>`;
+</script>
+</body>
+</html>
