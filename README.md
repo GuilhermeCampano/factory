@@ -44,7 +44,7 @@ Orange is you; ◆ is a stop where the crew waits for your answer; dashed is sti
 
 **Every epic gets a home.** The idea step writes a product brief, the UX with every screen and state, and the architecture with its data and contracts, all on the epic page beside the stories' progress.
 
-![Epic page, UX tab: every screen with its states, and the journey](docs/screenshots/concept/epic-ux.png)
+![Epic page, Architecture tab: how it fits together, new and changed parts, data tables and API contracts](docs/screenshots/concept/epic-architecture.png)
 
 <sub>Design concept (sample data): lands with [BOARD-03](https://github.com/GuilhermeCampano/factory/issues/34) and [BOARD-07](https://github.com/GuilhermeCampano/factory/issues/77).</sub>
 
