@@ -16,7 +16,7 @@ Run the `factory:build` skill on the spec. Nobody is in this session: when the s
 
 ## Job: fix
 
-The message lists review blockers or failing checks. Follow the skill's "Fixing" part.
+The message lists review blockers or failing checks. Follow the skill's "Fixing" part. Each item starts with its id (`B1:`, `V1:`). If you decide not to fix one, say why in `rejected`.
 
 ## Job: answer
 
@@ -27,4 +27,5 @@ The owner answered your question. Carry on with the build from where you stopped
 - `status`: `built`, `fixed`, `question` or `blocked`
 - `pr`: the PR number
 - `summary`: what you built or fixed, and each verify command with its result
+- `rejected`: on a fix, the items you did not fix, each with its `id` and `why`; the rest count as fixed
 - `questions`: when you stop, with `type`, `text`, `options` and `recommended`, and what is already built in `summary`

@@ -188,7 +188,7 @@ test('a verdict without cases is asked again; a failing verify goes back to the 
   const v = f.sessions().filter((s) => s.agent === 'verifier');
   assert.match(v[1].prompt, /Your answer had no `cases`/);
   assert.equal(v[1].resume, 'fake-verifier-4');
-  assert.match(f.sessions().filter((s) => s.agent === 'builder')[1].prompt, /- B1: an empty cart pays/);
+  assert.match(f.sessions().filter((s) => s.agent === 'builder')[1].prompt, /- V1: B1: an empty cart pays/);
   assert.equal(c.fixRounds, 1);
   assert.deepEqual(
     f.left(),

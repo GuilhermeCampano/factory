@@ -69,10 +69,11 @@
         },
         "id": {
           "type": "string",
-          "pattern": "^[A-Z][1-9]\\d*$"
+          "pattern": "^[A-Z][1-9]\\d*$",
+          "description": "B blocker, Q question, N nit, D deferred, P pre-existing, V a failing check from the Verifier, O the owner's own fix"
         },
         "bucket": {
-          "enum": ["blocker", "nit", "deferred", "pre-existing"]
+          "enum": ["blocker", "question", "nit", "deferred", "pre-existing"]
         },
         "text": {
           "type": "string",
