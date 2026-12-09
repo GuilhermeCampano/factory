@@ -104,6 +104,25 @@ Agents load the repo's own `CLAUDE.md` and `.claude/settings.json`, and nothing 
 
 The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) (MIT): the spec's boundaries and code map, the edge-case matrix, and the review's four reviewers and triage. They are rewritten for this workflow.
 
+## Checking the artifacts
+
+Every file the factory writes or reads has a format: a versioned frontmatter, its sections and a JSON Schema ([Artifact formats](format/README.md)). `factory validate` checks them:
+
+```sh
+factory validate                     # every artifact where the formats put them
+factory validate docs/specs          # a folder, or single files
+factory validate --skip-old          # leave files from before v1 for `factory migrate`
+factory validate --json              # the results as JSON
+```
+
+Each problem prints as `file:line: rule: message` and the command exits 1, so a repo can run it in its own CI, pinned to a release (validate ships from v0.2.0). On GitHub Actions each problem is also an annotation on the line:
+
+```yaml
+- run: npx --yes github:GuilhermeCampano/factory#v0.2.0 validate
+```
+
+The factory keeps each spec's history itself: its `status` as the card moves, a `## Review log` round per review or fix round, and the `## Run result` at hand-off, as commits on the card's branch.
+
 ## `factory.json`
 
 See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).

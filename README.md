@@ -61,6 +61,7 @@ In a clone of your repo, with `gh auth login` done and Claude Code signed in:
 ```sh
 npx github:GuilhermeCampano/factory#v0.1.0    # serves the board at http://localhost:4400
 factory idea "let customers use discount codes"
+factory validate                               # checks specs, epics and evidence against their formats
 ```
 
 The first run writes a `factory.json` for you to check and commit. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal.
