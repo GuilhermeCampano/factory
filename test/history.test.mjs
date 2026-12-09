@@ -187,18 +187,49 @@ test("the owner's answer to a reviewer's question is fixed in the same round", a
   assert.deepEqual(checkText(text).problems, []);
 });
 
-test('a spec from before v1 gets no history and the card still reaches merge', async (t) => {
-  const f = await factory({
-    planner: [
-      {
-        status: 'ready',
-        summary: 'Sort by title.',
-        impact: 'low',
-        run: [
-          `mkdir -p docs/specs && printf '# Old spec\\n\\nImpact: low.\\n' > ${SPEC} && git add -A && git commit -qm spec`,
-        ],
-      },
+test('an invalid spec goes back to the Planner once, then stops the card with the errors (FMT-05)', async (t) => {
+  const old = (tag) => ({
+    status: 'ready',
+    summary: 'Sort by title.',
+    impact: 'low',
+    spec: false,
+    run: [
+      `mkdir -p docs/specs && printf '# Old spec ${tag}\\n\\nImpact: low.\\n' > ${SPEC} && git add -A && git commit -qm spec`,
     ],
+  });
+  const f = await factory({ planner: [old(1), old(2)], builder: [], reviewer: [], verifier: [] });
+  t.after(f.close);
+  await f.run();
+  const c = await f.stopped('spec invalid');
+  const [first, second] = f.sessions().filter((s) => s.agent === 'planner');
+  assert.match(second.prompt, new RegExp(`^Your spec \`${SPEC}\` fails \`factory validate\``));
+  assert.match(second.prompt, new RegExp(`${SPEC}:1: format/frontmatter: no frontmatter`));
+  assert.equal(second.resume, first.resume ?? 'fake-planner-1');
+  assert.match(c.waiting.questions[0].text, /still fails validation after one fix/);
+  assert.match(f.comments().at(-1), /^Factory · needs you · spec invalid/);
+  assert.equal(c.stage, 'plan', 'nothing reached Build');
+  // A spec from before v1 never gets the factory's history commits.
+  const { worktree } = JSON.parse(fs.readFileSync(f.stateFile, 'utf8')).cards[1];
+  assert.equal(git(worktree, 'log', '--format=%s').includes('docs(spec)'), false);
+});
+
+test('a Planner that fixes its spec on the second go carries on to Build', async (t) => {
+  const bad = {
+    status: 'ready',
+    summary: 'Sort by title.',
+    impact: 'low',
+    run: [
+      `mkdir -p docs/specs && cp ${v1Spec()} ${SPEC} && sed -i 's/status: planned/status: drafted/' ${SPEC} && git add -A && git commit -qm spec`,
+    ],
+  };
+  const good = {
+    status: 'ready',
+    summary: 'Sort by title.',
+    impact: 'low',
+    run: [`sed -i 's/status: drafted/status: planned/' ${SPEC} && git commit -qam fix`],
+  };
+  const f = await factory({
+    planner: [bad, good],
     builder: [{ status: 'built', summary: 'Built it.', pr: 7, run: [push('built')] }],
     reviewer: [{ status: 'clean', summary: 'Clean.' }],
     verifier: [pass],
@@ -206,7 +237,6 @@ test('a spec from before v1 gets no history and the card still reaches merge', a
   t.after(f.close);
   await f.run();
   await f.until('merge');
-  const text = git(f.origin, 'show', `${BRANCH}:${SPEC}`);
-  assert.equal(text, '# Old spec\n\nImpact: low.');
-  assert.equal(git(f.origin, 'log', '--format=%s', `main..${BRANCH}`).includes('docs(spec)'), false);
+  const second = f.sessions().filter((s) => s.agent === 'planner')[1];
+  assert.match(second.prompt, /spec#\/properties\/status\/enum: `status` must be one of/);
 });

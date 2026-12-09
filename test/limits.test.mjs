@@ -79,12 +79,16 @@ test('read-only agents cannot commit, push or change the PR; the builder still c
   assert.equal(env.code, 0, 'the reviewer saw no SECRET_TOKEN');
   assert.notEqual(by('verifier')[0].code, 0);
 
-  // GitHub (the origin) has exactly the builder's two commits on the branch, and no sneaky branch.
+  // GitHub (the origin) has exactly the builder's two commits on the branch (besides the spec and the factory's own
+  // spec history), and no sneaky branch.
   const remote = git(f.origin, 'log', '--format=%s', card.branch);
-  assert.deepEqual(remote.split('\n').slice(0, 3), ['fixed', 'built', 'init']);
+  assert.deepEqual(
+    remote.split('\n').filter((s) => !s.startsWith('docs')),
+    ['fixed', 'built', 'init'],
+  );
   assert.throws(() => git(f.origin, 'rev-parse', '--verify', 'refs/heads/sneaky'));
   // The reviewer's local commit and edit were undone, and the log says so.
-  assert.equal(git(card.worktree, 'log', '-1', '--format=%s'), 'fixed');
+  assert.ok(!git(card.worktree, 'log', '--format=%s').split('\n').includes('reviewer'));
   assert.ok(!fs.readFileSync(path.join(card.worktree, 'README.md'), 'utf8').includes('reviewer'));
   const log = await f.api('GET', '/api/log?n=1');
   assert.ok(JSON.stringify(log).includes('the reviewer is read-only but changed the worktree'));

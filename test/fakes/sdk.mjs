@@ -66,6 +66,46 @@ async function bash(agent, command, options) {
   );
 }
 
+function writeSpec(prompt, answer, cwd) {
+  const rel = /Spec `([^`]+)`/.exec(prompt)?.[1];
+  const n = /Issue #(\d+)/.exec(prompt)?.[1];
+  if (!rel || !cwd || fs.existsSync(path.join(cwd, rel))) return;
+  fs.mkdirSync(path.dirname(path.join(cwd, rel)), { recursive: true });
+  const impact = answer.impact || 'low';
+  fs.writeFileSync(
+    path.join(cwd, rel),
+    [
+      '---',
+      'format: factory/spec@1',
+      `issue: '#${n}'`,
+      'title: Fake story',
+      `impact: ${impact}`,
+      `impact_reason: ${answer.impactReason || 'A fake planner wrote it.'}`,
+      'status: planned',
+      "baseline: '0000000'",
+      'review_round: 0',
+      'updated: 2026-12-01',
+      '---',
+      `# Fake story (#${n})`,
+      '',
+      '## Why',
+      answer.summary || 'A fake planner wrote it.',
+      '',
+      '## QA matrix',
+      '- [ ] H1 it works → it works (check: unit)',
+      '',
+    ].join('\n'),
+  );
+  spawnSync('sh', ['-c', `git add -A && git commit -qm "docs: spec" --no-verify`], { cwd, env: fakeGitEnv() });
+}
+const fakeGitEnv = () => ({
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Fake',
+  GIT_AUTHOR_EMAIL: 'fake@example.com',
+  GIT_COMMITTER_NAME: 'Fake',
+  GIT_COMMITTER_EMAIL: 'fake@example.com',
+});
+
 export function query({ prompt, options }) {
   const agent = agentOf(options);
   const session = options?.resume || `fake-${agent}-${++sessions}`;
@@ -92,6 +132,10 @@ export function query({ prompt, options }) {
     yield { type: 'system', subtype: 'init', session_id: session };
     const answer = next(agent);
     for (const command of answer.run ?? []) await bash(agent, command, options);
+    // A planner that answers `ready` has written its spec, as the real one does: a valid v1 spec, unless its
+    // `run` wrote one already or the answer says `spec: false`.
+    if (agent === 'planner' && answer.status === 'ready' && answer.spec !== false)
+      writeSpec(text, answer, options?.cwd);
     if (answer.hang) await new Promise((r) => (wake = r));
     if (stopped) {
       // An interrupted turn still reports what it spent so far, as the real SDK does.
