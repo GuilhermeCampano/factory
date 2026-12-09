@@ -1,0 +1,60 @@
+// The shape of the answer every agent ends a stage with, as the JSON schema the SDK enforces.
+export const ANSWER = {
+  type: 'object',
+  required: ['status', 'summary'],
+  properties: {
+    status: {
+      type: 'string',
+      enum: ['ready', 'questions', 'blocked', 'built', 'fixed', 'question', 'clean', 'blockers', 'pass', 'fail'],
+    },
+    summary: { type: 'string' },
+    impact: { type: 'string', enum: ['high', 'medium', 'low'] },
+    impactReason: { type: 'string' },
+    pr: { type: 'integer' },
+    evidence: { type: 'string' },
+    items: { type: 'array', items: { type: 'string' } },
+    // The verifier's cases, saved for the card's evidence page.
+    cases: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'kind', 'text', 'result'],
+        properties: {
+          id: { type: 'string' },
+          kind: { type: 'string', enum: ['happy', 'bad', 'edge'] },
+          text: { type: 'string' },
+          check: { type: 'string' },
+          result: { type: 'string', enum: ['pass', 'fail', 'manual'] },
+          proof: { type: 'string' },
+          shots: { type: 'array', items: { type: 'string' } },
+          wire: { type: 'string' }, // the requests and answers that prove it
+          data: { type: 'string' }, // what the store held before and after: rows, keys or files, only what changed
+        },
+      },
+    },
+    found: { type: 'array', items: { type: 'string' } },
+    // What the run used (commands, dev server, widths, stack), and the code that decides the outcomes.
+    ran: { type: 'array', items: { type: 'string' } },
+    code: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['file', 'snippet'],
+        properties: { file: { type: 'string' }, why: { type: 'string' }, snippet: { type: 'string' } },
+      },
+    },
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['text', 'options'],
+        properties: {
+          type: { type: 'string' },
+          text: { type: 'string' },
+          options: { type: 'array', items: { type: 'string' } },
+          recommended: { type: 'integer' },
+        },
+      },
+    },
+  },
+};

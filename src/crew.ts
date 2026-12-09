@@ -1,0 +1,68 @@
+// The crew: each agent's definition from agents/*.md, its MCP servers, and one card per agent at a time.
+import fs from 'node:fs';
+import path from 'node:path';
+import type { EffortLevel, McpServerConfig } from '@anthropic-ai/claude-agent-sdk';
+import { CREW, type AgentDef, type AgentName, type Card } from './types.js';
+import { DATA, HERE, PLAYWRIGHT, readJson } from './config.js';
+import { broadcast } from './state.js';
+
+// ---------- the crew ----------
+// Each agent gets only what its frontmatter lists: its tools, its factory skills and its MCP servers.
+export const list = (v: string | undefined) =>
+  (v || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+export const agents = Object.fromEntries(
+  CREW.map((name): [AgentName, AgentDef] => {
+    const file = path.join(HERE, 'agents', `${name}.md`);
+    const parts = fs.readFileSync(file, 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+    if (!parts) throw new Error(`${file} has no frontmatter`);
+    const [, head = '', prompt = ''] = parts;
+    const meta: Record<string, string | undefined> = {};
+    for (const l of head.split('\n')) {
+      const m = /^(\w+):\s*(.*)$/.exec(l);
+      if (m?.[1]) meta[m[1]] = m[2];
+    }
+    const skills = list(meta.skills);
+    return [
+      name,
+      {
+        model: meta.model ?? '',
+        effort: meta.effort as EffortLevel,
+        tools: [...list(meta.tools), ...(skills.length ? ['Skill'] : [])],
+        skills,
+        mcp: list(meta.mcp),
+        prompt,
+      },
+    ];
+  }),
+) as Record<AgentName, AgentDef>;
+export const MCP: Record<string, (c: Card) => McpServerConfig> = {
+  // A browser for checking screens; screenshots land in the card's evidence folder.
+  playwright: (c) => ({
+    type: 'stdio',
+    command: process.execPath,
+    args: [PLAYWRIGHT, '--headless', '--isolated', '--output-dir', evidenceDir(c.number)],
+  }),
+};
+export const evidenceDir = (n: number) => path.join(DATA, 'evidence', String(n));
+export const readEvidence = (n: number) =>
+  readJson<Record<string, unknown> | null>(path.join(evidenceDir(n), 'evidence.json'), null);
+
+// One card per agent at a time: a card waits its turn for the agent its stage needs.
+export const busy: Partial<Record<AgentName, number>> = {}; // agent -> card number
+export const waiting = Object.fromEntries(CREW.map((a) => [a, []])) as unknown as Record<AgentName, (() => void)[]>;
+export async function acquire(name: AgentName, c: Card) {
+  while (busy[name] !== undefined) {
+    c.queuedFor = name;
+    broadcast({ type: 'board' });
+    await new Promise<void>((r) => waiting[name].push(r));
+  }
+  c.queuedFor = null;
+  busy[name] = c.number;
+}
+export function release(name: AgentName) {
+  busy[name] = undefined;
+  waiting[name].shift()?.();
+}
