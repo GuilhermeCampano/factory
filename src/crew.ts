@@ -34,10 +34,13 @@ export const agents = Object.fromEntries(
         skills,
         mcp: list(meta.mcp),
         prompt,
+        readOnly: meta.access === 'read-only',
       },
     ];
   }),
 ) as Record<AgentName, AgentDef>;
+/** The agents that may not change the code, git history, the PR or the issue. */
+export const readOnlyAgents = () => CREW.filter((n) => agents[n].readOnly);
 export const MCP: Record<string, (c: Card) => McpServerConfig> = {
   // A browser for checking screens; screenshots land in the card's evidence folder.
   playwright: (c) => ({

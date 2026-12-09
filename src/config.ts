@@ -68,6 +68,7 @@ export const cfg: Config = {
   cardBudgetUsd: null,
   highImpact: 'data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts',
   port: 4400,
+  agentEnv: [],
   owners: [],
   ...readJson<Partial<Config>>(path.join(ROOT, 'factory.json'), {}),
 };

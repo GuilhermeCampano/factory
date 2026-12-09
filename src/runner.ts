@@ -3,7 +3,8 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { ANSWER } from './answer.js';
 import type { AgentName, Answer, Card, Inbox, LogEvent, Run } from './types.js';
-import { MCP, acquire, agents, release } from './crew.js';
+import { MCP, acquire, agents, readOnlyAgents, release } from './crew.js';
+import { agentEnv, guardWorktree, readOnlyHooks, setPush, snapshotTree, undoChanges } from './limits.js';
 import { PLUGIN, cfg } from './config.js';
 import { broadcast, emit, live, overBudget as overDay, room, save, state, today } from './state.js';
 import { comment } from './github.js';
@@ -150,6 +151,12 @@ export async function runAgent(
     save();
   }
   const a = agents[name];
+  // Limits (src/limits.ts): the worktree's hooks, and a push URL that works only for an agent that may push.
+  if (!talk) {
+    await guardWorktree(c, readOnlyAgents());
+    await setPush(c, !a.readOnly);
+  }
+  const before = a.readOnly ? await snapshotTree(c).catch(() => '') : '';
   const input = inbox();
   input.push(prompt);
   const run: Run = { agent: name, input, started: Date.now(), keep: false, last: '', cost: 0, tokens: 0 };
@@ -171,8 +178,12 @@ export async function runAgent(
         mcpServers: Object.fromEntries(a.mcp.flatMap((k) => (MCP[k] ? [[k, MCP[k](c)]] : []))),
         strictMcpConfig: true,
         permissionMode: cfg.permissionMode,
-        // An agent that starts subagents (the Reviewer's four reviewers) must wait for them before it answers.
-        ...(a.tools.includes('Agent') ? { env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } } : {}),
+        // Only the allowlisted environment, never the rest of the owner's shell. An agent that starts subagents
+        // (the Reviewer's four reviewers) must wait for them before it answers.
+        env: agentEnv(name, a.tools.includes('Agent') ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } : {}),
+        ...(a.readOnly
+          ? { disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'MultiEdit'], hooks: readOnlyHooks() }
+          : {}),
         agentProgressSummaries: true,
         ...(talk ? {} : { outputFormat: { type: 'json_schema', schema: ANSWER } }),
         ...(resume ? { resume } : {}),
@@ -220,6 +231,18 @@ export async function runAgent(
     }
   } finally {
     live.delete(c.number);
+    // A read-only agent that changed the worktree anyway (a commit, an edited file): undo it and say so.
+    if (before) {
+      const after = await snapshotTree(c).catch(() => before);
+      if (after !== before) {
+        await undoChanges(c, before.split('\n')[0] ?? 'HEAD').catch(() => '');
+        emit(c.number, {
+          kind: 'progress',
+          agent: name,
+          text: `the ${name} is read-only but changed the worktree: its changes were undone`,
+        });
+      }
+    }
     if (!talk) {
       c.running = null;
       release(name);

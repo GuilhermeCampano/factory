@@ -91,11 +91,20 @@ Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effor
 | Reviewer | read, search, shell, subagents (no editing, and neither can its subagents) | `factory:review` | none |
 | Verifier | read, search, shell, stop its own background tasks (no editing) | `factory:verify` | Playwright, a headless browser; screenshots go to `.factory/evidence/<n>/` |
 
+**Read-only means read-only.** The Reviewer and the Verifier carry `access: read-only`, which the factory enforces in four layers:
+
+1. They get no editing tools (Edit, Write and NotebookEdit are disallowed).
+2. A guard checks each shell command before it runs and refuses commits, pushes, resets, and changes to the PR or issue. A comment on the PR is allowed, because that is the Reviewer's walkthrough.
+3. Git hooks in the card's worktree refuse a commit or push from them. They then run the repo's own hooks for everyone else, so husky and similar setups keep working.
+4. While a read-only agent runs, the worktree's push URL points nowhere, so even `--no-verify` cannot push. Afterwards, any commit or edit it made to tracked files is undone, and the card's log says so.
+
+**Agents get an allowlisted environment.** It holds the shell basics, the locale and proxies, and the Claude Code and `gh` logins. It also holds the names you list in `agentEnv` in factory.json, such as a test database URL. Nothing else from your shell reaches them, so cloud keys and other tokens stay out unless you list them.
+
 Agents load the repo's own `CLAUDE.md` and `.claude/settings.json`, and nothing personal: none of your skills, plugins, hooks, MCP servers or memory. The browser is your installed Chrome.
 
 The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) (MIT): the spec's boundaries and code map, the edge-case matrix, and the review's four reviewers and triage. They are rewritten for this workflow.
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `owners` (GitHub logins whose comments may answer a stop).
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
 

@@ -17,6 +17,8 @@ export interface Config {
   cardBudgetUsd: number | null;
   highImpact: string;
   port: number;
+  /** Environment variable names agents get on top of the factory's allowlist (src/limits.ts), e.g. a test database URL. */
+  agentEnv: string[];
   /** GitHub logins whose comments may answer a stop. Default: the repo's owner. */
   owners: string[];
 }
@@ -158,6 +160,8 @@ export interface AgentDef {
   skills: string[];
   mcp: string[];
   prompt: string;
+  /** `access: read-only`: no editing tools, no commits or pushes, no changes to the PR or issue (src/limits.ts). */
+  readOnly: boolean;
 }
 export interface Inbox extends AsyncIterable<SDKUserMessage> {
   push(text: string): void;

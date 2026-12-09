@@ -24,6 +24,7 @@ export async function factory(
     cards,
     gh = {},
     config = {},
+    env = {},
   } = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-pipe-'));
@@ -68,6 +69,7 @@ export async function factory(
       env: {
         ...process.env,
         PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        ...env,
         FACTORY_PORT: String(port),
         FAKE_GH: ghDir,
         FAKE_AGENT_SCRIPT: scriptFile,
@@ -111,6 +113,16 @@ export async function factory(
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l)),
+    // What agents ran through Bash (an answer's `run`), with whether a hook refused it and how it exited.
+    ran: () =>
+      fs.existsSync(`${agentLog}.ran.jsonl`)
+        ? fs
+            .readFileSync(`${agentLog}.ran.jsonl`, 'utf8')
+            .trim()
+            .split('\n')
+            .map((l) => JSON.parse(l))
+        : [],
+    origin,
     left: () => JSON.parse(fs.readFileSync(scriptFile, 'utf8')),
     card: (n = 1) => api('GET', `/api/card?n=${n}`),
     run: (n = 1) => api('POST', `/api/run?n=${n}`, {}),

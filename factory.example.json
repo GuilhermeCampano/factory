@@ -10,6 +10,7 @@
   "cardBudgetUsd": 10,
   "permissionMode": "auto",
   "maxFixRounds": 2,
+  "agentEnv": [],
   "port": 4400,
   "owners": ["your-user"]
 }
