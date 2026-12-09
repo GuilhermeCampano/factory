@@ -1,13 +1,83 @@
 # Software factory
 
-You write GitHub issues. A crew of Claude Code agents turns each one into a merged PR: **plan → build → review → verify**. Each card gets a spec first, and everyone after the Planner works from it. You are the fifth member of the crew: you only decide, approve and merge.
+**You make the big decisions. A crew of Claude Code agents does the rest.**
+
+You spend your time where it counts: shaping the idea, the requirements, the UX and the architecture. Then a crew of agents (Planner, Builder, Reviewer, Verifier) turns each story into a reviewed, verified pull request. During build and review they only stop for the occasional small decision: a question with a recommended answer already picked, or approval of a high-impact plan. Nothing reaches `main` or production without your click.
 
 Every agent is a real Claude Code session, run through the Agent SDK on your Claude Code login. You can watch it, message it, interrupt it, or open it in your terminal and take over.
+
+> **Status:** v0.1, in active development. The core loop (idea → plan → build → review → verify → merge) works today. Everything marked **TBD** below is on the [roadmap](#scope-what-works-today-and-whats-tbd), each item linked to its ticket.
+
+## How it works
+
+```
+  YOU: macro decisions                     THE CREW: agents, each in its own git worktree
+  ─────────────────────                    ─────────────────────────────────────────────
+
+  ┌─ 1  IDEA ─────────────────────────┐
+  │ forge the idea · PRD · UX and     │    factory:idea asks one question at a time
+  │ mockups · architecture · stories  │    and writes the brief, docs and stories
+  └────────────────┬──────────────────┘
+                   │ epic + one issue per story (GitHub)
+                   ▼
+  ┌─ 2  INBOX ────────────────────────┐
+  │ order it (P0-P3, drag) · Auto on  │    triage sizes and labels new issues  TBD
+  └────────────────┬──────────────────┘
+                   ▼
+            ┌─ 3  PLAN ───────────────────────────────────────────┐
+            │ Planner: spec (criteria, tasks, QA matrix), impact  │
+            └────────────────┬────────────────────────────────────┘
+                             │◄── ◆ approve a high-impact plan, answer its questions
+                             ▼
+            ┌─ 4  BUILD ──────────────────────────────────────────┐
+            │ Builder: one task at a time, tests, draft PR        │◄─┐
+            │ quality gates: your verify commands + the PR's CI   │  │
+            └────────────────┬────────────────────────────────────┘  │ fix rounds
+                             │◄── ◆ the odd question                 │ (up to
+                             ▼                                       │ maxFixRounds,
+            ┌─ 5  REVIEW ─────────────────────────────────────────┐  │ then it stops
+            │ Reviewer: four lenses in parallel; real blockers    │──┤ for you)
+            │ go back, nits and a walkthrough go to you           │  │
+            └────────────────┬────────────────────────────────────┘  │
+                             ▼                                       │
+            ┌─ 6  VERIFY ─────────────────────────────────────────┐  │
+            │ Verifier: proves every criterion in a real browser; │──┘
+            │ evidence page with screenshots, requests and data   │
+            └────────────────┬────────────────────────────────────┘
+                             ▼
+  ┌─ 7  MERGE ────────────────────────┐
+  │ ◆ you read the walkthrough and    │    the factory never merges
+  │   evidence, then merge            │
+  └────────────────┬──────────────────┘
+                   ▼
+  ┌─ 8  DEPLOY ───────────────────────┐
+  │ ◆ you click Deploy; health check, │    no auto-deploy, staging included  TBD
+  │   rollback ready                  │
+  └────────────────┬──────────────────┘
+                   ▼
+            ┌─ 9  WATCH ──────────────────────────────────────────┐
+            │ Release watcher at 1 h, 24 h and 72 h: PostHog      │
+            │ errors and analytics, AWS alarms and logs, cost;    │  TBD
+            │ findings become new Inbox issues                    │──► back to 2
+            └────────────────┬────────────────────────────────────┘
+                             ▼
+  ┌─ 10 LEARN ────────────────────────┐
+  │ retro per epic · correct course · │    TBD
+  │ deferred-work log                 │
+  └───────────────────────────────────┘
+
+  ◆ = a stop: a "Factory · needs you" comment on the issue, the factory:needs-human
+      label, and a card on the board's "Your turn". Answer on the board or by
+      replying on GitHub (only people in `owners` can).
+```
+
+Under the hood:
 
 ```
 board (browser, installable) ── factory server ── Agent SDK ── Planner · Builder · Reviewer · Verifier
                                      │                          (each card in its own git worktree)
-                                     └── gh: issues, comments, labels, PRs
+                                     ├── gh: issues, comments, labels, PRs, CI checks
+                                     └── .factory/: state (crash-safe), logs, evidence, worktrees
 ```
 
 ![The board: the crew at the top, what waits on you on the right, and a column per station](docs/screenshots/board.png)
@@ -16,7 +86,31 @@ board (browser, installable) ── factory server ── Agent SDK ── Plann
 |---|---|---|
 | ![The Builder stopped to ask a question, with the recommended answer picked](docs/screenshots/answer-a-question.png) | ![The Builder's live session, with Send and Interrupt and tell](docs/screenshots/agent-session.png) | ![The board in the dark theme](docs/screenshots/board-dark.png) |
 
-These screenshots come from the design prototype, with sample data. The board itself now has this look.
+These screenshots come from the design prototype, with sample data. The board itself has this look; the screens still to come (epic page detail, Deploy, Activity, phone) are in the design mockups and land with the BOARD and OPS epics.
+
+## Scope: what works today and what's TBD
+
+Epics and tickets live as [issues](https://github.com/GuilhermeCampano/factory/issues) in this repo.
+
+| Stage | Works today | TBD |
+|---|---|---|
+| **Idea** (you, macro) | `factory idea` questions the idea, writes a brief to `docs/epics/`, settles screens and data with you, and creates an epic with one story issue each, `Depends on:` lines included | PRD at full depth ([#39](https://github.com/GuilhermeCampano/factory/issues/39)), UX step ([#40](https://github.com/GuilhermeCampano/factory/issues/40)) with a mockup skill for every scenario ([#100](https://github.com/GuilhermeCampano/factory/issues/100)), architecture step ([#41](https://github.com/GuilhermeCampano/factory/issues/41)), idea conducting each step with a readiness check ([#99](https://github.com/GuilhermeCampano/factory/issues/99)), features ([#42](https://github.com/GuilhermeCampano/factory/issues/42)), slices as issues ([#44](https://github.com/GuilhermeCampano/factory/issues/44)), context sources ([#46](https://github.com/GuilhermeCampano/factory/issues/46)) |
+| **Spec format** | specs in `docs/specs/` with criteria, tasks and a QA matrix; decision record [0001](docs/decisions/0001-spec-format.md) | versioned format, JSON Schemas, `factory validate`, migrations ([FMT #24](https://github.com/GuilhermeCampano/factory/issues/24)) |
+| **Inbox and triage** | owners' issues only (or owner-labelled), priority labels, your own order, Auto with a daily budget | triage of new issues ([#43](https://github.com/GuilhermeCampano/factory/issues/43)), budgets and usage ([#22](https://github.com/GuilhermeCampano/factory/issues/22)) |
+| **Plan** (small decisions) | spec, impact rating, questions with a recommended answer, approval stop for high-impact plans | back to planning when a story is wrong ([#45](https://github.com/GuilhermeCampano/factory/issues/45)) |
+| **Build** | one task at a time with tests, draft PR, fix rounds from review and verify | build at full depth ([#101](https://github.com/GuilhermeCampano/factory/issues/101)), branch names ([#49](https://github.com/GuilhermeCampano/factory/issues/49)), dev stack ([#50](https://github.com/GuilhermeCampano/factory/issues/50)), concurrency ([#54](https://github.com/GuilhermeCampano/factory/issues/54)) |
+| **Quality gates and CI** | your `verify` commands; the card follows the PR's CI checks from Build on; this repo's own CI runs typecheck, lint, tests and an e2e axe scan | CI fix loop ([#52](https://github.com/GuilhermeCampano/factory/issues/52)), checks scoped to the changed paths ([#48](https://github.com/GuilhermeCampano/factory/issues/48)), stop policy ([#53](https://github.com/GuilhermeCampano/factory/issues/53)) |
+| **Review** | four reviewers in parallel, blockers vs nits, a walkthrough for you | review at full depth ([#102](https://github.com/GuilhermeCampano/factory/issues/102)) |
+| **Verify and evidence** | every criterion proved, in a browser at phone and desktop widths; an evidence page per card | publishers beyond the laptop ([EVD #55](https://github.com/GuilhermeCampano/factory/issues/55)): a journey run across a feature's stories, live mode |
+| **Merge** (you) | PR marked ready with walkthrough and evidence; you merge, the card moves to Done | hand-off workflows ([#51](https://github.com/GuilhermeCampano/factory/issues/51)) |
+| **Deploy** (you, one click) | nothing yet: the factory never deploys | Deploy page ([#63](https://github.com/GuilhermeCampano/factory/issues/63)), deployer ([#66](https://github.com/GuilhermeCampano/factory/issues/66)), target editor with production-only targets ([#73](https://github.com/GuilhermeCampano/factory/issues/73)), health check and rollback ([#74](https://github.com/GuilhermeCampano/factory/issues/74)), version readout ([#75](https://github.com/GuilhermeCampano/factory/issues/75)), deploy tracking ([#64](https://github.com/GuilhermeCampano/factory/issues/64)) |
+| **Watch the release** | nothing yet | release watcher ([#65](https://github.com/GuilhermeCampano/factory/issues/65)) on PostHog, AWS and model cost ([#103](https://github.com/GuilhermeCampano/factory/issues/103)); findings filed as triage issues ([#104](https://github.com/GuilhermeCampano/factory/issues/104)) |
+| **Learn** | nothing yet | retrospectives ([#96](https://github.com/GuilhermeCampano/factory/issues/96)), correct course ([#97](https://github.com/GuilhermeCampano/factory/issues/97)), deferred-work log ([#95](https://github.com/GuilhermeCampano/factory/issues/95)) |
+| **Board** | crew, Your turn, cards with live sessions, epics, keyboard, notifications, light and dark | redesign in slices ([BOARD #31](https://github.com/GuilhermeCampano/factory/issues/31)): navigation, epic page detail, settings, activity, proof on the card, phone board |
+| **Safety** | only owners answer stops; only owners' issues reach an agent; crash-safe state, one factory per repo | resume after restart ([#19](https://github.com/GuilhermeCampano/factory/issues/19)), a state machine ([#20](https://github.com/GuilhermeCampano/factory/issues/20)), GitHub efficiency ([#21](https://github.com/GuilhermeCampano/factory/issues/21)), agent limits enforced ([#23](https://github.com/GuilhermeCampano/factory/issues/23)) |
+| **Notifications** | desktop notifications from the board | phone notifications ([#62](https://github.com/GuilhermeCampano/factory/issues/62)), a GitHub Projects mirror ([#67](https://github.com/GuilhermeCampano/factory/issues/67)) |
+
+Before the factory drives a real product, it runs a whole epic on a small playground app and ships v1.0 ([TRY #81](https://github.com/GuilhermeCampano/factory/issues/81)). The decisions behind all this are in [`docs/decisions/`](docs/decisions/).
 
 ## Run it in a repo
 
@@ -107,10 +201,6 @@ The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-
 ## `factory.json`
 
 See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `owners` (GitHub logins whose comments may answer a stop).
-
-## Not ported from Saolora's factory (yet)
-
-Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage and the post-deploy watch.
 
 ## Releasing
 
