@@ -2,6 +2,7 @@
 import { errText, type Item, type Waiting } from './types.js';
 import { STAGES, drive, driving, inMainCheckout } from './pipeline.js';
 import { answerStop } from './stops.js';
+import { move } from './transitions.js';
 import { auto, broadcast, emit, overBudget, save, state } from './state.js';
 import { busy } from './crew.js';
 import { cfg, sh } from './config.js';
@@ -98,7 +99,7 @@ export async function tick() {
             ? 'passing'
             : 'pending';
         if (pr.state === 'MERGED') {
-          c.stage = 'done';
+          move(c, 'done');
           c.doneAt = Date.now();
           await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => ''));
           emit(c.number, { kind: 'stop', text: `merged · PR #${c.pr}` });

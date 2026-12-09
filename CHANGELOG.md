@@ -5,6 +5,13 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ## [Unreleased]
 
+### Added
+
+- `owners` in factory.json (default: the repo's owner). Only an owner's reply releases a stop, and a stranger's issue reaches the Inbox only once an owner adds the inbox label.
+- State is written atomically with a version and migrations, and a second server on the same repo exits instead of sharing it.
+- A factory killed mid-stage resumes the agent's saved session on restart, and its GitHub comments are posted once.
+- One transition table (`src/transitions.ts`): a move not in it throws. `docs/pipeline.md` shows it as a diagram (`npm run docs:pipeline`).
+
 ## [0.1.0] - 2026-12-09
 
 The first release, the foundation of the roadmap's Phase A.

@@ -3,6 +3,7 @@ import type { Card, Question, Waiting } from './types.js';
 import { commentOnce, label } from './github.js';
 import { drive } from './pipeline.js';
 import { emit, save } from './state.js';
+import { move } from './transitions.js';
 
 // ---------- stops: what lands on the owner's desk ----------
 export async function stop(c: Card, title: string, questions: Question[] = [], kind: Waiting['kind'] = 'questions') {
@@ -39,7 +40,7 @@ export async function answerStop(c: Card, text: string, { post = true } = {}) {
   await label(c.number, false);
   if (c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text)) {
     c.approved = true;
-    c.stage = 'build';
+    move(c, 'build');
   } else c.answer = text;
   c.waiting = null;
   save();
