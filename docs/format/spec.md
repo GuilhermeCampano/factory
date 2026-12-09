@@ -72,7 +72,7 @@ serves: [FR-17]
 impact: high
 impact_reason: Money moves between accounts on a schedule.
 status: done
-baseline: 4f2c9e1
+baseline: '4f2c9e1'
 review_round: 2
 updated: 2026-12-08
 ---

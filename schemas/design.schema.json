@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/design.schema.json",
+  "title": "DESIGN frontmatter",
+  "description": "How the product looks. See docs/format/design.md.",
+  "type": "object",
+  "required": ["format", "status", "epics", "updated"],
+  "properties": {
+    "format": {
+      "const": "factory/design@1"
+    },
+    "status": {
+      "$ref": "common.schema.json#/$defs/productStatus"
+    },
+    "epics": {
+      "$ref": "common.schema.json#/$defs/epics"
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "updated": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "additionalProperties": false
+}

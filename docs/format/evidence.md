@@ -28,7 +28,7 @@ Evidence is JSON. Top level:
 | `cases` | yes | array of cases | below; at least one |
 | `ran` | yes | array of strings | what the run used, a few words each (`npm test`, `390×844 and 1440×900`) |
 | `found` | yes | array of strings | what the run turned up beyond the cases; empty if nothing |
-| `code` | yes | array of excerpts | the places that decide the outcomes: `{ file, why, snippet }`, three to five |
+| `excerpts` | yes | array of excerpts | the places that decide the outcomes: `{ file, why, snippet }`, three to five |
 
 A case:
 
@@ -84,7 +84,7 @@ this change did not cause starts with `pre-existing:`, and the run adds it to th
   ],
   "ran": ["npm test", "fake Stripe"],
   "found": ["pre-existing: checkout assumes EUR (src/checkout/charge.ts:88)"],
-  "code": [
+  "excerpts": [
     {
       "file": "src/jobs/payouts.ts",
       "why": "decides H1 and I1: the row is written before the transfer, with the week in the key",

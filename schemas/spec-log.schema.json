@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/spec-log.schema.json",
+  "title": "Spec Review log and Run result",
+  "description": "The '## Review log' and '## Run result' sections of a spec, as src/speclog.ts reads them. See docs/format/spec.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reviewLog": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/round"
+      }
+    },
+    "runResult": {
+      "$ref": "#/$defs/runResult"
+    }
+  },
+  "$defs": {
+    "round": {
+      "type": "object",
+      "required": ["round", "date", "reviewers", "findings", "fixed"],
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "date": {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        "reviewers": {
+          "oneOf": [
+            {
+              "const": "solo"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
+        "fixed": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["id", "bucket", "text", "verdict"],
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z][1-9]\\d*$"
+        },
+        "bucket": {
+          "enum": ["blocker", "nit", "deferred", "pre-existing"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "where": {
+          "type": "string",
+          "pattern": "^[^\\s:]+:\\d+$"
+        },
+        "verdict": {
+          "type": "string",
+          "pattern": "^(fixed|posted|rejected: .+|logged as DW-[1-9]\\d*)$"
+        }
+      }
+    },
+    "runResult": {
+      "type": "object",
+      "required": ["score", "pr", "evidence", "fixRounds"],
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "score": {
+          "type": "string",
+          "pattern": "^\\d+ / \\d+ passed$"
+        },
+        "pr": {
+          "$ref": "common.schema.json#/$defs/issueRef"
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fixRounds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

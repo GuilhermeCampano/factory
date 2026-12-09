@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/architecture.schema.json",
+  "title": "Architecture frontmatter",
+  "description": "How the product is built. See docs/format/architecture.md.",
+  "type": "object",
+  "required": ["format", "status", "epics", "updated"],
+  "properties": {
+    "format": {
+      "const": "factory/architecture@1"
+    },
+    "status": {
+      "$ref": "common.schema.json#/$defs/productStatus"
+    },
+    "epics": {
+      "$ref": "common.schema.json#/$defs/epics"
+    },
+    "updated": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "additionalProperties": false
+}

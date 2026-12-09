@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/experience.schema.json",
+  "title": "EXPERIENCE frontmatter",
+  "description": "How the product behaves. See docs/format/experience.md.",
+  "type": "object",
+  "required": ["format", "status", "epics", "updated"],
+  "properties": {
+    "format": {
+      "const": "factory/experience@1"
+    },
+    "status": {
+      "$ref": "common.schema.json#/$defs/productStatus"
+    },
+    "epics": {
+      "$ref": "common.schema.json#/$defs/epics"
+    },
+    "updated": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "additionalProperties": false
+}

@@ -9,6 +9,7 @@ import { evidenceDir } from './crew.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
+import { evidenceRecord } from './evidence.js';
 
 import { tick } from './loop.js';
 
@@ -135,24 +136,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
     fs.writeFileSync(
       path.join(evidenceDir(c.number), 'evidence.json'),
-      JSON.stringify(
-        {
-          number: c.number,
-          title: c.title,
-          pr: c.pr,
-          spec: specPath(c),
-          at: new Date().toISOString(),
-          round: c.fixRounds,
-          status: r.status,
-          summary: r.summary,
-          cases: r.cases || [],
-          found: r.found || [],
-          ran: r.ran || [],
-          code: r.code || [],
-        },
-        null,
-        2,
-      ),
+      JSON.stringify(evidenceRecord(c, r, specPath(c)), null, 2),
     );
     if (r.status !== 'pass') return fix(c, r.items || []);
     c.evidence = r.evidence;

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/prd.schema.json",
+  "title": "PRD frontmatter",
+  "description": "The product's requirements, updated in place by each epic. See docs/format/prd.md.",
+  "type": "object",
+  "required": ["format", "product", "status", "epics", "updated"],
+  "properties": {
+    "format": {
+      "const": "factory/prd@1"
+    },
+    "product": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "$ref": "common.schema.json#/$defs/productStatus"
+    },
+    "epics": {
+      "$ref": "common.schema.json#/$defs/epics"
+    },
+    "updated": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "additionalProperties": false
+}

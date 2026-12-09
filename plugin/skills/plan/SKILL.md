@@ -35,9 +35,21 @@ Small choices are yours: a name, a helper, a file layout. Make them without aski
 Write the spec to `docs/specs/<change>.md`, where `<change>` is the name you were given (`issue-<n>-<slug>`). Aim for one to two pages. Describe what must be true, not how to code it.
 
 ```markdown
+---
+format: factory/spec@1
+code: <the story's code, such as PAY-03, if the issue title has one; else leave the line out>
+issue: '#<n>'
+title: <the issue's title, without its code>
+epic: <the epic's code, if the issue belongs to one; else leave the line out>
+serves: [<FR-n and NFR-n from the PRD that it serves; leave the line out if the project has no PRD>]
+impact: <high | medium | low>
+impact_reason: <one line: why>
+status: planned
+baseline: '<git rev-parse --short origin/<base branch>, quoted>'
+review_round: 0
+updated: <today, YYYY-MM-DD>
+---
 # <Issue title> (#<n>)
-
-Impact: <high | medium | low>. <one line: why>
 
 ## Why
 <What is missing or broken, and for whom. One to three sentences.>
@@ -68,6 +80,7 @@ Impact: <high | medium | low>. <one line: why>
 - <the recommended answer you assumed, with the question it answers>
 ```
 
+- **Frontmatter:** the format is `docs/format/spec.md` in the factory (`factory/spec@1`). Keep the fields in this order, quote `issue` and `baseline` (a bare `#` starts a YAML comment, and an all-digit SHA reads as a number), and never write `## Review log` or `## Run result`: the factory adds them.
 - **Impact:** `high` if it touches any of the high-impact areas you were given, `medium` for any other change users can see, and `low` otherwise.
 - **Tasks:** one per file where you can. Group tightly coupled changes, and keep each one small enough to build and check on its own.
 - **Verification:** the project's verify commands, plus any targeted command that proves this change.
@@ -104,4 +117,4 @@ Commit only the spec: `git add docs/specs/<change>.md && git commit -m "docs(<ch
 
 ## Replanning
 
-When the owner answers your questions, add their answers under `## Decisions from the owner`. Then update the affected sections and the matrix, remove the assumptions they settled, and commit again.
+When the owner answers your questions, add their answers under `## Decisions from the owner`. Then update the affected sections, the matrix and `impact` if it changed, set `updated` to today, remove the assumptions they settled, and commit again.
