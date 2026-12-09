@@ -106,6 +106,7 @@
   .brand { display: flex; align-items: center; gap: 14px; }
   .repo { clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); padding: 4px 14px 4px 20px; background: var(--well); color: var(--sub2); font-size: 14px; font-weight: 700; }
   .repo:empty { display: none; }
+  a.repo { text-decoration: none; }
   .menu { position: relative; display: flex; padding: 4px; border-radius: 999px; background: var(--well); }
   .menu a { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 20px; border-radius: 999px;
     font-weight: 700; color: var(--sub2); text-decoration: none; transition: color .2s ease-out; }
@@ -162,10 +163,10 @@
   .sidein { --wash: 8%; position: relative; height: 100%; display: flex; flex-direction: column; clip-path: polygon(102px 0, 100% 0, 100% 100%, 18px 100%);
     background: color-mix(in srgb, var(--hue) var(--wash), var(--card)); }
   :root.dark .sidein { --wash: 6%; }
-  .stripe:not(.P, .B, .R, .V, .Y) .sidein { --wash: 0%; }
+  .stripe:not(.P, .B, .R, .V, .Y, .D) .sidein { --wash: 0%; }
   /* On a tinted panel the pale wells (tabs, the command row, the message box) would melt into it: in light, deepen them in the same hue */
-  :root:not(.dark) .stripe:is(.P, .B, .R, .V, .Y) :is(.tb:not([aria-selected="true"]), .code, textarea) { background: color-mix(in srgb, var(--hue) 20%, var(--card)); }
-  :root:not(.dark) .stripe:is(.P, .B, .R, .V, .Y) textarea { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--hue) 34%, var(--card)); }
+  :root:not(.dark) .stripe:is(.P, .B, .R, .V, .Y, .D) :is(.tb:not([aria-selected="true"]), .code, textarea) { background: color-mix(in srgb, var(--hue) 20%, var(--card)); }
+  :root:not(.dark) .stripe:is(.P, .B, .R, .V, .Y, .D) textarea { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--hue) 34%, var(--card)); }
   .wm { position: absolute; right: -80px; bottom: -64px; width: 440px; height: 440px; color: var(--hue); opacity: .09; transform: rotate(-12deg); pointer-events: none; }
   :root.dark .wm { opacity: .1; }
   .shead, .sbody { position: relative; }
@@ -245,7 +246,7 @@
   .evidence > .md > p:first-child { font-size: 18px; }
   /* Epics on the board, and one epic's stories as a chain */
   /* An epic's own page, in place of the board: the brief in tabs on the left, where its stories are on the right */
-  body.paged :is(.zone, .board, .keys) { display: none; }
+  body.paged :is(.zone, .board, .stations) { display: none; }
   .page { flex: 1; min-height: 0; overflow: auto; padding: 32px 32px 64px; outline: none; }
   .pagein { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; animation: rise2 .26s cubic-bezier(.2,.8,.2,1) both; }
   .phead { display: flex; flex-direction: column; gap: 8px; }
@@ -334,6 +335,235 @@
   @keyframes rise2 { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::backdrop { animation: none !important; transition: none !important; } }
 
+
+  /* ---------- The redesign: icon track, Your turn, the Auto switch and the Menu ---------- */
+  :root { --D: #087E95; --Dbg: #E2F3F6; --Dwell: #C8E6EC; }
+  :root.dark { --D: #6AD2E6; --Dbg: #12384F; --Dwell: #1B4A63; }
+  .av.D { background: var(--D); }
+  .bar.D > i { background: var(--D); }
+  .stripe.D { --hue: var(--D); }
+  .ic { flex: none; display: block; }
+  .menu a .ic { margin-left: -4px; }
+  .turnpill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 16px; border-radius: 999px; background: var(--redbg); color: var(--red); font-weight: 800; text-decoration: none; transition: transform .1s ease-out; }
+  .turnpill b { min-width: 28px; height: 28px; padding: 0 6px; display: grid; place-items: center; border-radius: 999px; background: var(--red); color: var(--onred); font-size: 14px; }
+  .turnpill.zero { background: var(--well); color: var(--sub2); } .turnpill.zero b { background: var(--well2); color: var(--ink); }
+  .turnpill:active, .menubtn:active, .autosw:active { transform: scale(.96); }
+  .autosw { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 6px; border-radius: 999px; background: var(--well); font-weight: 700; transition: transform .1s ease-out; }
+  .autosw i { width: 46px; height: 32px; border-radius: 999px; background: var(--well2); position: relative; transition: background-color .2s; }
+  .autosw i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--card); box-shadow: 0 2px 0 var(--shade); transition: left .2s cubic-bezier(.3,1.3,.5,1); }
+  .autosw[aria-checked="true"] i { background: var(--live); } .autosw[aria-checked="true"] i::after { left: 18px; background: #fff; }
+  .menubtn { width: 48px; height: 48px; flex: none; border-radius: 16px; display: grid; place-items: center; background: var(--sel); color: var(--onsel); box-shadow: 0 3px 0 var(--shade); transition: transform .1s ease-out; }
+  .menubtn[aria-expanded="true"] { background: var(--card); color: var(--ink); outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  /* The Menu: the one loud thing. Chunky tiles with live badges; the selected one fills with ink, lifts and gets stripes. */
+  .launch { position: fixed; inset: 96px auto auto 50%; transform: translateX(-50%); margin: 0; width: min(820px, calc(100% - 32px)); max-height: calc(100% - 120px); overflow: auto;
+    padding: 26px 28px 20px; border: 0; border-radius: 32px; background: var(--top); color: var(--ink); box-shadow: 0 6px 0 var(--shade), 0 40px 80px -30px rgba(0,0,0,.5); }
+  .launch::backdrop { background: rgba(11,36,71,.42); backdrop-filter: blur(3px); animation: fade .18s ease-out; }
+  :root.dark .launch::backdrop { background: rgba(3,12,26,.6); }
+  .launch::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 120px; pointer-events: none; border-radius: 32px 32px 0 0;
+    background: repeating-linear-gradient(115deg, transparent 0 22px, var(--well) 22px 34px); opacity: .7; -webkit-mask: linear-gradient(#000, transparent); mask: linear-gradient(#000, transparent); }
+  .launch > * { position: relative; }
+  .lhead { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .lhead h2 { font-size: 28px; font-weight: 800; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .tile { position: relative; border-radius: 26px; background: var(--card); padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 128px; text-decoration: none; color: inherit;
+    box-shadow: 0 0 0 2px var(--well2) inset, 0 4px 0 var(--well2); transition: transform .14s cubic-bezier(.3,1.3,.5,1); }
+  .tile .disc { width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; color: #fff; }
+  :root.dark .tile .disc:not(.c-ink) { color: #0F2D52; }
+  .tile b { font-size: 17px; line-height: 1.2; }
+  .tile .sub { margin-top: -6px; font-size: 13px; }
+  .tile .badge { position: absolute; top: 12px; right: 12px; min-width: 26px; height: 26px; font-size: 13px; box-shadow: none; }
+  .tile:focus-visible { outline: none; }
+  .tile.on { background: var(--sel); color: var(--onsel); transform: translateY(-4px) scale(1.03); box-shadow: 0 0 0 4px var(--top), 0 0 0 7px var(--sel), 0 10px 0 -2px var(--shade); overflow: hidden; }
+  .tile.on::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 16px, rgba(255,255,255,.07) 16px 28px); animation: stripes 1.2s linear infinite; background-size: 64px 100%; }
+  :root.dark .tile.on::before { background-image: repeating-linear-gradient(115deg, transparent 0 16px, rgba(11,36,71,.08) 16px 28px); }
+  @keyframes stripes { to { background-position: 64px 0; } }
+  .tile.on .sub { color: var(--onselsub); }
+  .tile.on > :not(.badge) { position: relative; }
+  .launch[open] .tile { animation: pop .3s cubic-bezier(.3,1.3,.5,1) both; animation-delay: calc(var(--i) * 22ms); }
+  @keyframes pop { from { opacity: 0; transform: scale(.85) translateY(10px); } }
+  .c-ink { background: var(--sel) !important; color: var(--onsel) !important; } .tile.on .c-ink { background: var(--onsel) !important; color: var(--sel) !important; }
+  .c-P { background: var(--P); } .c-B { background: var(--B); } .c-R { background: var(--R); } .c-V { background: var(--V); } .c-D { background: var(--D); } .c-Y { background: var(--red); } .c-s { background: var(--sub2); }
+  .badge { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; background: var(--red); color: var(--onred); font-size: 11px; font-weight: 800; box-shadow: 0 0 0 2px var(--top); }
+  .badge.ink { background: var(--sel); color: var(--onsel); }
+  .lfoot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 2px dashed var(--well2); color: var(--sub); font-size: 14px; }
+  .lfoot kbd { background: var(--well2); color: var(--ink); }
+
+  /* The phone's tab bar and its station strip */
+  .tabbar { display: none; }
+  .stations { display: none; }
+
+  /* Board: the crew in one row of five */
+  .zone { display: block; padding: 20px 32px 4px 16px; }
+  .crew { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 0; margin-top: 0; }
+  .agentp { align-items: center; gap: 12px; padding: 12px 14px; }
+  .agentp b { display: block; line-height: 1.2; }
+  .agentp.busy { background: var(--sel); color: var(--onsel); } .agentp.busy .sub { color: var(--onselsub); }
+  .row.on > .lift > .agentp.busy { outline: 3px solid var(--liveonsel); outline-offset: -3px; }
+  .agentp .bar { margin-top: 6px; }
+  .agentp.busy .bar { background: rgba(128,150,190,.45); } .agentp.busy .bar > i { background: var(--liveonsel); }
+
+  /* Loading: plates where content will land, with a slow diagonal sheen */
+  .sk { display: block; background: var(--well2); border-radius: 10px; position: relative; overflow: hidden; }
+  .sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.55) 45%, transparent 60%); animation: sheen 1.6s ease-in-out infinite; transform: translateX(-100%); }
+  :root.dark .sk::after { background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.08) 45%, transparent 60%); }
+  @keyframes sheen { to { transform: translateX(100%); } }
+  .skcard { height: 84px; border-radius: 20px; background: var(--card); padding: 12px; display: flex; flex-direction: column; gap: 8px; margin-left: 16px; }
+  .loadpill { display: inline-flex; align-items: center; gap: 12px; }
+  .stripes { width: 40px; height: 14px; border-radius: 999px; overflow: hidden; background: repeating-linear-gradient(115deg, var(--onbar) 0 6px, transparent 6px 12px); background-size: 24px 100%; animation: stripes2 .8s linear infinite; }
+  @keyframes stripes2 { to { background-position: 24px 0; } }
+
+  /* Errors and empties: a plate that says what happened and what to do */
+  .notice { position: relative; overflow: hidden; width: min(640px, 100%); margin: 40px auto; padding: 0 0 26px; border-radius: 20px; background: var(--card); filter: drop-shadow(0 2px 0 var(--shade)) drop-shadow(0 4px 6px rgba(11,36,71,.06)); }
+  .notice .nh { display: flex; align-items: center; gap: 12px; padding: 18px 28px 0; }
+  .notice h2 { font-size: 26px; font-weight: 800; line-height: 1.2; padding: 10px 28px 0; }
+  .notice p { padding: 8px 28px 0; color: var(--sub2); font-size: 17px; max-width: 64ch; }
+  .notice .acts { display: flex; flex-wrap: wrap; gap: 10px; padding: 20px 28px 0; align-items: center; }
+  .notice.err { box-shadow: inset 6px 0 0 var(--red); }
+  .notice pre { margin: 12px 28px 0; }
+  .cmd { margin: 16px 28px 0; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--well); display: flex; align-items: center; gap: 10px; }
+  .cmd .mono { flex: 1; overflow-wrap: anywhere; }
+  .tabc.D { background: var(--D); color: var(--onav); }
+  .banner { display: flex; align-items: center; gap: 12px; padding: 10px 32px; background: var(--warnbg); color: var(--warn); font-weight: 700; }
+  .banner .link { color: inherit; min-height: 36px; }
+  body.offline :is(.zone, .board, .page) { opacity: .45; filter: saturate(.6); pointer-events: none; }
+
+  /* Pages in place of the board: Deploy, Activity, Settings, Epics */
+  .phead2 { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px 20px; }
+  .phead2 h2 { font-size: 34px; font-weight: 800; letter-spacing: -.015em; line-height: 1.1; }
+  .phead2 p { color: var(--sub2); margin-top: 6px; max-width: 64ch; }
+  .plate.pad { flex-direction: column; border-radius: 20px; }
+
+  /* Deploy */
+  .dep { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start; }
+  .targets { display: flex; flex-direction: column; gap: 10px; margin-left: -16px; }
+  .target { align-items: center; gap: 12px; padding: 14px 16px; }
+  .target b { display: block; line-height: 1.2; }
+  .tico { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; background: var(--Dbg); color: var(--D); flex: none; }
+  .row.on > .lift > .target .tico, .target.sel .tico { background: rgba(255,255,255,.14); color: var(--onsel); }
+  :root.dark :is(.row.on > .lift > .target, .target.sel) .tico { background: rgba(11,36,71,.12); }
+  .addt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border-radius: 20px; border: 2px dashed var(--well2); color: var(--sub2); font-weight: 700; text-decoration: none; }
+  .addt:hover { border-color: var(--sub); color: var(--ink); }
+  .dmain { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .pipe { display: grid; align-items: stretch; }
+  .env { flex-direction: column; padding: 0 0 18px; overflow: hidden; border-radius: 20px; min-width: 0; }
+  .env .eh { display: flex; align-items: center; gap: 10px; padding: 14px 18px 0; }
+  .env .eh h3 { font-size: 18px; font-weight: 800; }
+  .env .ver { padding: 6px 18px 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .env .ver b { font-size: 40px; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .env .ver .to { font-size: 22px; font-weight: 800; color: var(--D); }
+  .env .what { padding: 2px 18px 0; color: var(--sub2); }
+  .env .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 18px 0; margin-top: auto; }
+  .env.bad { background: var(--redbg); box-shadow: inset 0 6px 0 var(--red); }
+  .env.bad .what { color: var(--redsub); }
+  .env.going { box-shadow: inset 0 6px 0 var(--D); }
+  .env .cause { margin: 12px 18px 0; padding: 12px 14px; border-radius: 14px; background: var(--card); }
+  .dsteps { padding: 10px 18px 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+  .dsteps li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .dsteps li > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+  .st.ok { background: var(--okbg); color: var(--live); } .st.now { background: var(--D); color: var(--onav); } .st.todo { background: var(--well); color: var(--sub); } .st.no { background: var(--red); color: var(--onred); }
+  .conn { display: grid; place-items: center; }
+  .conn span { width: 30px; height: 64px; background: var(--well2); clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%, 45% 50%); }
+  .lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .plist { padding: 6px 0; border-radius: 20px; }
+  .plist h3 { font-size: 16px; font-weight: 800; padding: 10px 18px 6px; display: flex; align-items: center; gap: 8px; }
+  .lrow { display: grid; align-items: center; gap: 12px; padding: 9px 18px; font-size: 15px; min-width: 0; }
+  .lrow > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow + .lrow { box-shadow: 0 -1px 0 var(--well); }
+  .lrow .ok { color: var(--live); font-weight: 800; } .lrow .no { color: var(--red); font-weight: 800; }
+  .lrow .link { min-height: 0; padding: 0; }
+  .plist .none { padding: 6px 18px 12px; color: var(--sub); }
+  .chipD { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--Dbg); color: var(--D); font-weight: 800; font-size: 13px; white-space: nowrap; }
+  .ok-dot { background: var(--live); } .bad-dot { background: var(--red); } .idle-dot { background: var(--well2); }
+  .dot.ring { box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 25%, transparent); }
+
+  /* The confirm box before an environment that asks first */
+  .dlg { margin: auto; width: min(560px, calc(100% - 32px)); padding: 0; border: 0; overflow: hidden; border-radius: 28px; background: var(--card); color: var(--ink); box-shadow: 0 6px 0 var(--shade), 0 40px 80px -30px rgba(0,0,0,.6); animation: rise2 .2s cubic-bezier(.2,.8,.2,1); }
+  .dlg::backdrop { background: rgba(11,36,71,.42); backdrop-filter: blur(3px); }
+  .dlg .dh { background: var(--red); color: var(--onred); padding: 20px 26px 30px; clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%); }
+  .dlg .dh h2 { font-size: 24px; font-weight: 800; }
+  .dlg .db { padding: 6px 26px 24px; display: flex; flex-direction: column; gap: 12px; }
+  .btn.red { background: var(--red); color: var(--onred); }
+  .btn.dpl { background: var(--D); color: var(--onav); }
+
+  /* Forms: the deploy editor and Settings */
+  .fld { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .fld > label, .fld > .lbl2 { font-weight: 800; font-size: 15px; }
+  .help { color: var(--sub); font-size: 14px; }
+  .inp { width: 100%; min-height: 44px; font: inherit; color: var(--ink); padding: 10px 16px; border: 0; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 2px var(--well2); }
+  textarea.inp { resize: vertical; min-height: 44px; }
+  .inp:focus { outline: none; box-shadow: inset 0 0 0 3px var(--P), 0 0 0 4px color-mix(in srgb, var(--P) 22%, transparent); }
+  .ded .inp { box-shadow: inset 0 0 0 2px var(--Dwell); }
+  .ded .inp:focus { box-shadow: inset 0 0 0 3px var(--D), 0 0 0 4px color-mix(in srgb, var(--D) 22%, transparent); }
+  .inp.changed { box-shadow: inset 0 0 0 2px var(--P); background: color-mix(in srgb, var(--P) 8%, var(--card)); }
+  .inp.bad, .ded .inp.bad { box-shadow: inset 0 0 0 3px var(--red); background: var(--redbg); }
+  select.inp { appearance: none; padding-right: 40px; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat; font-weight: 700; }
+  .ferr { display: flex; gap: 8px; align-items: center; color: var(--red); font-weight: 700; font-size: 14px; }
+  .ferr::before { content: "!"; width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: var(--onred); display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; min-height: 44px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 2px var(--Dwell); }
+  .chips input { flex: 1; min-width: 120px; border: 0; background: none; font: inherit; color: var(--ink); padding: 4px 6px; }
+  .chips input:focus { outline: none; }
+  .chips:focus-within { box-shadow: inset 0 0 0 3px var(--D); }
+  .pchip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--Dwell); font-size: 14px; font-weight: 700; font-family: 'Atkinson Hyperlegible Mono', monospace; }
+  .pchip button { width: 22px; height: 22px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 12px; }
+  .segc { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--Dwell); gap: 2px; align-self: flex-start; }
+  .segc button { min-height: 38px; padding: 0 16px; border-radius: 999px; font-weight: 700; color: var(--sub2); font-size: 15px; }
+  .segc button[aria-pressed="true"] { background: var(--sel); color: var(--onsel); box-shadow: 0 2px 0 var(--shade); }
+  .envrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-radius: 18px; background: var(--card); }
+  .envrow input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); padding: 2px 0; }
+  .envrow input:focus { outline: none; text-decoration: underline; text-underline-offset: 4px; }
+  .envrow .iconbtn { width: 36px; height: 36px; background: var(--well); }
+  .envrow .iconbtn svg { width: 16px; height: 16px; }
+  .sw { width: 50px; height: 30px; border-radius: 999px; background: var(--well2); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 0 var(--shade); transition: left .2s cubic-bezier(.3,1.3,.5,1); }
+  .sw[aria-checked="true"] { background: var(--live); } .sw[aria-checked="true"]::after { left: 23px; }
+  .savebar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 32px; background: var(--sel); color: var(--onsel); }
+  .savebar .btn { background: var(--onsel); color: var(--sel); } .savebar .btn.two { background: rgba(255,255,255,.14); color: var(--onsel); }
+  :root.dark .savebar .btn.two { background: rgba(11,36,71,.12); }
+  .savebar .sub { color: var(--onselsub); }
+  .savebar.bad { background: var(--red); color: var(--onred); } .savebar.bad .btn { background: var(--onred); color: var(--red); }
+  .savebar.pagebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; }
+  .side .ded { gap: 16px; }
+  .side .savebar { padding-left: 112px; }
+
+  /* Settings */
+  .set { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .snav { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; }
+  .snav a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border-radius: 999px; font-weight: 700; color: var(--sub2); text-decoration: none; }
+  .snav a:hover { background: var(--well2); color: var(--ink); }
+  .snav a[aria-current] { background: var(--sel); color: var(--onsel); box-shadow: 0 2px 0 var(--shade); }
+  .snav .count { margin-left: auto; }
+  .sform { padding: 22px 26px 26px; gap: 18px; }
+  .sform h3 { font-size: 22px; font-weight: 800; }
+  .arow { display: grid; grid-template-columns: 180px 1fr 1fr; gap: 12px; align-items: center; padding: 10px 0; }
+  .arow + .arow { box-shadow: 0 -2px 0 var(--well); }
+  .mrow { display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-decoration: none; }
+  .mrow + .mrow { box-shadow: 0 -2px 0 var(--well); }
+  .mrow .tico { color: #fff; }
+
+  /* Activity */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fpill { min-height: 40px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; background: var(--card); font-weight: 700; font-size: 14px; box-shadow: 0 2px 0 var(--shade); }
+  .fpill[aria-pressed="true"] { background: var(--sel); color: var(--onsel); }
+  .feed { flex-direction: column; padding: 8px 0; border-radius: 20px; }
+  .frow { display: grid; grid-template-columns: 56px 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 20px; }
+  .frow + .frow { box-shadow: 0 -1px 0 var(--well); }
+  .frow .tm { color: var(--sub); font-variant-numeric: tabular-nums; font-size: 14px; }
+  .frow a.ticket, .frow a.chipD { text-decoration: none; }
+  .daysep { padding: 14px 20px 4px; font-weight: 800; color: var(--sub2); font-size: 14px; }
+  .av.F { background: var(--sub2); }
+
+  /* Epics */
+  .epicr { display: grid; grid-template-columns: 90px minmax(0, 1fr) 220px 210px; align-items: center; gap: 18px; padding: 16px 22px; border-radius: 20px; }
+  .epicr .segs { display: flex; gap: 4px; }
+  .epicr .segs i { flex: 1; height: 10px; border-radius: 5px; background: var(--well2); }
+  .epicr .segs i.d { background: var(--yellow); } .epicr .segs i.w { background: var(--P); } .epicr .segs i.y { background: var(--red); }
+  .row.on .epicr .segs i:not(.d):not(.y) { background: rgba(128,150,190,.45); } .row.on .epicr .segs i.w { background: var(--onsel); }
+  .ecode { font-family: 'Atkinson Hyperlegible Mono', monospace; font-weight: 700; font-size: 16px; clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); background: var(--sel); color: var(--onsel); padding: 4px 12px 4px 16px; justify-self: start; }
+  .row.on .ecode { background: var(--onsel); color: var(--sel); }
+  .shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; }
+
   @media (pointer: coarse) { .tb, .btn.small, .close, .code .btn { min-height: 44px; } }
   /* Narrower screens: the help line gets the whole bar */
   @media (max-width: 1100px) { .keys > span:not(.helpline) { display: none; } }
@@ -374,48 +604,99 @@
     .confirm form { flex-wrap: wrap; }
     .cbox { width: 100%; }
   }
+  @media (max-width: 1180px) {
+    .menu a:not([aria-current]) .lbl { display: none; }
+    .menu a:not([aria-current]) { padding: 0 12px; }
+    .turnpill .lbl { display: none; }
+    .crew { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .dep { grid-template-columns: minmax(0, 1fr); }
+    .targets { flex-direction: row; flex-wrap: wrap; } .targets > .row { flex: 1 1 200px; }
+  }
+  @media (max-width: 960px) { .lists { grid-template-columns: minmax(0, 1fr); } .set { grid-template-columns: minmax(0, 1fr); } .snav { position: static; flex-direction: row; flex-wrap: wrap; } .epicr { grid-template-columns: 80px minmax(0, 1fr); } .epicr > :nth-child(n+3) { grid-column: 2; } }
+  @media (max-width: 720px) {
+    .top { flex-wrap: nowrap; padding: 12px 16px; }
+    .top > .menu, .top > .autosw, .top > .menubtn { display: none; }
+    .top h1 { font-size: 22px; }
+    .turnpill { height: 40px; padding: 0 6px 0 12px; }
+    .turnpill.zero { display: none; }
+    body { padding-bottom: 84px; }
+    .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); background: var(--top); box-shadow: 0 -1px 0 var(--shade), 0 -12px 24px -16px rgba(11,36,71,.2); }
+    .tabbar a, .tabbar button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 6px; border-radius: 20px; font-size: 12px; font-weight: 700; color: var(--sub2); position: relative; text-decoration: none; }
+    .tabbar [aria-current] { background: var(--sel); color: var(--onsel); }
+    .tabbar [aria-expanded="true"] { background: var(--card); color: var(--ink); outline: 3px solid var(--ink); outline-offset: -3px; }
+    .tabbar .badge { position: absolute; top: 2px; right: calc(50% - 24px); }
+    .launch { inset: auto 0 0 0; transform: none; width: 100%; max-width: none; max-height: 82vh; border-radius: 32px 32px 0 0; padding: 12px 18px calc(24px + env(safe-area-inset-bottom)); animation: up .26s cubic-bezier(.2,.8,.2,1); }
+    .launch::before { border-radius: 32px 32px 0 0; }
+    .launch .grab { width: 44px; height: 5px; border-radius: 3px; background: var(--well2); margin: 0 auto 14px; }
+    .tiles { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .tile { min-height: 104px; padding: 12px; border-radius: 22px; gap: 8px; }
+    .tile .disc { width: 42px; height: 42px; border-radius: 14px; }
+    .tile b { font-size: 14px; } .tile .sub { display: none; }
+    .lfoot { display: none; }
+    .zone { padding: 12px 16px 0 0; }
+    .crew { grid-template-columns: minmax(0, 1fr); }
+    .crew > .row:not(.busyrow) { display: none; }
+    .stations { display: flex; gap: 2px; padding: 4px; margin: 4px 16px 0; border-radius: 999px; background: var(--well); overflow-x: auto; scrollbar-width: none; }
+    .stations button { flex: 1 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--sub2); }
+    .stations button[aria-current] { background: var(--sel); color: var(--onsel); }
+    .notice { margin: 16px 0; } .notice h2 { font-size: 22px; padding: 10px 20px 0; } .notice p, .notice .nh, .notice .acts { padding-left: 20px; padding-right: 20px; } .cmd, .notice pre { margin-left: 20px; margin-right: 20px; }
+    .banner { padding: 10px 16px; flex-wrap: wrap; }
+    .phead2 h2 { font-size: 28px; } .phead2 > .grow { display: none; } .phead2 { align-items: center; gap: 12px; } .phead2 > .dplate { flex: 1 1 0; min-width: 0; }
+    .pipe { grid-template-columns: minmax(0, 1fr) !important; }
+    .pipe .conn { height: 28px; } .pipe .conn span { transform: rotate(90deg); height: 44px; width: 22px; }
+    .targets { margin-left: 0; } .targets > .row { flex: 1 1 30%; padding-left: 0; } .targets .chev { display: none; } .target { padding: 10px; } .target .tico { display: none; }
+    .frow { grid-template-columns: 44px 28px minmax(0, 1fr); padding: 10px 14px; } .frow > :last-child { grid-column: 3; justify-self: start; }
+    .arow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .arow > :first-child { grid-column: 1 / -1; }
+    .savebar { padding: 12px 16px; } .savebar.pagebar { bottom: 76px; } .side .savebar { padding-left: 16px; }
+    .dlg .db .btn { flex: 1; justify-content: center; }
+  }
+  @keyframes up { from { transform: translateY(40%); opacity: 0; } }
 </style>
 </head>
 <body>
 <header class="top">
   <div class="brand">
     <h1><a href="#/">Factory</a></h1>
-    <span class="repo" id="repo"></span>
+    <a class="repo" id="repo" target="_blank" rel="noopener" title="Open the repo on GitHub"></a>
   </div>
-  <span class="grow"></span>
-  <button class="btn two small" id="notify" hidden>Turn on notifications</button>
   <nav class="menu" aria-label="Pages">
     <span class="navcur" aria-hidden="true"></span>
     <span class="navhov" aria-hidden="true"></span>
-    <a href="#/" data-nav="board">Board</a>
-    <a href="#/epics" data-nav="epics">Epics<span class="count" id="epicscount" hidden></span></a>
-    <a href="#/settings" data-nav="settings">Settings</a>
+    <a href="#/" data-nav="board" title="Board (1)"><i data-ic="board"></i><span class="lbl">Board</span></a>
+    <a href="#/epics" data-nav="epics" title="Epics (2)"><i data-ic="epics"></i><span class="lbl">Epics</span><span class="count" id="epicscount" hidden></span></a>
+    <a href="#/deploy" data-nav="deploy" title="Deploy (3)"><i data-ic="deploy"></i><span class="lbl">Deploy</span><span class="count" id="deploycount" hidden></span></a>
+    <a href="#/activity" data-nav="activity" title="Activity (4)"><i data-ic="activity"></i><span class="lbl">Activity</span></a>
   </nav>
-  <button class="iconbtn" id="theme" type="button"></button>
-  <span class="bl"><button class="btn" id="auto" aria-pressed="false" title="Take the next Inbox card on its own; each agent works on one card at a time"></button></span>
+  <span class="grow"></span>
+  <a class="turnpill zero" id="turn" href="#/turn" title="Your turn (Y)"><i data-ic="you" data-s="18"></i><span class="lbl">Your turn</span><b id="turncount">0</b></a>
+  <button class="autosw" id="auto" type="button" role="switch" aria-checked="false" title="Take the next Inbox card on its own; each agent works on one card at a time"><i></i><span>Auto</span></button>
+  <button class="menubtn" id="menubtn" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" title="Menu (M)"><i data-ic="grid"></i></button>
 </header>
+<div class="banner" id="offline" role="status" hidden></div>
 
 <div class="zone">
   <section aria-label="Crew" class="crew" id="crew"></section>
-  <section aria-label="Your turn">
-    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 8px 16px">
-      <h2 style="font-size: 16px; font-weight: 800">Your turn</h2>
-      <span class="soft2" style="font-size: 14px" id="deskhint"></span>
-    </div>
-    <div class="stack" style="gap: 8px" id="desk"></div>
-  </section>
 </div>
+<div class="stations" id="stations" role="toolbar" aria-label="Stations"></div>
 
-<main aria-label="Board" class="board"><div class="cols" id="cols"></div></main>
+<main aria-label="Board" class="board" id="boardmain"><div class="cols" id="cols"></div><div id="boardnote" hidden></div></main>
 <main class="page" id="page" tabindex="-1" hidden></main>
 
 <footer aria-label="Keys" class="keys">
   <span class="helpline grow cut" id="help"> </span>
-  <span><kbd>←↑↓→</kbd>Move</span>
-  <span><kbd>Enter</kbd>Open</span>
-  <span><kbd>Esc</kbd>Back</span>
+  <span id="keyhints" style="display: flex; gap: 24px"></span>
 </footer>
 
+<nav class="tabbar" aria-label="Pages">
+  <a href="#/" data-tab="board"><i data-ic="board"></i>Board</a>
+  <a href="#/epics" data-tab="epics"><i data-ic="epics"></i>Epics</a>
+  <a href="#/deploy" data-tab="deploy"><i data-ic="deploy"></i>Deploy</a>
+  <a href="#/activity" data-tab="activity"><i data-ic="activity"></i>Activity</a>
+  <button type="button" id="menutab" aria-haspopup="dialog" aria-expanded="false"><i data-ic="grid"></i>Menu<span class="badge" id="menubadge" hidden></span></button>
+</nav>
+
+<dialog class="launch" id="launcher" aria-labelledby="launch-title"></dialog>
+<dialog class="dlg" id="dlg" role="alertdialog" aria-labelledby="dlg-title"></dialog>
 <dialog class="side" id="side" aria-labelledby="side-title" tabindex="-1"></dialog>
 <dialog class="confirm" id="confirm" role="alertdialog"></dialog>
 <div id="toast" popover="manual" role="status"><span></span></div>
@@ -453,8 +734,60 @@ const AGENT = {
   builder: { name: 'Builder', k: 'B', verb: 'Building' },
   reviewer: { name: 'Reviewer', k: 'R', verb: 'Reviewing' },
   verifier: { name: 'Verifier', k: 'V', verb: 'Verifying' },
+  deployer: { name: 'Deployer', k: 'D', verb: 'Deploying' },
   you: { name: 'You', k: 'Y' },
+  factory: { name: 'Factory', k: 'F' },
 };
+// ---------- icons: a 24 grid, stroked ----------
+const ICON = {
+  board: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
+  epics: '<path d="M4 7.5l8-4 8 4-8 4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/>',
+  deploy: '<path d="M12 15V3.5"/><path d="M7 8.5l5-5 5 5"/><path d="M4 14v4.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V14"/>',
+  activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  settings: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11"/><circle cx="16" cy="6" r="2.5"/><circle cx="10" cy="12" r="2.5"/><circle cx="18" cy="18" r="2.5"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2.2"/>',
+  you: '<path d="M5 21V4h12l-2.5 4.5L17 13H5"/>',
+  crew: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M16 14.2a5.5 5.5 0 0 1 6 5.8"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.8 1.8H4.2z"/><path d="M10 21.5h4"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  keys: '<rect x="2" y="6" width="20" height="12.5" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14.5h9"/>',
+  repo: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 4.5-6 3.5-11 7.8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  server: '<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
+  web: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
+  infra: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/><path d="M3 3l18 18"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+function ic(name, size = 22, w = 2.2) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] || ''}</svg>`;
+  return t.content.firstChild;
+}
+document.querySelectorAll('i[data-ic]').forEach((i) => i.replaceWith(ic(i.dataset.ic, Number(i.dataset.s) || 20)));
+const short = (sha) => (sha || '').slice(0, 7);
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+function when(t) {
+  if (!t) return '';
+  const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return `today ${clock(t)}`;
+  if (d.toDateString() === y.toDateString()) return `yesterday ${clock(t)}`;
+  return `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${clock(t)}`;
+}
+const secs = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.floor(ms / 60000)}m ${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}s`);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const copyText = (text) => navigator.clipboard?.writeText(text).then(() => flash('Copied.'), () => flash('Couldn’t copy: select it and copy by hand.'));
+const cmdRow = (text, note) => h('div', { class: 'cmd' }, h('span', { class: 'mono' }, text), note ? h('span', { class: 'sub' }, note) : null,
+  h('button', { class: 'btn two small', type: 'button', onclick: () => copyText(text) }, ic('copy', 16), 'Copy'));
 const STATION = { Plan: 'planner', Build: 'builder', Review: 'reviewer', Verify: 'verifier', Merge: 'you' };
 const HINT = { Inbox: 'Issues the crew can take', Plan: 'Writing the spec', Build: 'Tasks, tests, draft PR', Review: 'The diff against the spec', Verify: 'Every case proved', Merge: 'Yours to merge', Done: 'Merged' };
 const NONE = { Inbox: 'No open issues', Plan: 'Nothing to plan', Build: 'Nothing to build', Review: 'Nothing to review', Verify: 'Nothing to verify', Merge: 'Nothing to merge', Done: 'Nothing merged yet' };
@@ -540,17 +873,14 @@ async function reorder(n, delta, beforeN) {
 function crewEl(a) {
   const A = AGENT[a.name];
   const job = board.cards.find((c) => c.number === a.card);
+  const busy = a.card != null || !!a.job;
+  const status = a.card != null ? `${A.verb} ${job?.code || `#${a.card}`}${a.queue ? `, ${a.queue} in line` : ''}` : a.job ? a.job.text : a.queue ? `Free, ${a.queue} in line` : 'Free';
   return navRow(`a-${a.name}`, `#/agent/${a.name}`,
-    h('span', { class: 'slant plate', style: 'flex-direction: column; gap: 8px; padding: 12px 24px 16px' },
-      h('span', { style: 'display: flex; align-items: center; gap: 12px' }, av(a.name),
-        h('span', { class: 'grow' },
-          h('span', { style: 'display: flex; align-items: baseline; gap: 12px' }, h('strong', { style: 'font-size: 16px; line-height: 1.2' }, A.name), h('span', { class: 'grow' }),
-            h('span', { class: 'mono sub cut', style: 'max-width: 60%' }, a.card != null ? a.doing : '')),
-          h('span', { class: 'sub cut', style: 'display: block; font-size: 14px' },
-            a.card != null ? `${A.verb} #${a.card} ${a.title || ''}` : 'Free', a.queue ? ` · ${a.queue} in line` : ''))),
-      job?.progress && h('span', { style: 'display: flex; align-items: center; gap: 12px' },
-        h('span', { class: `bar grow ${A.k}` }, h('i', { style: `width: ${pct(job?.progress)}` })),
-        h('strong', { class: 'num', style: 'font-size: 14px; min-width: 40px; text-align: right' }, `${job.progress.done}/${job.progress.total}`))));
+    h('span', { class: `slant plate agentp ${busy ? 'busy' : ''}` }, av(a.name),
+      h('span', { class: 'grow' }, h('b', {}, A.name), h('span', { class: 'sub cut', style: 'display: block' }, status),
+        job?.progress ? h('span', { class: 'bar', title: `${job.progress.done} of ${job.progress.total} tasks` }, h('i', { style: `width: ${pct(job.progress)}` })) : null),
+      busy ? h('span', { class: 'dot pulse', 'aria-hidden': 'true' }) : null),
+    { class: `row ${busy ? 'busyrow' : ''}` });
 }
 
 function deskEl(c) {
@@ -564,19 +894,52 @@ function deskEl(c) {
       h('span', { class: 'ring', 'aria-hidden': 'true' }, glyph)));
 }
 
+const newIssueUrl = () => `https://github.com/${board.repo}/issues/new`;
+const turnCount = () => board.cards.filter(onDesk).length + (board.deploy?.stops?.length || 0);
+function paintCounts() {
+  const n = turnCount(), epics = board.epics?.length || 0, ship = board.deploy?.waiting || 0;
+  $('epicscount').hidden = !epics; $('epicscount').textContent = epics || '';
+  $('deploycount').hidden = !ship; $('deploycount').textContent = ship || '';
+  $('turn').classList.toggle('zero', !n);
+  $('turncount').textContent = n;
+  $('turn').setAttribute('aria-label', n ? `Your turn: ${plural(n, 'thing')} wait on you` : 'Your turn: nothing waits on you');
+  $('menubadge').hidden = !n; $('menubadge').textContent = n;
+  document.title = n ? `(${n}) Factory` : 'Factory';
+}
+function errorNotice(err) {
+  return h('div', { class: 'notice err', role: 'alert' },
+    h('div', { class: 'nh' }, h('span', { class: 'tabc you' }, 'Board not loaded'), h('span', { class: 'sub' }, `Tried ${clock(err.at)}`)),
+    h('h2', {}, err.auth ? `GitHub didn’t let Factory read ${board.repo}` : `Factory couldn’t read ${board.repo} from GitHub`),
+    h('p', {}, err.auth ? 'The gh command where Factory runs isn’t signed in, so issues and pull requests can’t load. Sign in there, then try again.'
+      : 'The gh command failed, so issues and pull requests can’t load. Check the network and what gh said, then try again.', ' No new card starts until the board loads.'),
+    err.auth ? cmdRow('gh auth login') : null,
+    h('div', { class: 'acts' }, bl(h('button', { class: 'btn', type: 'button', onclick: retry }, 'Try again')),
+      h('details', { class: 'step', style: 'margin: 0' }, h('summary', {}, 'Show what gh said'), h('pre', { class: 'mono wire' }, err.text))));
+}
+async function retry() {
+  const r = await api('/api/refresh', {}).catch(() => null);
+  if (r) flash('The board loaded.');
+  load();
+}
+function emptyNotice() {
+  return h('div', { class: 'notice' },
+    h('div', { class: 'nh' }, h('span', { class: 'tabc' }, 'Inbox is empty')),
+    h('h2', {}, 'No issues for the crew yet'),
+    h('p', {}, `The crew takes open issues from ${board.repo}. Write one on GitHub, or shape a bigger idea into an epic and its stories in Claude Code.`),
+    cmdRow('/factory:idea', 'in Claude Code'),
+    h('div', { class: 'acts' }, bl(h('a', { class: 'btn', href: newIssueUrl(), target: '_blank', rel: 'noopener' }, ic('ext', 18), 'New issue on GitHub'))));
+}
 function renderBoard() {
   const had = document.activeElement?.id;
   $('crew').replaceChildren(...board.crew.map(crewEl));
-  $('epicscount').hidden = !board.epics?.length;
-  $('epicscount').textContent = board.epics?.length || '';
+  paintCounts();
   paintNav();
-  const mine = board.cards.filter(onDesk);
-  $('desk').replaceChildren(...(mine.length ? mine.map(deskEl)
-    : [h('div', { style: 'padding-left: 16px' }, h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'Nothing needs you.'), h('br'),
-      board.auto && board.budget != null && board.spentToday >= board.budget
-        ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way carry on; new ones start after midnight UTC.`
-        : 'The crew carries on. A plan, a question or a PR lands here when it needs you.'))]));
-  $('deskhint').textContent = mine.length ? 'Agents moved on meanwhile' : '';
+  const err = board.loadError, empty = !err && !board.cards.length;
+  $('cols').hidden = !!(err || empty);
+  $('boardnote').hidden = !(err || empty);
+  $('stations').hidden = !!(err || empty);
+  if (err) $('boardnote').replaceChildren(errorNotice(err));
+  else if (empty) $('boardnote').replaceChildren(emptyNotice());
   $('cols').replaceChildren(...board.columns.map((name) => {
     const cards = board.cards.filter((c) => c.column === name);
     const list = h('div', { class: 'stack', style: 'gap: 8px' }, cards.length ? cards.map(cardEl) : h('p', { class: 'sub colnone' }, NONE[name]));
@@ -589,24 +952,68 @@ function renderBoard() {
       });
     }
     const st = STATION[name];
-    return h('section', { 'aria-label': name, style: 'min-width: 0' },
+    return h('section', { 'aria-label': name, style: 'min-width: 0', 'data-col': name },
       h('div', { class: 'colhead' }, st ? av(st, 'm') : null, h('h3', {}, name), cards.length ? h('strong', { class: 'soft2' }, cards.length) : null),
       h('p', { class: 'soft2 colhint' }, HINT[name]), list);
   }));
+  // On a phone the stations scroll sideways, one at a time: the strip names them and jumps to one.
+  const at = stationAt();
+  $('stations').replaceChildren(...board.columns.filter((n) => n !== 'Done' || board.cards.some((c) => c.column === 'Done')).map((name) => {
+    const n = board.cards.filter((c) => c.column === name).length;
+    return h('button', { type: 'button', 'aria-current': name === at ? 'true' : null, onclick: () => document.querySelector(`[data-col="${name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }) },
+      name, n ? h('span', { class: 'count', style: 'min-width: 18px; height: 18px; font-size: 11px' }, n) : null);
+  }));
   if (had?.startsWith('nav-')) $(had)?.focus({ preventScroll: true });
+  paintKeys();
   setCur(cur);
+}
+function stationAt() {
+  const main = $('boardmain'), cols = [...document.querySelectorAll('[data-col]')];
+  if (!cols.length) return 'Inbox';
+  const left = main.getBoundingClientRect().left;
+  return (cols.find((c) => c.getBoundingClientRect().right - left > 40) || cols[0]).dataset.col;
+}
+$('boardmain').addEventListener('scroll', () => {
+  const at = stationAt();
+  $('stations').querySelectorAll('button').forEach((b) => (b.textContent.startsWith(at) ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+}, { passive: true });
+// The loading state: plates where the crew and cards will land, and the bottom bar says what is being read.
+function renderLoading() {
+  const skPlate = () => h('div', { class: 'row' }, h('span', { class: 'slant plate agentp' }, h('span', { class: 'sk', style: 'width: 32px; height: 32px; border-radius: 50%' }),
+    h('span', { class: 'grow', style: 'display: grid; gap: 6px' }, h('span', { class: 'sk', style: 'width: 60%; height: 13px' }), h('span', { class: 'sk', style: 'width: 35%; height: 11px' }))));
+  const skc = (w) => h('div', { class: 'skcard' }, h('span', { class: 'sk', style: 'width: 44px; height: 16px; border-radius: 999px' }), h('span', { class: 'sk', style: `width: ${w}%; height: 14px` }), h('span', { class: 'sk', style: 'width: 45%; height: 12px' }));
+  $('crew').replaceChildren(...Array.from({ length: 5 }, skPlate));
+  $('cols').replaceChildren(...['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'].map((name, i) => h('section', {},
+    h('div', { class: 'colhead' }, h('h3', {}, name)), h('p', { class: 'soft2 colhint' }, HINT[name]),
+    h('div', { class: 'stack', style: 'gap: 8px' }, [[80, 60, 70], [65], [75], [], [], [55], [70]][i].map(skc)))));
+  $('help').replaceChildren(h('span', { class: 'loadpill' }, h('span', { class: 'stripes' }), 'Reading issues and pull requests from GitHub'));
+  $('keyhints').replaceChildren(h('span', { class: 'soft' }, 'Usually under 3 seconds'));
+}
+// What the bottom bar offers, for where you are.
+function paintKeys() {
+  const k = (key, label) => h('span', {}, h('kbd', {}, key), label);
+  const err = board?.loadError, empty = board && !err && !board.cards.length && !pageKey;
+  $('keyhints').replaceChildren(...(err && !pageKey ? [k('R', 'Try again'), k('M', 'Menu')]
+    : empty ? [k('N', 'New issue'), k('M', 'Menu')]
+    : [k('←↑↓→', 'Move'), k('Enter', 'Open'), pageKey ? k('Esc', 'Back') : null, k('M', 'Menu')].filter(Boolean)));
 }
 
 // ---------- one cursor, and the help line that says what it is on ----------
 let cur = null;
 function helpFor(id) {
+  if (id.startsWith('t-')) return targetHelp(id.slice(2));
+  if (id.startsWith('x')) {
+    const d = board.deploy?.stops.find((x) => `x${x.id}` === id);
+    return d ? `The deploy of ${d.targetName} ${d.env} failed. Open Deploy to read why and what to do.` : '';
+  }
   if (id.startsWith('i')) {
     const d = board.epics?.find((x) => `i${x.number}` === id);
     return d ? `#${d.number} ${d.title}: ${d.stories.filter((x) => x.column === 'Done' || x.closed).length} of ${d.stories.length} stories merged. Open it to see them in order.` : '';
   }
   if (id.startsWith('a-')) {
     const a = board.crew.find((x) => `a-${x.name}` === id), A = AGENT[a.name];
-    return a.card != null ? `The ${A.name} is on #${a.card} ${a.title || ''}. Open it to watch, message or pause it.` : `The ${A.name} is free.`;
+    if (a.job) return `The ${A.name}: ${a.job.text}.`;
+    return a.card != null ? `The ${A.name} is on #${a.card} ${a.title || ''}. Open it to watch, message or pause it.` : `The ${A.name} is free.${a.name === 'deployer' ? ' It ships merged work from the Deploy page.' : ''}`;
   }
   const c = board.cards.find((x) => x.number === Number(id.slice(1)));
   if (!c) return '';
@@ -623,20 +1030,36 @@ function helpFor(id) {
   return `#${c.number}: ${noteOf(c)}.`;
 }
 let typeT;
-function setCur(id) {
-  const ids = [...document.querySelectorAll('a[id^="nav-"]')].map((a) => a.id.slice(4));
-  if (!ids.includes(id)) id = ids.find((x) => x[0] === 'd') || ids[0];
-  if (!id) return;
-  document.querySelectorAll('.row.on').forEach((r) => r.classList.remove('on'));
-  $(`nav-${id}`).parentElement.classList.add('on');
-  const text = helpFor(id), node = $('help').firstChild;
-  if (id === cur && node.nodeValue === text) return;
-  cur = id;
-  // The help line types itself out when it changes, like a game's description box
+// What the bottom bar says when the cursor is on nothing in particular.
+function pageHelp() {
+  if (!board) return ' ';
+  if (board.loadError && !pageKey) return 'Board not loaded. Nothing new starts until it does.';
+  if (!pageKey && !board.cards.length) return 'Waiting for issues. The board checks every minute.';
+  if (pageKey?.startsWith('#/deploy')) return deployHelp || 'Deploy: ship merged work to each target.';
+  if (pageKey?.startsWith('#/activity')) return 'Everything the crew and you did, newest first.';
+  if (pageKey?.startsWith('#/settings')) return 'Settings are saved to factory.json, so the whole team gets them.';
+  return ' ';
+}
+let deployHelp = '';
+function say(text) {
+  const node = $('help').firstChild?.nodeType === 3 ? $('help').firstChild : $('help').appendChild(document.createTextNode(''));
+  if ($('help').childNodes.length > 1) { $('help').replaceChildren(node); }
+  if (node.nodeValue === text) return;
   clearInterval(typeT);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { node.nodeValue = text; return; }
+  if (calm.matches) { node.nodeValue = text; return; }
   let i = 0;
   typeT = setInterval(() => { i += 3; node.nodeValue = text.slice(0, i) || ' '; if (i >= text.length) clearInterval(typeT); }, 16);
+}
+function setCur(id) {
+  if ($('offline') && !$('offline').hidden) return;
+  const ids = [...document.querySelectorAll('a[id^="nav-"]')].filter((a) => a.offsetParent).map((a) => a.id.slice(4));
+  // Start on what waits for you, then on the first card, then on whatever is there.
+  if (!ids.includes(id)) id = ids.find((x) => x[0] === 'd') || ids.find((x) => x[0] === 'c' && board?.cards.some((c) => `c${c.number}` === x && onDesk(c))) || ids.find((x) => x[0] === 'c') || ids[0];
+  document.querySelectorAll('.row.on').forEach((r) => r.classList.remove('on'));
+  if (!id) { cur = null; return say(pageHelp()); }
+  $(`nav-${id}`).parentElement.classList.add('on');
+  cur = id;
+  say(helpFor(id) || pageHelp());
 }
 document.documentElement.classList.add('mouse');
 addEventListener('pointermove', () => document.documentElement.classList.add('mouse'), { passive: true });
@@ -967,6 +1390,8 @@ const WM = {
   V: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   Y: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 8c0 3 3 4 10 4"/>',
   D: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  U: '<path d="M12 15V3.5"/><path d="M7 8.5l5-5 5 5"/><path d="M4 14v4.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V14"/>',
+  K: '<rect x="2" y="6" width="20" height="12.5" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14.5h9"/>',
   L: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   S: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
@@ -1055,12 +1480,15 @@ async function cardSide(n) {
 const merged = (x) => x.column === 'Done' || x.closed;
 function epicEl(d) {
   const done = d.stories.filter(merged).length;
+  const yours = d.stories.filter((x) => { const c = board.cards.find((k) => k.number === x.number); return c && onDesk(c); }).length;
   return navRow(`i${d.number}`, `#/epic/${d.number}`,
-    h('span', { class: 'slant plate', style: 'flex-direction: column; gap: 8px; padding: 12px 24px 16px' },
-      h('span', { style: 'display: flex; align-items: baseline; gap: 12px' }, d.code ? h('span', { class: 'ticket' }, d.code) : null,
-        h('strong', { class: 'grow', style: 'font-size: 16px; line-height: 1.25' }, d.title),
-        h('span', { class: 'sub num' }, `${done} of ${d.stories.length} merged`)),
-      h('span', { class: 'dots', 'aria-hidden': 'true' }, d.stories.map((x) => h('i', { class: merged(x) ? 'done' : x.column === 'Inbox' ? '' : 'now', title: `#${x.number} ${x.title}: ${x.column}` })))));
+    h('span', { class: 'plate epicr' }, d.code ? h('span', { class: 'ecode' }, d.code) : h('span', { class: 'ecode' }, `#${d.number}`),
+      h('b', { style: 'font-size: 20px; line-height: 1.25' }, d.title),
+      h('span', { class: 'segs', 'aria-hidden': 'true' }, d.stories.map((x) => {
+        const c = board.cards.find((k) => k.number === x.number);
+        return h('i', { class: merged(x) ? 'd' : c && onDesk(c) ? 'y' : x.column === 'Inbox' ? '' : 'w', title: `${x.code || `#${x.number}`} ${x.title}: ${merged(x) ? 'merged' : x.column}` });
+      })),
+      h('span', { class: 'sub num', style: 'text-align: right' }, `${done} of ${d.stories.length} merged${yours ? `, ${yours} ${yours === 1 ? 'waits' : 'wait'} for you` : ''}`)));
 }
 // Where the epic stands: a bar, where each story is, and the stories in the order they build. Redrawn on every board update.
 function epicProgress(d) {
@@ -1098,11 +1526,15 @@ async function drawDiagrams(root) {
 const backLink = (href, label) => h('a', { class: 'link sub', href }, `‹ ${label}`);
 function epicsPage() {
   const list = board.epics || [];
-  return h('div', { class: 'pagein' },
-    h('div', { class: 'phead' }, backLink('#/', 'Board'), h('h2', {}, 'Epics'),
-      h('p', { class: 'lede' }, 'Each epic is an idea that /factory:idea shaped and split into stories. Its stories reach the Inbox as cards, and the epic is done when they are all merged.')),
-    h('div', { class: 'stack', style: 'gap: 12px; max-width: 720px' }, list.length ? list.map(epicEl)
-      : h('p', { class: 'slant empty' }, h('strong', { style: 'color: var(--ink)' }, 'No epics yet.'), h('br'), 'Run /factory:idea in the project to turn an idea into an epic of stories. It shows up here.')));
+  return h('div', { class: 'pagein', style: 'max-width: 1100px' },
+    h('div', { class: 'phead2' }, h('div', {}, h('h2', {}, 'Epics'),
+      h('p', {}, 'Each epic is an idea split into stories. Its stories reach the Inbox as cards, and the epic is done when every story is merged.'))),
+    list.length ? h('div', { class: 'stack', style: 'gap: 12px; margin-left: -16px' }, list.map(epicEl))
+      : h('div', { class: 'notice', style: 'margin: 10px 0 0' }, h('div', { class: 'nh' }, h('span', { class: 'tabc' }, 'No epics yet')),
+        h('h2', {}, 'Turn an idea into stories'),
+        h('p', {}, 'Describe the idea in Claude Code. It asks a few questions, writes the brief, and splits it into stories with their own codes, like BOOK-01. The epic shows up here.'),
+        cmdRow('factory idea "what you want to build"', 'in this repo'),
+        h('div', { class: 'acts' }, h('span', { class: 'sub' }, 'Or run /factory:idea in a Claude Code session with the factory plugin.'))));
 }
 async function epicPage(n) {
   const d = await api(`/api/epic?n=${n}`).catch(() => null);
@@ -1146,25 +1578,6 @@ async function epicPage(n) {
       h('aside', { class: 'pside', 'aria-label': 'Progress' }, epicProgress(board.epics?.find((x) => x.number === n) || d))));
 }
 
-// ---------- settings: what factory.json and agents/*.md set ----------
-async function settingsSide() {
-  const s = await api('/api/settings');
-  const row = (k, v, why) => [k, v == null || v === '' ? 'not set' : Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : String(v), why];
-  const head = h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' },
-    h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, 'Settings'), h('p', { class: 'sub' }, `${s.repo}. Read from factory.json and agents/*.md: edit those files and restart the board to change them.`)), closeBtn());
-  const block = (title, rows) => h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, title), table(['Setting', 'Value', 'What it does'], rows));
-  const body = h('div', { class: 'sbody' }, h('section', { class: 'stack', style: 'gap: 32px' },
-    block('The repo', [row('repo', s.repo, 'Where the issues and PRs live'), row('base', s.base, 'The branch every story starts from and merges into'),
-      row('port', s.port, 'Where this board runs'), row('inboxLabel', s.inboxLabel, 'Only issues with this label reach the Inbox')]),
-    block('Checks', [row('setup', s.setup, 'Runs in each new worktree'), row('verify', s.verify, 'Every one must pass before a PR moves on'),
-      row('devServer', s.devServer, 'The Verifier starts it to check screens')]),
-    block('Limits', [row('maxFixRounds', s.maxFixRounds, 'Fix rounds before a card stops for you'), row('dailyBudgetUsd', s.dailyBudgetUsd, 'Auto stops taking cards past this'),
-      row('permissionMode', s.permissionMode, 'What agents may do without asking'), row('highImpact', s.highImpact, 'Plans touching these wait for your approval')]),
-    h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, 'The crew'), table(['Agent', 'Model', 'Effort', 'Can use'],
-      s.crew.map((a) => [AGENT[a.name]?.name || a.name, a.model, a.effort, [...a.tools.filter((t) => t !== 'Skill'), ...a.skills, ...a.mcp].join(', ')])))));
-  return panel('', head, body, 'S');
-}
-
 // What each tool lets an agent do, in a few words.
 const TOOL_SAYS = { Read: 'reads files', Grep: 'searches the code', Glob: 'finds files', Bash: 'runs commands', Edit: 'edits files', Write: 'writes files', Agent: 'starts helpers',
   TaskStop: 'stops its own background tasks', WebFetch: 'reads web pages', WebSearch: 'searches the web', TodoWrite: 'keeps a to-do list', NotebookEdit: 'edits notebooks' };
@@ -1190,90 +1603,719 @@ async function agentSide(name) {
       ? queue.map((q) => h('div', { class: 'row' }, chev(), h('a', { class: 'lift', href: `#/card/${q.number}` },
         h('span', { class: 'pill plate q', style: 'align-items: center; gap: 12px; padding: 12px 24px' }, h('span', { class: 'grow' }, h('strong', { style: 'display: block' }, `#${q.number} ${q.title}`), h('span', { class: 'sub note' }, noteOf(q)))))))
       : h('p', { class: 'soft2', style: 'padding-left: 16px' }, `Nothing else is in line for the ${A.name}.`));
-    if (!c) return h('p', { class: 'soft2' }, `The ${A.name} is free. It takes the next card that needs it.`);
+    if (!c) return h('p', { class: 'soft2' }, a.job ? `${a.job.text}.` : name === 'deployer' ? 'The Deployer is free. It ships from the Deploy page and looks into deploys that fail.' : `The ${A.name} is free. It takes the next card that needs it.`);
     return h('div', { class: 'stack', style: 'gap: 16px' }, sessionBox(c, name, log), h('div', {}, h('a', { class: 'btn two', href: `#/card/${c.number}` }, `Open #${c.number}`)));
   };
   const tabBody = h('div', {}, draw());
-  return panel(A.k, head, h('div', { class: 'sbody' }, tabsEl([['session', 'Doing now'], ['follows', 'What it follows'], ['queue', `In line (${queue.length})`]], tabBody, draw), tabBody));
+  return panel(A.k, head, h('div', { class: 'sbody' }, tabsEl([['session', 'Doing now'], ['follows', 'What it follows'], ['queue', `In line (${queue.length})`]], tabBody, draw), tabBody), A.k === 'D' ? 'U' : A.k);
 }
+
+// ---------- Deploy: each target on the left, its environments left to right in the order they deploy ----------
+let dep = null;
+const TEMPLATES = {
+  api: { name: 'API', kind: 'command', command: 'npm run deploy -- --env {env}', paths: [], envs: [{ name: 'staging', auto: false }, { name: 'production', auto: false }], health: { url: '', wait: 60 }, versionUrl: '', onFail: 'rollback' },
+  web: { name: 'Web', kind: 'workflow', workflow: 'deploy.yml', paths: [], envs: [{ name: 'staging', auto: false }, { name: 'production', auto: false }], health: { url: '', wait: 60 }, versionUrl: '', onFail: 'rollback' },
+  infra: { name: 'Infra', kind: 'command', command: 'terraform -chdir=infra apply -auto-approve -var env={env}', paths: ['infra/**'], envs: [{ name: 'staging', auto: false }, { name: 'production', auto: false }], health: { url: '', wait: 60 }, versionUrl: '', onFail: 'stop' },
+  blank: { name: '', kind: 'command', command: '', paths: [], envs: [{ name: 'staging', auto: false }, { name: 'production', auto: false }], health: { url: '', wait: 60 }, versionUrl: '', onFail: 'rollback' },
+};
+const TICO = (t) => (t.kind === 'workflow' ? 'web' : /infra|terraform/i.test(`${t.name} ${t.command || ''}`) ? 'infra' : 'server');
+const failedOf = (e) => (e.last && e.last.status === 'failed' && !e.last.handled && !e.last.rollbackOf ? e.last : null);
+function targetState(t) {
+  const going = t.envs.find((e) => e.running), bad = t.envs.find(failedOf), lastEnv = t.envs.at(-1);
+  if (going) return ['Deploying', 'going'];
+  if (bad) return ['Deploy failed', 'bad'];
+  if (!t.envs.some((e) => e.sha)) return ['Not deployed yet', ''];
+  const n = lastEnv?.pending?.length;
+  return n ? [`${n} to ship`, 'ship'] : lastEnv?.sha ? ['Up to date', 'ok'] : [`${lastEnv?.name} not deployed`, ''];
+}
+function targetHelp(id) {
+  const t = dep?.targets.find((x) => x.id === id);
+  return t ? `${t.name}: ${targetState(t)[0].toLowerCase()}. ${t.envs.map((e) => `${e.name} runs ${e.version || 'nothing yet'}`).join(', ')}.` : '';
+}
+const deployerPlate = () => {
+  const a = board.crew.find((x) => x.name === 'deployer'), busy = !!a?.job;
+  return h('a', { class: 'lift dplate', href: '#/agent/deployer', style: 'width: 300px; max-width: 100%' }, h('span', { class: `slant plate agentp ${busy ? 'busy' : ''}` }, av('deployer'),
+    h('span', { class: 'grow' }, h('b', {}, 'Deployer'), h('span', { class: 'sub cut', style: 'display: block' }, busy ? a.job.text : lastDeployLine())),
+    busy ? h('span', { class: 'dot pulse' }) : null));
+};
+function lastDeployLine() {
+  const d = dep?.recent?.[0];
+  if (!d) return 'Free';
+  return d.status === 'ok' ? `Free. ${d.env} got ${short(d.sha)} ${when(d.end)}` : d.status === 'failed' ? `Free. The last deploy failed` : 'Free';
+}
+async function deployPage(sel) {
+  dep = await api('/api/deploy');
+  const T = dep.targets, t = T.find((x) => x.id === sel) || T[0];
+  const head = h('div', { class: 'phead2' }, h('div', {}, h('h2', {}, 'Deploy'),
+    h('p', {}, 'Ships merged work to each target. Environments that ask first, like production, wait for you to confirm.')), h('span', { class: 'grow' }),
+    deployerPlate(), t ? bl(h('a', { class: 'btn two', href: `#/deploy/${t.id}/edit` }, ic('settings', 18), `Edit ${t.name}`)) : null);
+  if (!T.length) {
+    deployHelp = 'No deploy targets in factory.json yet.';
+    return h('div', { class: 'pagein' }, head, firstRun());
+  }
+  const [stateText] = targetState(t);
+  deployHelp = `${t.name}: ${stateText.toLowerCase()}.`;
+  const list = h('div', { class: 'targets' }, T.map((x) => {
+    const [st, k] = targetState(x);
+    return navRow(`t-${x.id}`, `#/deploy/${x.id}`, h('span', { class: `slant plate target ${x.id === t.id ? 'sel' : ''}`, 'aria-current': x.id === t.id ? 'page' : null },
+      h('span', { class: 'tico' }, ic(TICO(x), 22)), h('span', { class: 'grow' }, h('b', {}, x.name), h('span', { class: 'sub cut', style: 'display: block' }, st)),
+      k === 'going' ? h('span', { class: 'dot pulse' }) : k === 'bad' ? h('span', { class: 'dot bad-dot' }) : null));
+  }), h('div', { style: 'padding-left: 16px' }, h('a', { class: 'addt', href: '#/deploy/new/blank' }, ic('plus', 20), 'Add a target')));
+  const cols = t.envs.flatMap((e, i) => (i ? ['44px', '1fr'] : ['1fr'])).join(' ');
+  const pipe = h('div', { class: 'pipe', style: `grid-template-columns: ${cols}` }, t.envs.flatMap((e, i) => [i ? h('div', { class: 'conn', 'aria-hidden': 'true' }, h('span')) : null, envEl(t, e, i)]));
+  const last = t.envs.at(-1);
+  const since = h('div', { class: 'plate plist lift', style: 'flex-direction: column' },
+    h('h3', {}, `Waiting for ${last.name}`, last.pending?.length ? h('span', { class: 'count' }, last.pending.length) : null),
+    !last.sha ? h('p', { class: 'none' }, `${last.name[0].toUpperCase() + last.name.slice(1)} hasn’t been deployed by Factory yet.`)
+      : !last.pending?.length ? h('p', { class: 'none' }, `Nothing waits. ${last.name[0].toUpperCase() + last.name.slice(1)} runs the latest ${t.paths.length ? 'change to this target' : 'merge'}.`)
+      : last.pending.slice(0, 8).map((c) => h('div', { class: 'lrow', style: 'grid-template-columns: 84px minmax(0, 1fr) auto' },
+        c.n ? h('a', { class: 'ticket', href: `#/card/${c.n}`, style: 'justify-self: start' }, c.code || `#${c.n}`) : h('span', { class: 'mono sub' }, short(c.sha)),
+        h('b', {}, c.title || c.subject), h('span', { class: 'sub' }, `merged ${when(c.at)}`))),
+    last.pending?.length > 8 ? h('p', { class: 'none' }, `and ${last.pending.length - 8} more`) : null);
+  const mine = dep.recent.filter((d) => d.target === t.id).slice(0, 8);
+  const recent = h('div', { class: 'plate plist lift', style: 'flex-direction: column' }, h('h3', {}, 'Recent deploys'),
+    mine.length ? mine.map((d) => h('div', { class: 'lrow', style: 'grid-template-columns: 24px 100px 70px minmax(0, 1fr) auto auto' },
+      h('span', { class: d.status === 'ok' ? 'ok' : d.status === 'running' ? '' : 'no', 'aria-label': d.status }, d.status === 'ok' ? ic('check', 20, 3) : d.status === 'running' ? h('span', { class: 'dot pulse', style: 'background: var(--D)' }) : '✕'),
+      h('b', {}, d.env), h('span', { class: 'mono' }, short(d.sha)), h('span', { class: 'sub' }, `${when(d.at)}${d.by === 'auto' ? ', after a merge' : d.by === 'rollback' ? ', roll back' : ''}`),
+      h('span', { class: d.status === 'failed' ? 'no' : 'sub' }, d.status === 'running' ? 'Running' : d.status === 'stopped' ? 'Stopped' : d.status === 'failed' ? (d.rollback && dep.recent.find((x) => x.id === d.rollback)?.status === 'ok' ? 'Rolled back' : 'Failed') : secs(d.end - d.at)),
+      h('a', { class: 'link', href: `#/deploy/log/${d.id}` }, 'Log')))
+      : h('p', { class: 'none' }, 'Nothing deployed from Factory yet.'));
+  return h('div', { class: 'pagein', style: 'max-width: 1400px' }, head, h('div', { class: 'dep' }, list,
+    h('div', { class: 'dmain' }, t.versionError ? versionNotice(t) : null, pipe, h('div', { class: 'lists' }, since, recent))));
+}
+function versionNotice(t) {
+  const v = t.versionError;
+  return h('div', { class: 'notice err', style: 'margin: 0; width: auto' }, h('div', { class: 'nh' }, h('span', { class: 'tabc you' }, `${t.name} not reachable`), h('span', { class: 'sub' }, `Checked ${clock(v.at)}`)),
+    h('h2', {}, `Can’t tell what version ${t.name} runs`),
+    h('p', {}, `The version URL ${v.url} ${v.said}. Deploys still work, and Factory shows the commit it last deployed instead.`),
+    h('div', { class: 'acts' }, bl(h('a', { class: 'btn', href: `#/deploy/${t.id}/edit` }, 'Fix the version URL')), h('button', { class: 'btn two', type: 'button', onclick: () => render() }, 'Try again')));
+}
+function envEl(t, e, i) {
+  const r = e.running, bad = failedOf(e), prev = t.envs[i - 1];
+  const tag = e.auto ? h('span', { class: 'chipD', title: 'Deploys by itself after every merge' }, 'Auto')
+    : bad ? h('span', { class: 'tabc you', style: 'margin-left: auto' }, 'Your turn')
+    : h('span', { class: 'sub', style: 'margin-left: auto', title: 'Asks you first' }, ic('lock', 18));
+  let what;
+  if (r) {
+    const k = r.steps.findIndex((s) => s.status === 'now'), left = r.expectMs ? r.expectMs - (Date.now() - r.at) : null;
+    what = `${r.rollbackOf ? 'Rolling back. ' : ''}Step ${Math.max(1, k + 1)} of ${r.steps.length}.${left > 5000 ? ` About ${secs(left)} left.` : ''}`;
+  } else if (bad) what = h('b', { style: 'color: var(--red)' }, bad.reason, bad.rolledBack === 'ok' ? ` ${e.name[0].toUpperCase() + e.name.slice(1)} went back to ${short(bad.prevSha)}.` : bad.rolledBack === 'failed' ? ` The roll back to ${short(bad.prevSha)} failed too.` : bad.rolledBack === 'running' ? ' Rolling back.' : '');
+  else if (!e.sha) what = i === 0 ? `Not deployed by Factory yet. Deploy ${e.next || dep.base} to start.` : prev?.sha ? `Not deployed by Factory yet. Gets what ${prev.name} runs.` : `Deploys what ${prev?.name} runs, once it has a version.`;
+  else what = `Live since ${when(e.at)}.${e.auto ? ' Deploys by itself after every merge.' : ''} ${e.pending?.length ? `${plural(e.pending.length, 'change')} ${e.pending.length === 1 ? 'waits' : 'wait'} for it.` : 'Up to date.'}`;
+  const steps = r ? h('ul', { class: 'dsteps' }, [...r.steps.slice(0, -1), ...(r.jobs || []).map((j) => ({ ...j, job: true })), r.steps.at(-1)].filter(Boolean).map((s, j) => {
+    const mark = s.status === 'ok' ? ic('check', 14, 3.4) : s.status === 'no' ? '✕' : s.status === 'now' ? '' : '';
+    return h('li', { style: s.job ? 'padding-left: 32px' : null }, h('span', { class: `st ${s.status}` }, mark || (s.status === 'now' ? h('span', { class: 'dot pulse', style: 'background: currentColor' }) : '')),
+      h('span', { class: s.status === 'now' ? '' : 'soft2', title: s.name }, s.status === 'now' ? h('b', {}, s.name) : s.name), h('span', { class: 'grow' }),
+      s.ms ? h('span', { class: 'sub num' }, secs(s.ms)) : null);
+  })) : null;
+  const progress = r && r.expectMs ? h('span', { class: 'bar D', style: 'margin: 10px 18px 0' }, h('i', { style: `width: ${Math.min(96, (100 * (Date.now() - r.at)) / r.expectMs)}%` })) : null;
+  const cause = bad?.cause ? h('div', { class: 'cause' }, h('div', { class: 'line', style: 'align-items: center; margin-bottom: 6px' }, av('deployer', 's'), h('b', {}, bad.cause.status === 'running' ? 'The Deployer is looking into it…' : 'What the Deployer found')),
+    bad.cause.text ? md(bad.cause.text) : null) : null;
+  const canShip = !r && e.source && e.source !== e.sha;
+  const acts = r ? [bl(h('button', { class: 'btn two', type: 'button', onclick: () => stopDeploy(r) }, 'Stop deploy')), h('a', { class: 'link', href: `#/deploy/log/${r.id}` }, 'Watch the log')]
+    : bad ? [bl(h('button', { class: 'btn', type: 'button', disabled: !!dep.deployer || bad.cause?.status === 'running', onclick: () => api('/api/deploy/investigate', { id: bad.id }).then(() => flash('The Deployer is reading the log.')) }, bad.cause?.text ? 'Ask the Deployer again' : 'Ask the Deployer to find the cause')),
+      h('a', { class: 'link', href: `#/deploy/log/${bad.id}` }, 'Read the log'),
+      h('button', { class: 'link', type: 'button', onclick: () => api('/api/deploy/handled', { id: bad.id }).then(() => flash('Marked as handled.')) }, 'Mark as handled'),
+      canShip ? h('button', { class: 'link', type: 'button', onclick: () => shipEnv(t, e) }, `Deploy ${e.next} again`) : null]
+    : [e.sha && e.health != null ? h('span', { class: 'line', style: 'align-items: center; gap: 8px' }, h('span', { class: `dot ${e.health ? 'ok-dot' : 'bad-dot'}` }), h('span', { class: 'sub' }, e.health ? 'Healthy' : 'Not answering its health check')) : null,
+      canShip ? bl(h('button', { class: `btn ${e.asks ? '' : 'dpl'}`, type: 'button', onclick: () => shipEnv(t, e) }, `Deploy ${e.next} to ${e.name}`)) : null,
+      canShip && e.asks ? h('span', { class: 'sub' }, 'Asks you first') : null,
+      !e.source && i > 0 ? h('span', { class: 'sub' }, `Deploy ${prev.name} first.`) : null];
+  return h('div', { class: `plate env lift ${r ? 'going' : bad ? 'bad' : ''}` },
+    h('div', { class: 'eh' }, h('h3', {}, e.name[0].toUpperCase() + e.name.slice(1)), tag),
+    h('div', { class: 'ver' }, h('b', {}, e.version || '—'), r ? h('span', { class: 'to' }, `to ${short(r.sha)}`) : null),
+    h('p', { class: 'what' }, what), steps, progress, cause, h('div', { class: 'acts' }, acts));
+}
+async function stopDeploy(d) {
+  if (!(await confirmBox(`Stop the deploy of ${short(d.sha)} to ${d.env}? What already ran stays done.`, 'Stop it', 'Keep going'))) return;
+  await api('/api/deploy/stop', { id: d.id });
+  flash('Stopping the deploy.');
+}
+async function shipEnv(t, e) {
+  if (e.asks && !(await confirmDeploy(t, e))) return;
+  await api('/api/deploy', { target: t.id, env: e.name, confirm: e.asks });
+  flash(`Deploying ${e.next} to ${t.name} ${e.name}.`);
+}
+// The box before an environment that asks first: what ships, and a database change called out before you press.
+function confirmDeploy(t, e) {
+  const d = $('dlg'), ships = e.pending || [];
+  d.replaceChildren(h('form', { method: 'dialog' },
+    h('div', { class: 'dh' }, h('h2', { id: 'dlg-title' }, `Deploy ${e.next} to ${e.name}?`), h('span', {}, `${t.name}${e.sha ? `, from ${e.version}` : ''}.${t.health.url ? ` Then Factory checks its health for up to ${t.health.wait} seconds.` : ''}`)),
+    h('div', { class: 'db' },
+      e.pending == null ? h('p', {}, `The first deploy by Factory: ${t.envs[0] === e ? `the head of ${dep.base}` : `what ${t.envs[t.envs.indexOf(e) - 1]?.name} runs`}.`)
+        : [h('b', {}, ships.length ? 'What ships' : 'Nothing new for this target’s paths ships'),
+          ships.slice(0, 6).map((c) => h('div', { style: 'display: flex; gap: 10px; align-items: center; min-width: 0' }, h('span', { class: 'ticket' }, c.code || (c.n ? `#${c.n}` : short(c.sha))), h('span', { class: 'cut' }, c.title || c.subject))),
+          ships.length > 6 ? h('p', { class: 'sub' }, `and ${ships.length - 6} more`) : null],
+      e.db?.length ? h('div', { style: 'background: var(--redbg); color: var(--redsub); padding: 12px 14px; border-radius: 14px' }, h('b', { style: 'color: var(--red)' }, 'Changes the database. '),
+        `${plural(e.db.length, 'migration file')}: ${e.db.slice(0, 3).join(', ')}${e.db.length > 3 ? ', …' : ''}. Rolling back the code leaves the database as it is.`) : null,
+      h('div', { style: 'display: flex; gap: 10px; margin-top: 4px; flex-wrap: wrap' },
+        h('button', { class: 'btn red', value: 'yes' }, `Deploy to ${e.name}`), h('button', { class: 'btn two', value: 'no', autofocus: true }, 'Not now')))));
+  d.returnValue = '';
+  d.showModal();
+  return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'yes'), { once: true }));
+}
+$('dlg').addEventListener('click', (e) => { if (e.target === $('dlg')) $('dlg').close(); });
+function firstRun() {
+  const tiles = [['api', 'server', 'API', 'Runs a deploy command for staging, then production'], ['web', 'web', 'Web', 'Starts a GitHub Actions workflow you already have'], ['infra', 'infra', 'Infra', 'Runs your infrastructure command; every environment asks first']];
+  return h('div', { class: 'notice', style: 'width: min(880px, 100%); margin: 10px 0 0' }, h('div', { class: 'nh' }, h('span', { class: 'tabc D' }, 'No targets yet')),
+    h('h2', {}, 'Tell the Deployer where your code goes'),
+    h('p', {}, 'A target is one thing you ship, like an API, a website or infrastructure. Start from the closest match and edit it. Nothing deploys until you press Deploy.'),
+    h('div', { class: 'tiles', style: 'grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); padding: 20px 28px 0' }, tiles.map(([k, i, n, sub2], x) =>
+      h('a', { class: 'tile', href: `#/deploy/new/${k}`, style: `--i: ${x}`, onmouseenter: (e) => e.currentTarget.classList.add('on'), onmouseleave: (e) => e.currentTarget.classList.remove('on'), onfocus: (e) => e.currentTarget.classList.add('on'), onblur: (e) => e.currentTarget.classList.remove('on') },
+        h('span', { class: 'disc c-D' }, ic(i, 24)), h('b', {}, n), h('span', { class: 'sub' }, sub2)))),
+    h('div', { class: 'acts' }, h('a', { class: 'link', href: '#/deploy/new/blank' }, 'Start from nothing')));
+}
+
+// The deploy's log, live while it runs.
+let logStick = true;
+async function logSide(id) {
+  const d = await api(`/api/deploy/log?id=${id}`).catch(() => null);
+  if (!d) return panel('D', [h('div', { style: 'display: flex; gap: 16px' }, h('h2', { class: 'grow', id: 'side-title' }, 'No such deploy'), closeBtn())], h('div', { class: 'sbody' }), 'U');
+  const box = $('side').querySelector('.sbody');
+  logStick = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const head = h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' }, av('deployer', 'l'),
+    h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, `${d.targetName} ${d.env}: ${short(d.sha)}`),
+      h('p', { class: 'sub' }, `${{ ok: 'Deployed', failed: 'Failed', stopped: 'Stopped', running: 'Running' }[d.status]}, ${when(d.at)}${d.end ? `, took ${secs(d.end - d.at)}` : ''}. Started by ${d.by === 'you' ? 'you' : d.by === 'auto' ? 'a merge' : 'a roll back'}.`)),
+    closeBtn());
+  return panel('D', head, h('div', { class: 'sbody' },
+    d.reason ? h('p', { class: 'enote', style: d.status === 'failed' ? 'background: var(--redbg); color: var(--redsub)' : '' }, h('b', {}, d.status === 'failed' ? 'Why it failed: ' : ''), d.reason) : null,
+    d.runUrl ? h('p', {}, h('a', { href: d.runUrl, target: '_blank', rel: 'noopener' }, 'The workflow run on GitHub ↗')) : null,
+    d.cause?.text ? h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, 'What the Deployer found'), md(d.cause.text),
+      d.cause.session ? cmdRow(`cd "${d.cause.cwd}" && claude --resume ${d.cause.session}`, 'continue in your terminal') : null) : null,
+    h('pre', { class: 'mono wire', style: 'white-space: pre-wrap; overflow-wrap: anywhere' }, d.log || 'Nothing logged yet.')), 'U');
+}
+
+// ---------- the deploy editor: opens over the Deploy page in the Deployer's colour ----------
+let ed = null; // { key, orig, draft, errors }
+const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+const urlOk = (u) => !u || /^https:\/\/\S+$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(u);
+function edCheck(t) {
+  const e = {};
+  if (!t.name.trim()) e.name = 'Give the target a name, like API or Web.';
+  else if ((dep?.targets || []).some((x) => x.id === slugify(t.name) && x.id !== ed.id)) e.name = 'Another target has this name.';
+  if (t.kind === 'command' && !t.command.trim()) e.command = 'Add the command that deploys, or switch to a GitHub workflow.';
+  if (t.kind === 'workflow' && !/^[\w./-]+\.ya?ml$/.test(t.workflow.trim())) e.workflow = 'The workflow’s file name in .github/workflows, like deploy.yml.';
+  if (!t.envs.length) e.envs = 'Add at least one environment.';
+  t.envs.forEach((x, j) => { if (!x.name.trim()) e[`envs.${j}`] = 'Name the environment.'; else if (t.envs.findIndex((y) => y.name.trim().toLowerCase() === x.name.trim().toLowerCase()) !== j) e[`envs.${j}`] = 'Two environments have this name.'; });
+  if (!urlOk(t.health.url.trim())) e['health.url'] = 'Start the URL with https://';
+  const w = Number(t.health.wait);
+  if (!Number.isInteger(w) || w < 5 || w > 900) e['health.wait'] = 'From 5 to 900 seconds.';
+  if (!urlOk(t.versionUrl.trim())) e.versionUrl = 'Start the URL with https://';
+  return e;
+}
+const FIELDS = ['name', 'kind', 'command', 'workflow', 'paths', 'envs', 'health', 'versionUrl', 'onFail'];
+const edChanges = () => FIELDS.filter((k) => JSON.stringify(ed.draft[k] ?? '') !== JSON.stringify(ed.orig[k] ?? ''));
+async function editorSide(id, tpl) {
+  dep ||= await api('/api/deploy');
+  const key = id ? `edit:${id}` : `new:${tpl}`;
+  if (ed?.key !== key) {
+    const cur = id ? dep.targets.find((x) => x.id === id)?.config : null;
+    if (id && !cur) return panel('D', [h('div', { style: 'display: flex; gap: 16px' }, h('h2', { class: 'grow', id: 'side-title' }, 'No such target'), closeBtn())], h('div', { class: 'sbody' }), 'U');
+    const base = structuredClone(cur || TEMPLATES[tpl] || TEMPLATES.blank);
+    base.command ??= ''; base.workflow ??= ''; base.versionUrl ??= ''; base.paths ??= []; base.health ??= { url: '', wait: 60 };
+    ed = { key, id, orig: structuredClone(cur ? base : { ...TEMPLATES.blank, name: '' }), draft: base, errors: {}, shown: false };
+    if (!cur) ed.orig = { name: '' }; // a new target counts every field as a change
+  }
+  const wrap = h('div', { class: 'side-ed', style: 'display: contents' });
+  const draw = () => wrap.replaceChildren(...editorBody());
+  // Redraws the form and puts focus, and the caret, back where they were.
+  ed.redraw = (focus) => {
+    const a = document.activeElement, at = focus || a?.dataset?.f, sel = !focus && a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+    const scroll = wrap.querySelector('.sbody')?.scrollTop;
+    ed.drawing = true; // removing the focused field fires its blur: don't redraw again for that
+    draw();
+    ed.drawing = false;
+    if (scroll) wrap.querySelector('.sbody').scrollTop = scroll;
+    const el = at && wrap.querySelector(`[data-f="${at}"]`);
+    if (el) { el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(...sel); } catch {} }
+  };
+  // Leaving a field shows its error, once focus has landed on the next one.
+  ed.later = () => { if (!ed.drawing) setTimeout(() => ed?.redraw(), 0); };
+  draw();
+  const head = h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' }, av('deployer', 'l'),
+    h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, ed.id ? `Edit ${ed.orig.name}` : 'Add a target'), h('p', { class: 'sub' }, `Saved to factory.json in ${board.repo}`)), closeBtn());
+  return panel('D', head, wrap, 'U');
+}
+function editorBody() {
+  const t = ed.draft, err = ed.shown ? edCheck(t) : ed.errors;
+  const errEl = (k) => (err[k] ? h('span', { class: 'ferr' }, err[k]) : null);
+  const set = (path, v, redraw = false) => {
+    const ks = path.split('.');
+    let o = t;
+    for (const k of ks.slice(0, -1)) o = o[k];
+    o[ks.at(-1)] = v;
+    if (redraw) ed.redraw(); else paintBar();
+  };
+  const input = (f, attrs = {}) => h(attrs.multi ? 'textarea' : 'input', { class: `inp ${err[f] ? 'bad' : ''} ${attrs.mono ? 'mono' : ''}`, 'data-f': f, id: `ed-${f}`, value: attrs.multi ? null : f.split('.').reduce((o, k) => o[k], t),
+    placeholder: attrs.ph || '', rows: attrs.multi ? Math.max(2, String(f.split('.').reduce((o, k) => o[k], t)).split('\n').length) : null, inputmode: attrs.num ? 'numeric' : null, spellcheck: 'false',
+    oninput: (e) => set(f, attrs.num ? e.target.value.replace(/\D/g, '') && Number(e.target.value.replace(/\D/g, '')) : e.target.value),
+    onblur: () => { if (ed.shown) ed.later(); } }, attrs.multi ? f.split('.').reduce((o, k) => o[k], t) : null);
+  const field = (f, label, control, help) => h('div', { class: 'fld' }, h('label', { for: `ed-${f}` }, label), control, errEl(f) || (help ? h('span', { class: 'help' }, help) : null));
+  const chipIn = h('input', { 'data-f': 'paths', 'aria-label': 'Add a path', placeholder: t.paths.length ? 'Add a path' : 'Every change counts. Add a path, like api/**', onkeydown: (e) => {
+    if ((e.key === 'Enter' || e.key === ',') && e.target.value.trim()) { e.preventDefault(); set('paths', [...t.paths, e.target.value.trim()], true); }
+    if (e.key === 'Backspace' && !e.target.value && t.paths.length) set('paths', t.paths.slice(0, -1), true);
+  }, onblur: (e) => { if (e.target.value.trim()) set('paths', [...t.paths, e.target.value.trim()], true); } });
+  const move = (j, d) => { const a = [...t.envs]; [a[j], a[j + d]] = [a[j + d], a[j]]; a.forEach((x, k) => { if (k) x.auto = false; }); set('envs', a, true); };
+  const envRow = (x, j) => {
+    const prod = /^prod/i.test(x.name), first = j === 0;
+    return h('div', { class: 'stack', style: 'gap: 4px' }, h('div', { class: 'envrow', style: err[`envs.${j}`] ? 'box-shadow: inset 0 0 0 3px var(--red)' : '' },
+      h('div', { class: 'grow', style: 'display: flex; flex-direction: column' },
+        h('input', { value: x.name, 'data-f': `env${j}`, 'aria-label': `Environment ${j + 1} name`, placeholder: 'Name it, like staging', oninput: (e) => { x.name = e.target.value; paintBar(); }, onblur: () => ed.later() }),
+        h('span', { class: 'sub' }, first && !prod ? (x.auto ? 'Deploys by itself after every merge' : 'Deploys when you press Deploy') : prod ? 'Asks you first. Production can’t deploy by itself.' : 'Asks you first, then gets what the one before runs')),
+      first && !prod ? h('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': String(!!x.auto), 'aria-label': 'Deploy by itself after every merge', onclick: () => { x.auto = !x.auto; ed.redraw(); } })
+        : h('span', { class: 'sub', title: 'Asks you first' }, ic('lock', 20)),
+      h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Move up', disabled: first, onclick: () => move(j, -1) }, ic('up', 16)),
+      h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Move down', disabled: j === t.envs.length - 1, onclick: () => move(j, 1) }, ic('down', 16)),
+      t.envs.length > 1 ? h('button', { class: 'iconbtn', type: 'button', 'aria-label': `Remove ${x.name || 'this environment'}`, onclick: () => set('envs', t.envs.filter((_, k) => k !== j), true) }, ic('x', 16)) : null),
+    errEl(`envs.${j}`));
+  };
+  return [h('div', { class: 'sbody ded' },
+    h('div', { style: 'display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr); gap: 14px; align-items: start' },
+      field('name', 'Name', input('name', { ph: 'API' })),
+      h('div', { class: 'fld' }, h('span', { class: 'lbl2' }, 'How it ships'), h('div', { class: 'segc', role: 'group', 'aria-label': 'How it ships' },
+        [['command', 'Run a command'], ['workflow', 'Start a GitHub workflow']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(t.kind === k), onclick: () => set('kind', k, true) }, l))))),
+    h('div', { class: 'fld' }, h('label', { for: 'ed-paths' }, 'Changes that count'),
+      h('div', { class: 'chips', onclick: (e) => { if (e.target === e.currentTarget) chipIn.focus(); } }, t.paths.map((p, j) => h('span', { class: 'pchip' }, p, h('button', { type: 'button', 'aria-label': `Remove ${p}`, onclick: () => set('paths', t.paths.filter((_, k) => k !== j), true) }, '✕'))), chipIn),
+      h('span', { class: 'help' }, 'Only merges touching these paths count as waiting, and only they start a deploy by themselves. Empty: every merge counts.')),
+    t.kind === 'command'
+      ? field('command', 'Command', input('command', { mono: true, multi: true, ph: 'npm run deploy -- --env {env}' }), `{env} becomes the environment’s name and {sha} the commit. Runs in a clean copy of ${dep.base} at that commit${board ? '' : ''}; one step per line.`)
+      : field('workflow', 'Workflow file', input('workflow', { mono: true, ph: 'deploy.yml' }), 'Started with workflow_dispatch and two inputs, environment and sha. Factory follows the run until it ends.'),
+    h('div', { class: 'fld' }, h('span', { class: 'lbl2' }, 'Environments, in order'), t.envs.map(envRow), errEl('envs'),
+      h('button', { class: 'addt', type: 'button', style: 'padding: 8px 14px', onclick: () => { set('envs', [...t.envs, { name: '', auto: false }], true); ed.redraw(`env${t.envs.length - 1}`); } }, ic('plus', 18), 'Add an environment')),
+    h('div', { style: 'display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 200px); gap: 12px; align-items: start' },
+      field('health.url', 'Health check', input('health.url', { mono: true, ph: 'https://api.example.com/health' })),
+      field('health.wait', 'Wait up to', input('health.wait', { num: true }), 'seconds'),
+      h('div', { class: 'fld' }, h('label', { for: 'ed-onFail' }, 'If it fails'), h('select', { class: 'inp', id: 'ed-onFail', 'data-f': 'onFail', onchange: (e) => set('onFail', e.target.value) },
+        [['rollback', 'Roll back, tell me'], ['stop', 'Stop, tell me']].map(([v, l]) => h('option', { value: v, selected: t.onFail === v }, l))))),
+    h('span', { class: 'help', style: 'margin-top: -8px' }, '{env} works in both URLs. Empty: no health check.'),
+    field('versionUrl', 'Version URL', input('versionUrl', { mono: true, ph: 'https://api.example.com/version' }), 'Optional. What it answers is shown as each environment’s version; without it, Factory shows the commit it deployed.'),
+    ed.id ? h('div', {}, h('button', { class: 'link', type: 'button', style: 'color: var(--red)', onclick: removeTarget }, `Remove ${ed.orig.name}`)) : null),
+  h('div', { class: 'savebar', id: 'edbar' })].map((x) => (paintBar(x), x));
+}
+function paintBar(el = $('edbar')) {
+  if (!el || el.id !== 'edbar') return;
+  const err = ed.shown ? edCheck(ed.draft) : ed.errors, n = Object.keys(err).length, ch = edChanges().length;
+  el.classList.toggle('bad', !!n);
+  el.replaceChildren(h('b', {}, n ? `Fix ${plural(n, 'field')} to save` : ch ? `${plural(ch, 'unsaved change')}` : 'No changes yet'), h('span', { class: 'grow' }),
+    h('button', { class: 'btn two', type: 'button', onclick: () => { ed = null; $('side').close(); } }, ch ? 'Discard changes' : 'Close'),
+    h('button', { class: 'btn', type: 'button', disabled: !ch || !!n, onclick: saveTarget }, 'Save changes'));
+}
+async function saveTarget() {
+  ed.shown = true;
+  const e = edCheck(ed.draft);
+  if (Object.keys(e).length) return ed.redraw();
+  const t = { ...ed.draft, name: ed.draft.name.trim(), envs: ed.draft.envs.map((x) => ({ name: x.name.trim(), auto: !!x.auto })), health: { url: ed.draft.health.url.trim(), wait: Number(ed.draft.health.wait) } };
+  const all = dep.targets.map((x) => x.config);
+  const list = ed.id ? all.map((x) => (x.id === ed.id ? { ...t, id: ed.id } : x)) : [...all, t];
+  const r = await fetch('/api/deploy/targets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ targets: list }) });
+  const data = await r.json();
+  if (!r.ok) {
+    const i = ed.id ? all.findIndex((x) => x.id === ed.id) : all.length;
+    ed.errors = Object.fromEntries(Object.entries(data.errors || {}).filter(([k]) => k.startsWith(`${i}.`)).map(([k, v]) => [k.slice(String(i).length + 1), v]));
+    ed.shown = false;
+    flash(data.error);
+    return ed.redraw();
+  }
+  const saved = ed.id ? data.targets.find((x) => x.id === ed.id) || data.targets.find((x) => x.name === t.name) : data.targets.at(-1);
+  ed = null;
+  dep = null;
+  flash(`Saved ${saved.name}.`);
+  location.hash = `#/deploy/${saved.id}`;
+}
+async function removeTarget() {
+  if (!(await confirmBox(`Remove ${ed.orig.name} from factory.json? Its deploy history stays.`, 'Remove it', 'Keep it'))) return;
+  const list = dep.targets.map((x) => x.config).filter((x) => x.id !== ed.id);
+  await api('/api/deploy/targets', { targets: list });
+  flash(`Removed ${ed.orig.name}.`);
+  ed = null;
+  location.hash = '#/deploy';
+}
+
+// ---------- Activity: everything the crew and you did, newest first ----------
+let actFilter = 'all';
+const WHO = { planner: 'P', builder: 'B', reviewer: 'R', verifier: 'V', deployer: 'D', you: 'Y', factory: 'F' };
+async function activityPage() {
+  const all = await api('/api/activity');
+  const FILTERS = [['all', 'Everything'], ['decision', 'Your decisions'], ['deploy', 'Deploys'], ['error', 'Errors']];
+  const list = all.filter((e) => actFilter === 'all' || (actFilter === 'deploy' ? e.who === 'deployer' || e.kind === 'deploy' : e.kind === actFilter));
+  const rows = [];
+  let day = '';
+  for (const e of list) {
+    const d = new Date(e.at), label = when(e.at).replace(/ \d\d:\d\d.*$/, '').replace(/^./, (c) => c.toUpperCase());
+    if (label !== day) { day = label; rows.push(h('div', { class: 'daysep' }, label)); }
+    const who = WHO[e.who] || 'F';
+    rows.push(h('div', { class: 'frow' }, h('span', { class: 'tm' }, clock(d)),
+      h('span', { class: `av ${who}`, title: AGENT[e.who]?.name || 'Factory', 'aria-label': AGENT[e.who]?.name || 'Factory' }, who),
+      h('span', { style: e.kind === 'error' ? 'color: var(--red); font-weight: 700' : '' }, e.text),
+      typeof e.ref === 'number' ? h('a', { class: 'ticket', href: `#/card/${e.ref}`, title: e.title }, e.code || `#${e.ref}`)
+        : e.ref ? h('a', { class: 'chipD', href: `#/deploy/${e.ref}` }, e.target || e.ref) : h('span')));
+  }
+  const today = all.filter((e) => new Date(e.at).toDateString() === new Date().toDateString()).length;
+  return h('div', { class: 'pagein', style: 'max-width: 1100px' },
+    h('div', { class: 'phead2' }, h('div', {}, h('h2', {}, 'Activity'), h('p', {}, `Everything the crew and you did, newest first. ${today ? `${plural(today, 'thing')} happened today.` : 'Nothing yet today.'}`)), h('span', { class: 'grow' }),
+      h('div', { class: 'filters', role: 'group', 'aria-label': 'Show' }, FILTERS.map(([k, l]) => h('button', { class: 'fpill', type: 'button', 'aria-pressed': String(actFilter === k), onclick: () => { actFilter = k; pageKey = null; render(); } }, l)))),
+    rows.length ? h('div', { class: 'plate feed lift' }, rows)
+      : h('div', { class: 'notice', style: 'margin: 0' }, h('div', { class: 'nh' }, h('span', { class: 'tabc' }, actFilter === 'all' ? 'Nothing yet' : 'Nothing here')),
+        h('h2', {}, actFilter === 'all' ? 'The crew hasn’t done anything yet' : `No ${FILTERS.find(([k]) => k === actFilter)[1].toLowerCase()} yet`),
+        h('p', {}, actFilter === 'all' ? 'Start a card from the Inbox, or turn Auto on. Plans, PRs, your answers and deploys show up here as they happen.' : 'Pick Everything to see the rest.')));
+}
+
+// ---------- Settings: editable, saved to factory.json ----------
+let setBase = null, setDraft = {}, setErrors = {};
+const SECTIONS = [['repo', 'repo', 'Repository'], ['crew', 'crew', 'Crew'], ['checks', 'check', 'Checks'], ['deploy', 'deploy', 'Deploy targets'], ['limits', 'coins', 'Budget and limits'], ['device', 'bell', 'This device']];
+const getS = (k) => (k in setDraft ? setDraft[k] : k.startsWith('crew.') ? (() => { const [, n, f] = k.split('.'); return setBase.crew.find((a) => a.name === n)[f]; })() : setBase[k]);
+const baseS = (k) => { const d = setDraft; setDraft = {}; const v = getS(k); setDraft = d; return v; };
+const sChanged = () => Object.keys(setDraft).filter((k) => JSON.stringify(setDraft[k]) !== JSON.stringify(baseS(k)));
+async function settingsPage(section = 'repo') {
+  setBase ||= await api('/api/settings');
+  if (!SECTIONS.some(([k]) => k === section)) section = 'repo';
+  const set = (k, v) => { setDraft[k] = v; delete setErrors[k]; paintSetBar(); document.querySelector(`[data-s="${k}"]`)?.classList.toggle('changed', JSON.stringify(v) !== JSON.stringify(baseS(k))); };
+  const ctl = (k, kind = 'text', opts = {}) => {
+    const v = getS(k), cls = `inp ${JSON.stringify(v) !== JSON.stringify(baseS(k)) ? 'changed' : ''} ${setErrors[k] ? 'bad' : ''} ${opts.mono ? 'mono' : ''}`;
+    if (kind === 'select') return h('select', { class: cls, 'data-s': k, id: `s-${k}`, onchange: (e) => set(k, e.target.value) }, opts.options.map(([o, l]) => h('option', { value: o, selected: v === o }, l)));
+    if (kind === 'lines') return h('textarea', { class: cls, 'data-s': k, id: `s-${k}`, rows: Math.max(2, (v || []).length + 1), spellcheck: 'false', oninput: (e) => set(k, e.target.value.split('\n').map((x) => x.trim()).filter(Boolean)) }, (v || []).join('\n'));
+    if (kind === 'area') return h('textarea', { class: cls, 'data-s': k, id: `s-${k}`, rows: 3, oninput: (e) => set(k, e.target.value) }, v || '');
+    return h('input', { class: cls, 'data-s': k, id: `s-${k}`, value: v ?? '', placeholder: opts.ph || '', inputmode: opts.num ? 'decimal' : null, spellcheck: 'false',
+      oninput: (e) => set(k, opts.num ? (e.target.value.trim() === '' ? (opts.empty ?? '') : Number(e.target.value)) : e.target.value) });
+  };
+  const fld = (k, label, control, help) => h('div', { class: 'fld' }, h('label', { for: `s-${k}` }, label), control, setErrors[k] ? h('span', { class: 'ferr' }, setErrors[k]) : help ? h('span', { class: 'help' }, help) : null);
+  const s = setBase;
+  const forms = {
+    repo: () => [h('h3', {}, 'Repository'), h('p', { class: 'sub', style: 'margin-top: -10px; font-size: 15px' }, `${s.repo}, served on port ${s.port}. To serve another repo, run Factory in its clone: one board per repo.`),
+      fld('base', 'Base branch', ctl('base', 'text', { mono: true }), 'Every story starts from it and merges into it; deploys ship it.'),
+      fld('inboxLabel', 'Inbox label', ctl('inboxLabel', 'text', { ph: 'Every open issue' }), 'Only issues with this label reach the Inbox. Empty: every open issue.')],
+    crew: () => [h('h3', {}, 'Crew'), h('p', { class: 'sub', style: 'margin-top: -10px; font-size: 15px' }, 'Which model each agent uses, and how hard it thinks. A bigger model or more effort costs more per story. The next session an agent starts uses the change.'),
+      h('div', { class: 'arow sub', style: 'padding: 0' }, h('span', {}, 'Agent'), h('span', {}, 'Model'), h('span', {}, 'Effort')),
+      s.crew.map((a) => h('div', { class: 'arow' }, h('div', { style: 'display: flex; align-items: center; gap: 12px' }, av(a.name), h('b', {}, AGENT[a.name].name)),
+        ctl(`crew.${a.name}.model`, 'select', { options: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']] }),
+        ctl(`crew.${a.name}.effort`, 'select', { options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] })))],
+    checks: () => [h('h3', {}, 'Checks'),
+      fld('setup', 'Setup', ctl('setup', 'text', { mono: true, ph: 'npm ci' }), 'Runs in each new worktree, and before a deploy command.'),
+      fld('verify', 'Verify commands', ctl('verify', 'lines', { mono: true }), 'One per line. Every one must pass before a PR moves on.'),
+      fld('devServer', 'Dev server', ctl('devServer', 'text', { mono: true, ph: 'npm run dev' }), 'The Verifier starts it to check screens. Empty: no screens to check.')],
+    deploy: () => [h('h3', {}, 'Deploy targets'), h('p', { class: 'sub', style: 'margin-top: -10px; font-size: 15px' }, 'Each target is edited from the Deploy page.')],
+    limits: () => [h('h3', {}, 'Budget and limits'),
+      fld('dailyBudgetUsd', 'Daily budget, in dollars', ctl('dailyBudgetUsd', 'text', { num: true, empty: null, ph: 'No limit' }), `Auto stops taking new cards past it. Spent today: $${board.spentToday.toFixed(2)}.`),
+      fld('maxFixRounds', 'Fix rounds', ctl('maxFixRounds', 'text', { num: true }), 'How often review and verify can send a card back before it stops for you.'),
+      fld('permissionMode', 'What agents may do without asking', ctl('permissionMode', 'select', { options: [['auto', 'Auto: safe actions, ask for risky ones'], ['acceptEdits', 'Accept edits'], ['bypassPermissions', 'Everything']] }), 'Agents run unattended, so a question waits until you answer it on the card.'),
+      fld('highImpact', 'High impact means', ctl('highImpact', 'area'), 'Plans that touch these wait for your approval.')],
+    device: () => {
+      const perm = 'Notification' in window ? Notification.permission : 'denied', on = perm === 'granted' && localStorage.getItem('factory-notify') !== 'off';
+      return [h('h3', {}, 'This device'), h('p', { class: 'sub', style: 'margin-top: -10px; font-size: 15px' }, 'Kept in this browser, not in factory.json.'),
+        h('div', { class: 'envrow', style: 'background: var(--well)' }, h('div', { class: 'grow' }, h('b', {}, 'Notifications'), h('span', { class: 'sub', style: 'display: block' }, perm === 'denied' ? 'Blocked: allow them in the browser’s site settings.' : 'A desktop notice when something lands on your desk.')),
+          h('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': 'Notifications', disabled: perm === 'denied', onclick: async () => { await toggleNotify(); pageKey = null; render(); } })),
+        h('div', { class: 'envrow', style: 'background: var(--well)' }, h('div', { class: 'grow' }, h('b', {}, 'Dark theme'), h('span', { class: 'sub', style: 'display: block' }, 'Or press T anywhere.')),
+          h('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': String(document.documentElement.classList.contains('dark')), 'aria-label': 'Dark theme', onclick: () => { toggleTheme(); pageKey = null; render(); } }))];
+    },
+  };
+  let body = forms[section]();
+  if (section === 'deploy') {
+    dep ||= await api('/api/deploy').catch(() => ({ targets: [] }));
+    body = [...body, h('div', { class: 'plate', style: 'flex-direction: column; overflow: hidden; border-radius: 18px; background: var(--well)' }, dep.targets.map((t) =>
+      h('a', { class: 'mrow', href: `#/deploy/${t.id}/edit` }, h('span', { class: 'tico' }, ic(TICO(t), 20)), h('div', { class: 'grow' }, h('b', {}, t.name),
+        h('div', { class: 'sub' }, `${t.kind === 'workflow' ? t.workflow : t.command.split('\n')[0]}. ${t.envs.map((e) => e.name).join(', then ')}.`)), ic('chev', 20))),
+      h('a', { class: 'mrow', href: '#/deploy/new/blank' }, h('span', { class: 'tico c-D' }, ic('plus', 20)), h('b', { class: 'grow' }, 'Add a target')))];
+  }
+  const nav = h('nav', { class: 'snav', 'aria-label': 'Settings' }, SECTIONS.map(([k, i, l]) => {
+    const n = Object.keys(setDraft).filter((x) => (k === 'crew' ? x.startsWith('crew.') : (SEC_OF[x] === k)) && JSON.stringify(setDraft[x]) !== JSON.stringify(baseS(x))).length;
+    return h('a', { href: `#/settings/${k}`, 'aria-current': k === section ? 'page' : null }, ic(i, 20), l, n ? h('span', { class: 'count' }, n) : null);
+  }));
+  return h('div', { class: 'pagein', style: 'max-width: 1100px; padding-bottom: 80px' },
+    h('div', { class: 'phead2' }, h('div', {}, h('h2', {}, 'Settings'), h('p', {}, `Everything here is saved to factory.json in ${s.repo}, so the whole team gets it once you commit it.`))),
+    h('div', { class: 'set' }, nav, h('div', { class: 'plate sform lift', style: 'flex-direction: column' }, body)),
+    h('div', { class: 'savebar pagebar', id: 'setbar', hidden: true }));
+}
+const SEC_OF = { base: 'repo', inboxLabel: 'repo', setup: 'checks', verify: 'checks', devServer: 'checks', dailyBudgetUsd: 'limits', maxFixRounds: 'limits', permissionMode: 'limits', highImpact: 'limits' };
+function describeChange(k) {
+  const v = getS(k);
+  if (k.startsWith('crew.')) { const [, n, f] = k.split('.'); return `${AGENT[n].name} uses ${f === 'model' ? v[0].toUpperCase() + v.slice(1) : `${v} effort`}`; }
+  const names = { base: 'base branch', inboxLabel: 'Inbox label', setup: 'setup', verify: 'verify commands', devServer: 'dev server', dailyBudgetUsd: 'daily budget', maxFixRounds: 'fix rounds', permissionMode: 'permissions', highImpact: 'high impact' };
+  return k === 'dailyBudgetUsd' ? (v == null ? 'No daily budget' : `Daily budget $${v}`) : k === 'maxFixRounds' ? `${v} fix rounds` : `New ${names[k] || k}`;
+}
+function paintSetBar() {
+  const bar = $('setbar');
+  if (!bar) return;
+  const ch = sChanged(), n = Object.keys(setErrors).length;
+  bar.hidden = !ch.length && !n;
+  bar.classList.toggle('bad', !!n);
+  bar.replaceChildren(h('b', {}, n ? `Fix ${plural(n, 'field')} to save` : ch.length === 1 ? `1 unsaved change: ${describeChange(ch[0])}` : `${ch.length} unsaved changes`),
+    !n && ch.length > 1 ? h('span', { class: 'sub' }, ch.map(describeChange).join(', ')) : null, h('span', { class: 'grow' }),
+    h('button', { class: 'btn two', type: 'button', onclick: () => { setDraft = {}; setErrors = {}; pageKey = null; render(); } }, 'Discard changes'),
+    h('button', { class: 'btn', type: 'button', disabled: !ch.length, onclick: saveSettings }, 'Save changes'));
+}
+async function saveSettings() {
+  const ch = sChanged(), body = {};
+  for (const k of ch) {
+    if (k.startsWith('crew.')) continue;
+    body[k] = setDraft[k];
+  }
+  if (ch.some((k) => k.startsWith('crew.'))) body.crew = Object.fromEntries(setBase.crew.map((a) => [a.name, { model: getS(`crew.${a.name}.model`), effort: getS(`crew.${a.name}.effort`) }]));
+  const r = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) { setErrors = data.errors || {}; flash(data.error); pageKey = null; return render(); }
+  setBase = data; setDraft = {}; setErrors = {};
+  flash('Saved. The next story uses the new settings.');
+  pageKey = null;
+  render();
+}
+
+// ---------- Your turn: everything waiting on you, in one side menu ----------
+function turnSide() {
+  const mine = board.cards.filter(onDesk), stops = board.deploy?.stops || [];
+  const n = mine.length + stops.length;
+  const head = h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' }, av('you', 'l'),
+    h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, 'Your turn'),
+      h('p', { class: 'sub' }, n ? `${plural(n, 'thing')} ${n === 1 ? 'waits' : 'wait'} on you. The agents moved on to other cards meanwhile.` : 'Nothing waits on you.')), closeBtn());
+  const stopEl = (d) => navRow(`x${d.id}`, `#/deploy/${d.target}`,
+    h('span', { class: 'pill plate', style: 'align-items: center; gap: 12px; padding: 12px 16px 12px 24px' },
+      h('span', { class: 'grow' }, h('strong', { style: 'display: block; font-size: 18px; line-height: 1.25' }, `Deploy failed: ${d.targetName} ${d.env}`),
+        h('span', { class: 'sub cut', style: 'display: block; font-size: 14px' }, d.rolledBack === 'ok' ? `Rolled back. ${d.reason}` : d.reason)),
+      h('span', { class: 'ring', 'aria-hidden': 'true' }, '!')));
+  const body = h('div', { class: 'sbody' }, n
+    ? h('div', { class: 'stack', style: 'gap: 8px; margin-left: -16px' }, mine.map(deskEl), stops.map(stopEl))
+    : h('div', { class: 'stack', style: 'gap: 12px' }, h('p', { style: 'font-size: 18px' }, h('strong', {}, 'Nothing needs you.')),
+      h('p', { class: 'soft2' }, board.auto && board.budget != null && board.spentToday >= board.budget
+        ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way carry on; new ones start after midnight UTC.`
+        : 'The crew carries on. A plan to approve, a question, a PR to merge or a failed deploy lands here.')));
+  return panel('Y', head, body);
+}
+
+function keysSide() {
+  const rows = [['←↑↓→', 'Move the cursor over the crew, the cards and the lists'], ['Enter', 'Open what the cursor is on'], ['Esc', 'Close, or go back to the board'],
+    ['M', 'Open the Menu'], ['Y', 'Your turn'], ['1 – 4', 'Board, Epics, Deploy, Activity'], ['T', 'Switch between light and dark'], ['?', 'This list'],
+    ['Alt ↑↓', 'Move an Inbox card up or down'], ['N', 'A new issue on GitHub, when the Inbox is empty'], ['R', 'Try again, when the board didn’t load']];
+  return panel('', [h('div', { style: 'display: flex; align-items: flex-start; gap: 16px' }, h('div', { class: 'grow' }, h('h2', { id: 'side-title' }, 'Shortcuts'),
+    h('p', { class: 'sub' }, 'Every page works from the keyboard.')), closeBtn())],
+    h('div', { class: 'sbody' }, h('div', { class: 'shortcuts' }, rows.map(([k, t]) => [h('span', {}, h('kbd', { style: 'background: var(--well2); color: var(--ink)' }, k)), h('span', {}, t)]))), 'K');
+}
+
+// ---------- the Menu: a grid of tiles, each saying what is behind it right now ----------
+function tilesNow() {
+  const n = turnCount(), moving = board.cards.filter((c) => !['Inbox', 'Done'].includes(c.column)).length;
+  const busy = board.crew.filter((a) => a.card != null || a.job).length, epics = board.epics || [];
+  const dark = document.documentElement.classList.contains('dark');
+  const perm = 'Notification' in window ? Notification.permission : 'denied';
+  const muted = localStorage.getItem('factory-notify') === 'off';
+  const dep = board.deploy || {};
+  return [
+    { k: 'board', label: 'Board', c: 'c-ink', sub: moving ? `${plural(moving, 'story', 'stories')} moving` : 'Nothing moving', href: '#/' },
+    { k: 'epics', label: 'Epics', c: 'c-P', sub: epics.length ? `${plural(epics.length, 'epic')}` : 'None yet', href: '#/epics' },
+    { k: 'deploy', label: 'Deploy', c: 'c-D', sub: !dep.targets ? 'Set up a target' : dep.running ? 'Deploying now' : dep.waiting ? `${dep.waiting} to ship` : 'Up to date', href: '#/deploy', badge: dep.waiting, ink: true },
+    { k: 'you', label: 'Your turn', c: 'c-Y', sub: n ? `${plural(n, 'thing')} for you` : 'Nothing for you', href: '#/turn', badge: n },
+    { k: 'activity', label: 'Activity', c: 'c-V', sub: 'Everything, in order', href: '#/activity' },
+    { k: 'crew', label: 'Crew', c: 'c-R', sub: `${board.crew.length} agents, ${busy} busy`, href: '#/settings/crew' },
+    { k: 'settings', label: 'Settings', c: 'c-s', sub: 'factory.json', href: '#/settings' },
+    { k: 'coins', label: 'Usage', c: 'c-B', sub: board.budget != null ? `$${board.spentToday.toFixed(2)} of $${board.budget} today` : `$${board.spentToday.toFixed(2)} today`, href: '#/settings/limits' },
+    { k: 'bell', label: 'Notifications', c: 'c-s', sub: perm === 'denied' ? 'Blocked in this browser' : perm === 'granted' && !muted ? 'On on this device' : 'Off on this device', act: toggleNotify },
+    { k: dark ? 'sun' : 'moon', label: dark ? 'Light theme' : 'Dark theme', c: 'c-s', sub: 'Switch with T', act: toggleTheme },
+    { k: 'keys', label: 'Shortcuts', c: 'c-s', sub: 'All the keys', href: '#/keys' },
+    { k: 'repo', label: 'On GitHub', c: 'c-s', sub: board.repo, url: `https://github.com/${board.repo}` },
+  ];
+}
+const SAYS = { board: 'The crew and the stations, card by card.', epics: 'Ideas split into stories, and how far each got.', deploy: 'Ship merged work to each target.',
+  you: 'Plans to approve, questions, PRs to merge and failed deploys.', activity: 'Everything the crew and you did, newest first.', crew: 'Which model each agent uses, and how hard it thinks.',
+  settings: 'Checks, limits and deploy targets, saved to factory.json.', coins: 'What the crew spent today, and the daily budget.', bell: 'A desktop notice when something lands on your desk.',
+  moon: 'Switch to the dark theme.', sun: 'Switch to the light theme.', keys: 'Every key the board answers to.', repo: 'Open the repo’s issues and pull requests.' };
+let tileAt = null;
+function paintLauncher() {
+  const d = $('launcher'), list = tilesNow();
+  if (!list.some((t) => t.k === tileAt)) tileAt = turnCount() ? 'you' : list[0].k;
+  const tiles = list.map((t, i) => h(t.href || t.url ? 'a' : 'button', {
+    class: `tile ${t.k === tileAt ? 'on' : ''}`, style: `--i: ${i}`, 'data-k': t.k, href: t.href || t.url || null, type: t.act ? 'button' : null,
+    target: t.url ? '_blank' : null, rel: t.url ? 'noopener' : null,
+    onclick: (e) => { if (t.act) { e.preventDefault(); t.act(); paintLauncher(); } else d.close(); },
+    onmouseenter: () => moveTile(t.k), onfocus: () => moveTile(t.k, false),
+  }, h('span', { class: `disc ${t.c}` }, ic(t.k, 26)), h('b', {}, t.label), h('span', { class: 'sub' }, t.sub),
+    t.badge ? h('span', { class: `badge ${t.ink ? 'ink' : ''}` }, t.badge) : null));
+  const sel = list.find((t) => t.k === tileAt);
+  d.replaceChildren(h('div', { class: 'grab', 'aria-hidden': 'true' }),
+    h('div', { class: 'lhead' }, h('h2', { id: 'launch-title' }, 'Menu'), h('span', { class: 'ticket', style: 'font-size: 13px' }, board.repo), h('span', { class: 'grow' }),
+      h('button', { class: 'close', type: 'button', style: 'color: var(--sub)', onclick: () => d.close() }, h('kbd', { style: 'background: var(--well2); color: var(--ink)' }, 'Esc'), 'Close')),
+    h('div', { class: 'tiles', role: 'menu' }, tiles),
+    h('div', { class: 'lfoot' }, h('kbd', {}, '←↑↓→'), 'Move', h('kbd', {}, 'Enter'), 'Open', h('kbd', {}, 'M'), 'Opens this from any page', h('span', { class: 'grow' }),
+      h('span', { id: 'tilesays' }, `${sel.label}: ${SAYS[sel.k]}`)));
+}
+function moveTile(k, focus = true) {
+  tileAt = k;
+  const d = $('launcher');
+  d.querySelectorAll('.tile').forEach((t) => t.classList.toggle('on', t.dataset.k === k));
+  const t = tilesNow().find((x) => x.k === k);
+  if ($('tilesays')) $('tilesays').textContent = `${t.label}: ${SAYS[t.k]}`;
+  if (focus) d.querySelector(`.tile[data-k="${k}"]`)?.focus({ preventScroll: false });
+}
+function openMenu() {
+  if (!board) return;
+  if ($('side').open) $('side').close();
+  const d = $('launcher');
+  if (d.open) return d.close();
+  tileAt = null;
+  paintLauncher();
+  d.showModal();
+  d.querySelector('.tile.on')?.focus();
+  [$('menubtn'), $('menutab')].forEach((b) => b.setAttribute('aria-expanded', 'true'));
+}
+$('launcher').addEventListener('close', () => [$('menubtn'), $('menutab')].forEach((b) => b.setAttribute('aria-expanded', 'false')));
+$('launcher').addEventListener('click', (e) => { if (e.target === $('launcher')) $('launcher').close(); });
+$('launcher').addEventListener('keydown', (e) => {
+  const dir = DIRS[e.key];
+  if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); return $('launcher').close(); }
+  if (!dir) return;
+  e.preventDefault();
+  const tiles = [...$('launcher').querySelectorAll('.tile')], cols = getComputedStyle($('launcher').querySelector('.tiles')).gridTemplateColumns.split(' ').length;
+  const i = tiles.findIndex((t) => t.dataset.k === tileAt);
+  const j = Math.max(0, Math.min(tiles.length - 1, i + dir[0] + dir[1] * cols));
+  moveTile(tiles[j].dataset.k);
+});
+$('menubtn').onclick = openMenu;
+$('menutab').onclick = openMenu;
+
+// ---------- theme and notifications, from the Menu or a key ----------
+function paintTheme() {
+  const dark = document.documentElement.classList.contains('dark');
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#132F58' : '#E3EBF6';
+}
+function toggleTheme() {
+  const dark = document.documentElement.classList.toggle('dark');
+  localStorage.setItem('factory-theme', dark ? 'dark' : 'light');
+  paintTheme();
+  flash(dark ? 'Dark theme.' : 'Light theme.');
+}
+paintTheme();
+async function toggleNotify() {
+  if (!('Notification' in window)) return flash('This browser can’t show notifications.');
+  if (Notification.permission === 'default') {
+    const p = await Notification.requestPermission();
+    localStorage.removeItem('factory-notify');
+    flash(p === 'granted' ? 'Notifications are on on this device.' : 'Notifications stay off on this device.');
+  } else if (Notification.permission === 'denied') flash('Notifications are blocked: allow them in the browser’s site settings.');
+  else {
+    const off = localStorage.getItem('factory-notify') !== 'off';
+    localStorage.setItem('factory-notify', off ? 'off' : 'on');
+    flash(off ? 'Notifications are off on this device.' : 'Notifications are on on this device.');
+  }
+  if ($('launcher').open) paintLauncher();
+}
+function notify(n, text) {
+  if (!('Notification' in window) || Notification.permission !== 'granted' || localStorage.getItem('factory-notify') === 'off') return;
+  const c = board?.cards.find((x) => x.number === n);
+  const note = new Notification(`#${n} ${c?.title || ''}`, { body: text, tag: `factory-${n}`, icon: '/icon.svg' });
+  note.onclick = () => { window.focus(); location.hash = `#/card/${n}`; };
+}
+
+// ---------- keys that work from anywhere ----------
+document.addEventListener('keydown', (e) => {
+  if ($('side').open || $('confirm').open || $('launcher').open || $('dlg').open || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (e.target.closest('textarea,input,select,[contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  const go = { 1: '#/', 2: '#/epics', 3: '#/deploy', 4: '#/activity', y: '#/turn', '?': '#/keys' }[k];
+  if (go) { e.preventDefault(); location.hash = go; }
+  else if (k === 'm') { e.preventDefault(); openMenu(); }
+  else if (k === 't') toggleTheme();
+  else if (k === 'n' && board && !board.cards.length && !board.loadError) window.open(newIssueUrl(), '_blank', 'noopener');
+  else if (k === 'r' && board?.loadError) retry();
+});
 
 // ---------- routing and live updates ----------
 async function load() {
-  board = await api('/api/board');
+  try { board = await api('/api/board'); loadedAt = Date.now(); } catch { return; }
   if (!seen) { seen = Object.fromEntries(board.cards.map((c) => [c.number, c.column])); saveSeen(); }
   $('repo').textContent = board.repo;
-  const auto = $('auto');
-  auto.setAttribute('aria-pressed', board.auto);
-  auto.replaceChildren(h('span', { class: board.auto ? 'dot pulse' : 'dot off' }), board.auto ? 'Auto is on' : 'Auto is off');
-  const desk = board.cards.filter(onDesk).length;
-  document.title = desk ? `(${desk}) Factory` : 'Factory';
+  $('repo').href = `https://github.com/${board.repo}`;
+  $('auto').setAttribute('aria-checked', String(board.auto));
+  $('auto').title = board.auto ? 'Auto is on: the Planner takes the top Inbox card when it’s free' : 'Auto is off: cards start when you start them';
+  if ($('launcher').open) paintLauncher();
   await render();
 }
 
+// Pages take the board's place; side menus slide over whatever is showing.
+const PAGE = /^#\/(epics|epic\/\d+|deploy(?:\/[\w-]+)?|activity|settings(?:\/\w+)?)$/;
+const SIDE = /^#\/(?:card\/(\d+)|agent\/(\w+)|(turn|keys)|deploy\/([\w-]+)\/edit|deploy\/new\/(\w+)|deploy\/log\/(\w+))$/;
 async function render() {
   renderBoard();
-  const side = $('side');
-  // Epics are pages of their own, in place of the board. A card or agent opened from one slides over it, and closing goes back to it.
-  if (/^#\/ideas?\b/.test(location.hash)) return location.replace(location.hash.replace(/^#\/idea/, '#/epic')); // old links
-  const pg = location.hash.match(/^#\/epic\/(\d+)$|^#\/epics$/);
-  const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(settings)$/);
-  if (pg) {
+  const side = $('side'), hsh = location.hash;
+  if (/^#\/ideas?\b/.test(hsh)) return location.replace(hsh.replace(/^#\/idea/, '#/epic')); // old links
+  if (hsh === '#/settings/deploy') return location.replace('#/deploy');
+  if (PAGE.test(hsh)) {
     if (side.open) { openKey = null; openN = null; side.close(); }
-    const page = $('page'), same = pg[0] === pageKey, had = document.activeElement?.id;
-    pageKey = pg[0];
-    document.body.classList.add('paged');
-    page.hidden = false;
-    if (!same) { page.replaceChildren(pg[1] ? await epicPage(Number(pg[1])) : epicsPage()); page.scrollTop = 0; page.focus({ preventScroll: true }); }
-    else if (pg[1]) { const d = board.epics?.find((x) => x.number === Number(pg[1])); if (d) $('epicprogress')?.replaceWith(epicProgress(d)); }
-    else page.replaceChildren(epicsPage());
-    if (same && had) $(had)?.focus({ preventScroll: true });
-    return;
+    await showPage(hsh);
+    return paintAfter();
   }
-  if (!r) pageKey = null;
-  document.body.classList.toggle('paged', !!pageKey);
-  $('page').hidden = !pageKey;
+  const r = hsh.match(SIDE);
   if (!r) {
+    pageKey = null;
+    document.body.classList.remove('paged');
+    $('page').hidden = true;
     openKey = null; openN = null;
     if (side.open) side.close();
-    return;
+    return paintAfter();
   }
-  // Keep a half-written message or answer: refresh the side menu only when nothing is being typed there.
+  // A deploy editor or log opens over the Deploy page; a card or agent over whatever page was showing.
+  if (r[4] || r[5] || r[6]) { if (!pageKey?.startsWith('#/deploy')) await showPage(r[4] ? `#/deploy/${r[4]}` : '#/deploy'); else await showPage(pageKey); }
+  else if (pageKey) await showPage(pageKey);
+  // Keep half-written text: an open form isn't redrawn by live updates.
   const a = document.activeElement;
   const typing = side.open && side.contains(a) && a.tagName === 'TEXTAREA' && a.value;
-  if (typing && r[0] === openKey) return;
-  const same = r[0] === openKey;
+  const same = hsh === openKey;
+  if (same && (typing || r[4] || r[5])) return paintAfter();
   const scroll = same ? side.querySelector('.sbody')?.scrollTop : 0;
-  const el = r[1] ? await cardSide(Number(r[1])) : r[2] ? await agentSide(r[2]) : await settingsSide();
-  openKey = r[0];
+  const el = r[1] ? await cardSide(Number(r[1])) : r[2] ? await agentSide(r[2]) : r[3] === 'turn' ? turnSide() : r[3] === 'keys' ? keysSide()
+    : r[4] || r[5] ? await editorSide(r[4], r[5]) : await logSide(r[6]);
+  if (location.hash !== hsh) return; // moved on while it loaded
+  openKey = hsh;
   side.classList.toggle('fresh', !same);
   side.replaceChildren(el);
   const sbody = side.querySelector('.sbody');
   if (!side.open) { side.showModal(); side.focus(); }
   else if (!side.contains(document.activeElement)) side.focus();
-  if (same) sbody.scrollTop = scroll;
+  if (same && sbody) sbody.scrollTop = r[6] && logStick ? sbody.scrollHeight : scroll;
+  else if (r[6] && sbody) sbody.scrollTop = sbody.scrollHeight;
+  paintAfter();
+}
+function paintAfter() { paintNav(); paintKeys(); setCur(cur); }
+
+async function showPage(hsh) {
+  const page = $('page'), same = hsh === pageKey, had = document.activeElement?.id, scroll = page.scrollTop;
+  if (same && hsh.startsWith('#/settings')) return; // the form keeps what you typed
+  if (same && hsh.startsWith('#/epic/')) { const d = board.epics?.find((x) => `#/epic/${x.number}` === hsh); if (d) $('epicprogress')?.replaceWith(epicProgress(d)); return; }
+  const m = hsh.match(/^#\/(?:epic\/(\d+)|deploy\/?([\w-]+)?|(activity)|settings\/?(\w+)?|(epics))$/);
+  const el = m[1] ? await epicPage(Number(m[1])) : hsh.startsWith('#/deploy') ? await deployPage(m[2]) : m[3] ? await activityPage()
+    : hsh.startsWith('#/settings') ? await settingsPage(m[4]) : epicsPage();
+  if (!location.hash.startsWith(hsh.replace(/\/[\w-]+$/, '')) && !SIDE.test(location.hash)) return; // moved on while it loaded
+  pageKey = hsh;
+  document.body.classList.add('paged');
+  page.hidden = false;
+  page.replaceChildren(el);
+  if (!same) { page.scrollTop = 0; if (!$('side').open) page.focus({ preventScroll: true }); }
+  else { page.scrollTop = scroll; if (had) $(had)?.focus({ preventScroll: true }); }
 }
 
 $('side').addEventListener('close', () => {
-  if (/^#\/(card|agent|settings)/.test(location.hash)) location.hash = pageKey || '#/';
+  if (SIDE.test(location.hash)) location.hash = pageKey || '#/';
   $(`nav-${cur}`)?.focus({ preventScroll: true });
 });
 $('side').addEventListener('click', (e) => { if (e.target === $('side')) $('side').close(); });
-window.addEventListener('hashchange', () => { tab = 'session'; more = false; render(); });
+window.addEventListener('hashchange', () => {
+  tab = 'session'; more = false;
+  for (const d of ['launcher', 'dlg', 'confirm']) if ($(d).open) $(d).close();
+  render();
+});
 $('auto').onclick = () => api('/api/auto', { on: !board.auto }).then(() => {
   flash(board.auto ? 'Auto is off. The Planner won’t take new cards.' : 'Auto is on. The Planner takes the top Inbox card when free.');
   load();
 });
 
-// Two themes, light and dark, switched by hand.
-// The page you are on: Epics also while a card opened from an epic slides over it. The ink cursor slides to it.
+// The page you are on gets the ink cursor in the header track, and the filled tab on a phone.
 function paintNav() {
   const hsh = location.hash, menu = document.querySelector('.menu');
-  const at = /^#\/settings/.test(hsh) ? 'settings' : /^#\/epic/.test(hsh) || (pageKey && /^#\/(card|agent)/.test(hsh)) ? 'epics' : 'board';
+  const at = /^#\/(settings|keys)/.test(hsh) || (/^#\/turn/.test(hsh) && !pageKey) ? '' : /^#\/epic/.test(hsh) || pageKey?.startsWith('#/epic') ? 'epics'
+    : /^#\/deploy/.test(hsh) || pageKey?.startsWith('#/deploy') ? 'deploy' : /^#\/activity/.test(hsh) || pageKey?.startsWith('#/activity') ? 'activity'
+    : pageKey?.startsWith('#/settings') ? '' : 'board';
   const on = menu.querySelector(`[data-nav="${at}"]`);
   menu.querySelectorAll('a').forEach((a) => (a === on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  const cur = menu.querySelector('.navcur');
-  cur.style.width = `${on.offsetWidth}px`;
-  cur.style.transform = `translateX(${on.offsetLeft}px)`;
+  document.querySelectorAll('.tabbar a').forEach((a) => (a.dataset.tab === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  const c = menu.querySelector('.navcur');
+  c.style.opacity = on ? '1' : '0';
+  if (on) { c.style.width = `${on.offsetWidth}px`; c.style.transform = `translateX(${on.offsetLeft}px)`; }
 }
 addEventListener('resize', paintNav);
 document.fonts?.ready.then(() => { paintNav(); requestAnimationFrame(() => document.querySelector('.menu').classList.add('ready')); });
@@ -1289,42 +2331,43 @@ document.fonts?.ready.then(() => { paintNav(); requestAnimationFrame(() => docum
     a.addEventListener('mouseleave', () => { hov.style.opacity = '0'; });
   });
 })();
-const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
-const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
-function paintTheme() {
-  const dark = document.documentElement.classList.contains('dark');
-  $('theme').innerHTML = dark ? SUN : MOON;
-  $('theme').setAttribute('aria-label', dark ? 'Switch to light' : 'Switch to dark');
-  $('theme').title = dark ? 'Switch to light' : 'Switch to dark';
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#132F58' : '#E3EBF6';
-}
-$('theme').onclick = () => {
-  const btn = $('theme');
-  btn.classList.add('flip');
-  setTimeout(() => {
-    localStorage.setItem('factory-theme', document.documentElement.classList.toggle('dark') ? 'dark' : 'light');
-    paintTheme();
-    btn.classList.remove('flip');
-  }, 170);
-};
-paintTheme();
 
-// Notifications: a desktop notice when something lands on your desk.
-const notifyBtn = $('notify');
-if ('Notification' in window && Notification.permission === 'default') {
-  notifyBtn.hidden = false;
-  notifyBtn.onclick = async () => { await Notification.requestPermission(); notifyBtn.hidden = true; };
+// ---------- live updates, and what happens when the server goes away ----------
+let es, offT, backoff = 4, left = 0, loadedAt = 0;
+function paintOffline() {
+  $('offline').replaceChildren(ic('wifi', 20), h('span', { class: 'grow' }, left > 0
+    ? `Lost the connection to the factory server. Trying again in ${plural(left, 'second')}.` : 'Reconnecting to the factory server…'),
+    h('button', { class: 'link', type: 'button', onclick: connect }, 'Reconnect now'));
+  say(`Showing the board as of ${clock(loadedAt || Date.now())}. Changes wait until the server is back.`);
 }
-function notify(n, text) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const c = board?.cards.find((x) => x.number === n);
-  const note = new Notification(`#${n} ${c?.title || ''}`, { body: text, tag: `factory-${n}`, icon: '/icon.svg' });
-  note.onclick = () => { window.focus(); location.hash = `#/card/${n}`; };
+function lost() {
+  document.body.classList.add('offline');
+  $('offline').hidden = false;
+  left = backoff;
+  backoff = Math.min(backoff * 2, 30);
+  clearInterval(offT);
+  offT = setInterval(() => { left--; if (left <= 0) { clearInterval(offT); connect(); } paintOffline(); }, 1000);
+  paintOffline();
 }
-
-let pending;
-const es = new EventSource('/api/events');
-es.onmessage = (m) => {
+function connect() {
+  clearInterval(offT);
+  left = 0;
+  if (!$('offline').hidden) paintOffline();
+  es?.close();
+  es = new EventSource('/api/events');
+  es.onopen = () => {
+    if ($('offline').hidden) return;
+    backoff = 4;
+    document.body.classList.remove('offline');
+    $('offline').hidden = true;
+    flash('Back online.');
+    load();
+  };
+  es.onerror = () => { es.close(); lost(); };
+  es.onmessage = onMessage;
+}
+let pending, pendingPage;
+function onMessage(m) {
   const msg = JSON.parse(m.data);
   if (msg.type === 'event') {
     if (msg.n === openN) {
@@ -1350,10 +2393,14 @@ es.onmessage = (m) => {
       return;
     }
   }
+  // Deploy and activity news redraw their own page; everything else reloads the board.
+  if ((msg.type === 'deploy' && !pageKey?.startsWith('#/deploy') && !/^#\/deploy\/log/.test(location.hash)) || (msg.type === 'activity' && !pageKey?.startsWith('#/activity'))) return;
   clearTimeout(pending);
   pending = setTimeout(load, 400);
-};
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+renderLoading();
+connect();
 load();
 </script>
 </body>

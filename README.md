@@ -45,6 +45,8 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 
 - **Stations, not GitHub columns.** The columns are Inbox → Plan → Build → Review → Verify → Merge → Done. Card state lives in `.factory/`, not in a GitHub Project.
 - **Inbox:** every open issue (or only those with `inboxLabel`). It's sorted by a `P0`–`P3` label (`P1` or `priority:P1`); drag cards, or press Alt+↑/↓, to set your own order.
+- **The header:** Board, Epics, Deploy and Activity; **Your turn**; the **Auto** switch; and **Menu** (M), a launcher with every page, Settings, Usage, Notifications, the theme and the keys. On a phone the pages move to a tab bar at the bottom.
+- **When the board can't load** (gh not signed in, no network), it says what GitHub answered, with the command that fixes it and **Try again** (R). No new card starts until it loads. If the board loses the server, it keeps the last board, says so, and reconnects by itself.
 - **The crew:** each agent works on one card at a time, so up to four cards are in flight. A card that needs a busy agent waits its turn ("Waiting for the Builder").
 - **Auto** takes the top Inbox card whenever the Planner is free, until `dailyBudgetUsd` is spent.
 - **Your turn** (top right) holds everything waiting on you:
@@ -57,7 +59,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
   - **Interrupt and tell** stops that step and delivers the message now.
   - **Pause**, **Continue**, and **Open in terminal**, which copies `claude --resume <session>`.
 - **An agent** opens its own side menu: what it's doing now, what it follows (its prompt and the only tools, skill and servers it gets), and the cards in line for it.
-- **Keys:** arrow keys move one cursor over the crew, your turn and the cards, Enter opens, Esc closes. The bar at the bottom says what the cursor is on. Light and dark themes switch from the header.
+- **Keys:** arrow keys move one cursor over the crew, your turn and the cards, Enter opens, Esc closes. 1–4 open Board, Epics, Deploy and Activity, Y opens Your turn, M the menu, T the theme, ? every key. The bar at the bottom says what the cursor is on.
 - **Notifications:** turn them on once. You get a desktop notification whenever something lands on your desk. Install the board as an app from the browser's address bar for its own window and Dock icon.
 
 ## The pipeline
@@ -77,7 +79,22 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 - review questions
 - anything still failing after `maxFixRounds`
 
-The factory never merges or deploys.
+The factory never merges. It deploys only what you set up on the Deploy page, below.
+
+## Deploy
+
+**Deploy** ships merged work to each **target** (an API, a web app, infra). A target deploys with a shell command (`{env}` and `{sha}` are filled in; it runs in a clean checkout of that commit) or by starting a GitHub workflow with `environment` and `sha` inputs. It has an ordered list of environments: the first gets the latest merge on `base`, each later one gets what the one before runs.
+
+- **Auto:** only the first environment can deploy by itself after every merge, and never one named production. It's off until you turn it on, and it never makes an environment's first deploy.
+- **Ask first:** every other environment waits for you. The confirm box lists the merges that would ship and calls out database migrations.
+- **Health check:** after the deploy, the factory calls the health URL until it answers 2xx or the wait runs out. A failed deploy rolls back to what ran before (or stops, if the target says so), lands on **Your turn**, and the **Deployer** (Sonnet, low, read-only) can read the log and say what failed and what to do next.
+- **Edit** a target on its page, or start from a template (API, web app, infra). Each field is checked before it saves to `factory.json`.
+
+Every deploy keeps its steps and log in `.factory/deploys/`.
+
+## Settings and Activity
+
+**Settings** (from Menu) edits `factory.json` from the board: the repo's branch and commands, each agent's model and effort, the checks, the deploy targets, the budget and limits. A save shows what changed and lands in **Activity**, the log of everything the crew and you did, filterable by who.
 
 ## What each agent can use
 
@@ -89,6 +106,7 @@ Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effor
 | Builder | read, search, shell, write, web | `factory:build` | none |
 | Reviewer | read, search, shell, subagents (no editing, and neither can its subagents) | `factory:review` | none |
 | Verifier | read, search, shell, stop its own background tasks (no editing) | `factory:verify` | Playwright, a headless browser; screenshots go to `.factory/evidence/<n>/` |
+| Deployer | read, search, shell (no editing; it only explains a failed deploy) | none | none |
 
 Agents load the repo's own `CLAUDE.md` and `.claude/settings.json`, and nothing personal: none of your skills, plugins, hooks, MCP servers or memory. The browser is your installed Chrome.
 
@@ -96,11 +114,11 @@ The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`.
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `crew` (per-agent `model` and `effort`), and `deploy.targets`. All of it is editable in Settings.
 
 ## Not ported from Saolora's factory (yet)
 
-Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage and the post-deploy watch.
+Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage, and a watch beyond the health check after a deploy.
 
 ## Check
 
@@ -111,4 +129,5 @@ Later: a journey run across the stories of one feature once they all merge, and 
 - the tasks and QA matrix read from a spec
 - the evidence page, and that its screenshot route serves nothing outside the card's evidence folder
 - each agent's limits
+- that Settings and deploy targets refuse bad fields by name and save good ones, and that production asks first
 - the local-only guards (Host, Origin and JSON content type, since a message here runs an agent)

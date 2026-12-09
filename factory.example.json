@@ -2,12 +2,44 @@
   "repo": "your-user/your-repo",
   "base": "main",
   "setup": "npm ci",
-  "verify": ["npm run typecheck", "npm run lint", "npm test"],
+  "verify": [
+    "npm run typecheck",
+    "npm run lint",
+    "npm test"
+  ],
   "devServer": "npm run dev -- --port 5190",
   "inboxLabel": "",
   "highImpact": "data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts",
   "dailyBudgetUsd": 30,
   "permissionMode": "auto",
   "maxFixRounds": 2,
-  "port": 4400
+  "port": 4400,
+  "deploy": {
+    "targets": [
+      {
+        "name": "API",
+        "kind": "command",
+        "command": "./scripts/deploy.sh {env} {sha}",
+        "paths": [
+          "api/"
+        ],
+        "envs": [
+          {
+            "name": "staging",
+            "auto": false
+          },
+          {
+            "name": "production",
+            "auto": false
+          }
+        ],
+        "health": {
+          "url": "https://{env}.api.example.com/health",
+          "wait": 120
+        },
+        "versionUrl": "https://{env}.api.example.com/version",
+        "onFail": "rollback"
+      }
+    ]
+  }
 }

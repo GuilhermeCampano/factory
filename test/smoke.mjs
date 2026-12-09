@@ -48,7 +48,7 @@ try {
 
   let board = await (await fetch(`${url}/api/board`)).json();
   assert.deepEqual(board.columns, ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done']);
-  assert.deepEqual(board.crew.map((a) => a.name), ['planner', 'builder', 'reviewer', 'verifier']);
+  assert.deepEqual(board.crew.map((a) => a.name), ['planner', 'builder', 'reviewer', 'verifier', 'deployer']);
   const inbox = () => board.cards.filter((c) => c.column === 'Inbox').map((c) => c.number);
   assert.deepEqual(inbox(), [3, 1], 'Inbox sorted by priority label');
   assert.deepEqual(board.cards.find((c) => c.number === 1).waitsFor, [3], 'waits for open dependencies only (#99 is closed)');
@@ -81,13 +81,38 @@ try {
   assert.equal((await fetch(`${url}/api/auto`, { method: 'POST', body: '{"on":true}' })).status, 403, 'non-JSON posts refused');
   assert.equal((await fetch(`${url}/api/auto`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' })).status, 403, 'cross-site posts refused');
   assert.equal((await post('/api/message?n=1', { text: 'hi' })).status, 409, 'no agent to talk to yet');
-  // Each agent's limits: the Reviewer and Verifier never edit, only the Verifier has a browser, and each has only its own skill.
-  for (const [name, edits, mcp, skills] of [['planner', true, '', 'factory:plan'], ['builder', true, '', 'factory:build'], ['reviewer', false, '', 'factory:review'], ['verifier', false, 'playwright', 'factory:verify']]) {
+  // Each agent's limits: the Reviewer, Verifier and Deployer never edit, only the Verifier has a browser, and each has only its own skill.
+  for (const [name, edits, mcp, skills] of [['planner', true, '', 'factory:plan'], ['builder', true, '', 'factory:build'], ['reviewer', false, '', 'factory:review'], ['verifier', false, 'playwright', 'factory:verify'], ['deployer', false, '', '']]) {
     const head = fs.readFileSync(new URL(`../agents/${name}.md`, import.meta.url), 'utf8').split('---')[1];
     const field = (k) => (head.match(new RegExp(`^${k}:\\s*(.*)$`, 'm')) || [])[1] || '';
     assert.equal(/\b(Edit|Write)\b/.test(field('tools')), edits, `${name} edits`);
     assert.deepEqual([field('mcp'), field('skills')], [mcp, skills], name);
   }
+  // Settings: bad fields come back by name and nothing is written; a good save lands in factory.json and the activity log.
+  let r = await post('/api/settings', { maxFixRounds: 12, permissionMode: 'yolo', crew: { builder: { model: 'gpt' } }, base: '' });
+  assert.equal(r.status, 400);
+  assert.deepEqual(Object.keys((await r.json()).errors).sort(), ['base', 'crew.builder.model', 'maxFixRounds', 'permissionMode']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(proj, 'factory.json'), 'utf8')).maxFixRounds, cfg.maxFixRounds, 'a refused save writes nothing');
+  r = await post('/api/settings', { maxFixRounds: 3, crew: { builder: { model: 'sonnet' } } });
+  assert.equal(r.status, 200, await r.clone().text());
+  const saved = JSON.parse(fs.readFileSync(path.join(proj, 'factory.json'), 'utf8'));
+  assert.deepEqual([saved.maxFixRounds, saved.crew], [3, { builder: { model: 'sonnet' } }]);
+  const log = await (await fetch(`${url}/api/activity`)).json();
+  assert.ok(log.some((e) => e.who === 'you' && /Changed settings/.test(e.text)), 'the save is in the activity log');
+
+  // Deploy targets: checked field by field; production never deploys by itself, and it asks first.
+  r = await post('/api/deploy/targets', { targets: [{ name: '', kind: 'workflow', workflow: 'deploy', envs: [], health: { url: 'ftp://x', wait: 1 } }] });
+  assert.equal(r.status, 400);
+  assert.deepEqual(Object.keys((await r.json()).errors).sort(), ['0.envs', '0.health.url', '0.health.wait', '0.name', '0.workflow']);
+  r = await post('/api/deploy/targets', { targets: [{ name: 'API', command: 'echo ship {env}', envs: [{ name: 'production', auto: true }] }] });
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()).targets.map((t) => [t.id, t.kind, t.envs]), [['api', 'command', [{ name: 'production', auto: false }]]]);
+  const dv = await (await fetch(`${url}/api/deploy`)).json();
+  assert.deepEqual(dv.targets.map((t) => t.envs.map((e) => [e.name, e.asks, e.prod])), [[['production', true, true]]]);
+  assert.equal((await post('/api/deploy', { target: 'api', env: 'production' })).status, 400, 'production needs a confirm');
+  assert.equal((await post('/api/deploy', { target: 'api', env: 'nope', confirm: true })).status, 404);
+  assert.equal((await fetch(`${url}/api/deploy/log?id=nope`)).status, 404);
+  assert.equal((await fetch(`${url}/api/agent?name=deployer`)).status, 200, 'the Deployer is in the crew');
   console.log('smoke: ok');
 } finally {
   server.kill();
