@@ -67,10 +67,13 @@ export function mermaid(): string {
   for (const t of TRANSITIONS) {
     const inBox = boxed.get(t.from);
     if (inBox !== undefined && boxed.get(t.to) === inBox) continue;
-    if (groups.get(`${t.to}|${t.when}`)!.length > 1) continue;
+    if ((groups.get(`${t.to}|${t.when}`)?.length ?? 0) > 1) continue;
     lines.push(`  ${t.from} --> ${t.to}: ${t.when}`);
   }
-  boxes.forEach((g, i) => lines.push(`  box${String(i)} --> ${g[0]!.to}: ${g[0]!.when}`));
+  boxes.forEach((g, i) => {
+    const [t] = g;
+    if (t) lines.push(`  box${String(i)} --> ${t.to}: ${t.when}`);
+  });
   lines.push('  done --> [*]');
   return lines.join('\n');
 }
