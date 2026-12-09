@@ -89,7 +89,8 @@ Sort each group into one bucket:
 | **blocker** | `high` or `medium`, and the right fix is clear | the Builder fixes it |
 | **question** | `high` or `medium`, but the fix depends on what the owner wants (behaviour, copy, data) | the owner decides |
 | **nit** | `low` | posted on the PR; nobody has to act |
-| **deferred** | the problem was there before this change; or only `maybe-false` that would be `medium` or `high` if true; or the fix is in CLAUDE.md, AGENTS.md or another spec | listed in the walkthrough |
+| **pre-existing** | the problem was there before this change | listed in the walkthrough |
+| **deferred** | only `maybe-false` that would be `medium` or `high` if true; or the fix is in CLAUDE.md, AGENTS.md or another spec | listed in the walkthrough |
 
 A blocker names its file and line, what goes wrong, and the fix.
 
@@ -100,6 +101,6 @@ A gap in the tests alone, where the code does what the spec says but a test woul
 - Post each nit as its own PR comment starting with `Factory · review nit ·`: `gh pr comment <pr> --body …`.
 - If there are no blockers, post one PR comment starting with `Factory · walkthrough for the owner`. It covers:
   - what changed, in reading order, putting first what the owner must look at: logic, data, decisions, changed screenshots
-  - the deferred items, each with what would settle it
+  - the deferred and pre-existing items, each with what would settle it
   - any reviewer that failed, so a clean review isn't taken as complete
 - If all four reviewers came back with nothing real, say so in one line, naming any reviewer that failed.

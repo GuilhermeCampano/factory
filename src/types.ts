@@ -1,5 +1,6 @@
 // The records the factory reads and keeps, shared by every module.
 import type { EffortLevel, PermissionMode, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Finding } from './speclog.js';
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
@@ -96,6 +97,8 @@ export interface Card {
   sessions: Partial<Record<AgentName, string>>;
   /** One entry per agent session: its stage, when it ran, and what it cost (tokens: input, output and cache). */
   timeline: { stage: Stage; agent: AgentName; start: number; end: number; cost?: number; tokens?: number }[];
+  /** A review or fix round under way: written to the spec's Review log when the Builder's fix ends (src/history.ts). */
+  openRound?: OpenRound;
   /** The latest running total each agent session reported (the SDK's total is cumulative), so each dollar counts once. */
   costSeen?: Record<string, number>;
   fixRounds: number;
@@ -128,6 +131,10 @@ export interface State {
   spend: Record<string, number>;
   auto?: boolean;
 }
+export interface OpenRound {
+  reviewers: 'solo' | string[];
+  findings: Finding[];
+}
 /** The structured answer every agent gives at the end of a stage (see ANSWER). */
 export interface Answer {
   status: string;
@@ -141,6 +148,11 @@ export interface Answer {
   found?: string[];
   ran?: string[];
   excerpts?: unknown[];
+  /** The Reviewer's lenses (`solo`, or their names) and its findings, sorted into buckets. */
+  reviewers?: string[];
+  findings?: { bucket: string; text: string; where?: string }[];
+  /** The Builder's fix: the items it did not fix, by id, and why. */
+  rejected?: { id: string; why: string }[];
   questions?: Question[];
 }
 /** One line of a card's log, .factory/log/<n>.jsonl. */

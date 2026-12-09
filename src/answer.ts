@@ -43,6 +43,29 @@ export const ANSWER = {
         properties: { file: { type: 'string' }, why: { type: 'string' }, snippet: { type: 'string' } },
       },
     },
+    // The Reviewer: the lenses it ran (`solo` alone when it reviewed solo) and every finding it kept, by bucket.
+    reviewers: { type: 'array', items: { type: 'string' } },
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['bucket', 'text'],
+        properties: {
+          bucket: { type: 'string', enum: ['blocker', 'question', 'nit', 'deferred', 'pre-existing'] },
+          text: { type: 'string' },
+          where: { type: 'string' }, // file:line
+        },
+      },
+    },
+    // The Builder's fix: the items it chose not to fix, by their id, with the reason.
+    rejected: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'why'],
+        properties: { id: { type: 'string' }, why: { type: 'string' } },
+      },
+    },
     questions: {
       type: 'array',
       items: {
