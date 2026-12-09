@@ -1,0 +1,44 @@
+{
+  "meta": null,
+  "title": "Settings in one list (#2)",
+  "impact": "medium",
+  "impactReason": "Users see it on every visit.",
+  "why": "One list is easier to scan.",
+  "sections": {
+    "Why": "One list is easier to scan.\n\nA second paragraph that the card does not show.",
+    "Acceptance criteria": "- AC1 Given settings, when opened, then one list",
+    "Tasks": "- [x] 1 `src/settings.ts` – merge the two lists – one source\n- [ ] 2 `src/settings.css` – one column – fits a phone",
+    "QA matrix": "- [x] H1 one list → every setting in it (check: unit)\n- [ ] W1 n/a: no sign-in on this page\n- [ ] A1 keyboard order → top to bottom (check: e2e)"
+  },
+  "tasks": [
+    {
+      "done": true,
+      "text": "1 `src/settings.ts` – merge the two lists – one source"
+    },
+    {
+      "done": false,
+      "text": "2 `src/settings.css` – one column – fits a phone"
+    }
+  ],
+  "qa": [
+    {
+      "id": "H1",
+      "text": "one list → every setting in it",
+      "check": "unit",
+      "done": true
+    },
+    {
+      "id": "W1",
+      "text": "n/a: no sign-in on this page",
+      "check": "",
+      "done": false
+    },
+    {
+      "id": "A1",
+      "text": "keyboard order → top to bottom",
+      "check": "e2e",
+      "done": false
+    }
+  ],
+  "log": {}
+}

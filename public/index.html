@@ -2554,7 +2554,7 @@
         );
       }
 
-      // The spec's sections by heading.
+      // An epic brief's sections by heading (BOARD-07 moves the epic page onto the server's reader too).
       const sections = (t) =>
         Object.fromEntries(
           String(t || '')
@@ -2567,12 +2567,11 @@
         );
       // What you approve: the spec's own words on what changes, when it is done, its limits and what it assumed.
       function planBlock(c) {
-        const s = sections(c.specText),
-          m = c.specMeta,
-          // A v1 spec keeps its impact in the frontmatter; an older one in an `Impact:` line.
-          impact = m?.impact
-            ? `Impact: ${m.impact}.${m.impact_reason ? ` ${m.impact_reason}` : ''}`
-            : (c.specText || '').match(/^Impact:.*$/m)?.[0];
+        // The server reads the spec (src/spec.ts): its sections and its impact, v1 frontmatter or an older Impact line.
+        const s = c.plan?.sections || {},
+          impact = c.plan?.impact
+            ? `Impact: ${c.plan.impact}.${c.plan.impactReason ? ` ${c.plan.impactReason}` : ''}`
+            : '';
         const parts = [
           ['What changes', 'What changes'],
           ['Acceptance criteria', 'Done when'],

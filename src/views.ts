@@ -8,7 +8,7 @@ import { auto, live, state, today } from './state.js';
 import { epics, issues } from './github.js';
 import { inboxCards } from './loop.js';
 import { nextAllowed } from './snapshot.js';
-import { readFrontmatter } from './format.js';
+import { parseSpec, type QaCase, type Task } from './spec.js';
 import { specPath } from './pipeline.js';
 
 // ---------- what the page reads ----------
@@ -23,45 +23,17 @@ export const COLUMN: Record<Stage, string> = {
   done: 'Done',
 };
 
-// The planner's spec: "## Tasks" and "## QA matrix" are checklists; "## Why" is the summary.
 // The spec on the card's branch; once merged and its worktree is gone, the copy kept in the repo.
 export function readSpec(c: Card): string {
   const f = [path.join(c.worktree, specPath(c)), path.join(ROOT, specPath(c))].find((x) => fs.existsSync(x));
   return f ? fs.readFileSync(f, 'utf8') : '';
 }
 
-export interface Task {
-  text: string;
-  done: boolean;
-}
-export interface QaCase {
-  id: string;
-  text: string;
-  check: string;
-  done: boolean;
-}
-export function readTasks(c: Card): { tasks: Task[]; qa: QaCase[] } {
-  const out: { tasks: Task[]; qa: QaCase[] } = { tasks: [], qa: [] };
-  let section = '';
-  for (const line of readSpec(c).split('\n')) {
-    if (/^#+\s/.test(line)) section = /^#+\s*QA matrix/i.test(line) ? 'qa' : /^#+\s*Tasks/i.test(line) ? 'tasks' : '';
-    const m = section && line.match(/^\s*- \[([ xX])\]\s+(.*)$/);
-    if (!m) continue;
-    const done = m[1] !== ' ';
-    if (section === 'tasks') {
-      out.tasks.push({ text: m[2] ?? '', done });
-      continue;
-    }
-    const q = (m[2] ?? '').match(/^([A-Z]\d+)\s+(.*?)(?:\s*\(check:\s*([^)]+)\))?$/);
-    out.qa.push({ id: q?.[1] ?? '', text: q ? (q[2] ?? '') : (m[2] ?? ''), check: q?.[3] || '', done });
-  }
-  return out;
-}
-
-export function readProposal(c: Card): string {
-  const why = readSpec(c).match(/^##\s*Why\s*\n+([\s\S]*?)(?:\n##\s|$)/m);
-  return why ? (why[1]?.trim().split('\n\n')[0] ?? '') : '';
-}
+// The card's spec, read once per request by the one spec reader (src/spec.ts).
+export const readTasks = (c: Card): { tasks: Task[]; qa: QaCase[] } => {
+  const { tasks, qa } = parseSpec(readSpec(c));
+  return { tasks, qa };
+};
 
 export function summary(i: Item) {
   const c = state.cards[i.number];
@@ -158,13 +130,15 @@ export function cardView(n: number) {
   };
   if (!c) return { ...summary(i), ...about, tasks: [], qa: [], timeline: [] };
   const session = c.lastAgent && c.sessions[c.lastAgent];
+  const spec = parseSpec(readSpec(c));
   return {
     ...summary(i),
-    ...readTasks(c),
+    tasks: spec.tasks,
+    qa: spec.qa,
     change: c.change,
     spec: specPath(c),
     branch: c.branch,
-    proposal: readProposal(c) || c.summary || '',
+    proposal: spec.why || c.summary || '',
     timeline: c.timeline,
     evidence: c.evidence || '',
     evidencePage: !!readEvidence(n),
@@ -172,8 +146,8 @@ export function cardView(n: number) {
     verified: c.verified || '',
     lastAgent: c.lastAgent || null,
     ...about,
-    specText: readSpec(c),
-    specMeta: readFrontmatter(readSpec(c)).data,
+    // What the owner approves: the spec's sections and its impact (the board shows a few of them).
+    plan: { sections: spec.sections, impact: spec.impact, impactReason: spec.impactReason },
     diff: c.diff || null,
     resume: session ? `cd "${c.worktree}" && claude --resume ${session}` : null,
   };

@@ -210,3 +210,28 @@ test('the evidence the factory writes passes the evidence schema, and a bad case
   assert.equal(problems('{"format": 3}', { json: true })[0].rule, 'format/version');
   assert.equal(problems('{ nope', { json: true })[0].rule, 'format/json');
 });
+
+// ---------- one spec reader (FMT-04) ----------
+const { parseSpec } = await import('../dist/spec.js');
+const golden = path.join(import.meta.dirname, 'golden/spec');
+
+test('the spec reader gives the pinned output for each golden spec (UPDATE_GOLDEN=1 rewrites them)', () => {
+  const specs = fs.readdirSync(golden).filter((f) => f.endsWith('.md'));
+  assert.ok(specs.length >= 3);
+  for (const f of specs) {
+    const got = JSON.parse(JSON.stringify(parseSpec(fs.readFileSync(path.join(golden, f), 'utf8'))));
+    const want = path.join(golden, f.replace(/\.md$/, '.json'));
+    if (process.env.UPDATE_GOLDEN) fs.writeFileSync(want, JSON.stringify(got, null, 2) + '\n');
+    assert.deepEqual(got, JSON.parse(fs.readFileSync(want, 'utf8')), f);
+  }
+});
+
+test('the board reads specs only through the one reader', () => {
+  const views = fs.readFileSync('src/views.ts', 'utf8');
+  const board = fs.readFileSync('public/index.html', 'utf8');
+  for (const [name, src] of [
+    ['src/views.ts', views],
+    ['public/index.html', board],
+  ])
+    assert.doesNotMatch(src, /QA matrix\/|Tasks\/i|\^##\\s\*Why|\^Impact:/, `${name} still parses the spec itself`);
+});

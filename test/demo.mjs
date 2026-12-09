@@ -43,7 +43,8 @@ const card = (n, title, code, stage, extra = {}) => {
   fs.mkdirSync(path.join(w, 'docs/specs'), { recursive: true });
   fs.writeFileSync(
     path.join(w, 'docs/specs', `${change}.md`),
-    `# ${title} (#${n})\n\n## Why\n\nA reader finds what they want in fewer steps.\n\n## Tasks\n- [x] 1 \`a.ts\` – the route\n- [x] 2 \`b.ts\` – the list\n- [ ] 3 \`c.ts\` – receipts\n\n## QA matrix\n- [x] H1 the list shows (check: component)\n- [ ] B1 an empty cart can't pay (check: e2e)\n`,
+    `---\nformat: factory/spec@1\ncode: ${code}\nissue: '#${n}'\ntitle: ${title}\nimpact: ${extra.impact || 'medium'}\nimpact_reason: ${extra.impact === 'high' ? 'Money moves between accounts.' : 'Sellers see it on the dashboard.'}\nstatus: planned\nbaseline: '4f2c9e1'\nreview_round: 0\nupdated: 2026-12-09\n---\n` +
+      `# ${title} (#${n})\n\n## Why\n\nA reader finds what they want in fewer steps.\n\n## What changes\n\nOne list replaces the two, sorted by what is due first.\n\n## Boundaries\n- Always: amounts are integer cents.\n- Never: no change to how payouts are sent.\n\n## Acceptance criteria\n- AC1 Given two partners, when a payout runs, then each gets their share\n\n## Tasks\n- [x] 1 \`a.ts\` – the route\n- [x] 2 \`b.ts\` – the list\n- [ ] 3 \`c.ts\` – receipts\n\n## QA matrix\n- [x] H1 the list shows (check: component)\n- [ ] B1 an empty cart can't pay (check: e2e)\n`,
   );
   return {
     number: n,
