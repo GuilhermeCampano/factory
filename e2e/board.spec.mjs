@@ -41,8 +41,8 @@ test('a stop is answered by keyboard alone', async ({ page }, info) => {
   const f = await stoppedBoard();
   try {
     await page.goto(f.url);
-    await expect(page.locator('#nav-d1')).toBeVisible();
-    await page.keyboard.press('ArrowDown'); // the cursor lands on the first thing waiting for you
+    await expect(page.locator('#turncount')).toHaveText('1');
+    await page.keyboard.press('y'); // Your turn opens with the cursor on the first thing waiting for you
     await expect(page.locator('#nav-d1')).toBeFocused();
     await page.keyboard.press('Enter');
     const side = page.locator('#side');
@@ -90,6 +90,9 @@ test('every page passes an axe scan', async ({ page }) => {
       ['epics', '/#/epics'],
       ['an epic', '/#/epic/5'],
       ['settings', '/#/settings'],
+      ['activity', '/#/activity'],
+      ['your turn', '/#/turn'],
+      ['shortcuts', '/#/keys'],
       ['evidence', '/evidence?n=1'],
     ];
     for (const [name, path] of pages) {
@@ -108,6 +111,50 @@ test('every page passes an axe scan', async ({ page }) => {
       );
       expect.soft(found, `${name}: axe violations`).toEqual([]);
     }
+  } finally {
+    f.close();
+  }
+});
+
+test('the header, the Menu and the keys reach every page', async ({ page }, info) => {
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    const phone = info.project.name === 'phone';
+    const pages = page.locator(phone ? 'nav.tabbar' : 'header nav.menu');
+    for (const name of ['Board', 'Epics', 'Activity']) await expect(pages.getByRole('link', { name })).toBeVisible();
+    await expect(page.locator('#turn')).toBeVisible();
+    await expect(page.locator('#turncount')).toHaveText('1');
+    if (phone) {
+      await expect(page.locator('#auto')).toBeHidden();
+      await page.locator('#menutab').click();
+    } else {
+      await expect(page.getByRole('switch', { name: 'Auto' })).toHaveAttribute('aria-checked', 'false');
+      await page.keyboard.press('m');
+    }
+    const menu = page.locator('#launcher');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('.tile.on')).toHaveAttribute('data-k', 'you'); // something waits, so the cursor starts there
+    await expect(menu.locator('.tile')).toHaveCount(11);
+    if (phone) return;
+    await page.keyboard.press('ArrowRight');
+    await expect(menu.locator('.tile.on')).toHaveAttribute('data-k', 'activity');
+    await expect(menu.locator('.tile.on')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL(/#\/activity$/);
+    await expect(page.locator('#page h2')).toHaveText('Activity');
+    await expect(page.locator('header nav.menu [aria-current="page"]')).toHaveText('Activity');
+    await page.keyboard.press('2');
+    await expect(page.locator('#page h2')).toHaveText('Epics');
+    await page.keyboard.press('?');
+    await expect(page.locator('#side')).toContainText('Shortcuts');
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/#\/epics$/); // the side menu closes back to the page it slid over
+    await page.keyboard.press('1');
+    await expect(page).toHaveURL(/#\/$/);
+    await page.keyboard.press('t');
+    await expect(page.locator('html')).toHaveClass(/dark/);
   } finally {
     f.close();
   }
