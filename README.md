@@ -23,8 +23,10 @@ These screenshots come from the design prototype, with sample data. The board it
 Run it inside a clone of the repo, with `gh auth login` done and Claude Code signed in:
 
 ```sh
-npx github:GuilhermeCampano/factory      # or: clone this repo, npm install, npm link, then `factory`
+npx github:GuilhermeCampano/factory#v0.1.0   # a release; or: clone this repo, npm install, npm link, then `factory`
 ```
+
+Pin a release tag so the factory a repo runs only changes when you move the tag; `factory --version` says which one runs. What each release changed is in `CHANGELOG.md`.
 
 On first run it:
 
@@ -103,6 +105,10 @@ See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inb
 ## Not ported from Saolora's factory (yet)
 
 Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage and the post-deploy watch.
+
+## Releasing
+
+Add what changed under `## [Unreleased]` in `CHANGELOG.md` as you go. To release: rename that heading to `## [0.x.y] - <date>` (with a fresh `## [Unreleased]` above it), set the same version in `package.json`, merge, then tag `main` with `v0.x.y` and push the tag. The Release workflow checks the tag against `package.json`, runs the checks and publishes a GitHub release with that entry as its notes.
 
 ## The code
 
