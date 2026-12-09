@@ -130,6 +130,8 @@ export interface State {
   order: number[];
   spend: Record<string, number>;
   auto?: boolean;
+  /** The next deferred-work id the factory gives out (DW-<n>), so two branches never get the same one. */
+  deferredNext?: number;
 }
 export interface OpenRound {
   reviewers: 'solo' | string[];
@@ -150,7 +152,7 @@ export interface Answer {
   excerpts?: unknown[];
   /** The Reviewer's lenses (`solo`, or their names) and its findings, sorted into buckets. */
   reviewers?: string[];
-  findings?: { bucket: string; text: string; where?: string }[];
+  findings?: { bucket: string; text: string; where?: string; settle?: string }[];
   /** The Builder's fix: the items it did not fix, by id, and why. */
   rejected?: { id: string; why: string }[];
   questions?: Question[];

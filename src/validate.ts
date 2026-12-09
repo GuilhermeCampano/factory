@@ -3,7 +3,7 @@
 // No paths: every artifact where the formats put them. It reads no GitHub and starts nothing, so CI can run it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkText, type Kind, type Problem } from './format.js';
+import { checkText, readFrontmatter, type Kind, type Problem } from './format.js';
 
 export interface Result {
   file: string; // relative to the repo
@@ -26,7 +26,7 @@ export function kindFromPath(rel: string, product: Record<string, string> = PROD
   if (/^docs\/epics\/[^/]+\/forge\.md$/.test(p)) return 'forge';
   if (/^docs\/epics\/[^/]+\/retro\.md$/.test(p)) return 'retro';
   if (/^docs\/epics\/[^/]+\.md$/.test(p)) return 'epic';
-  if (p === 'docs/deferred.md') return 'deferred';
+  if (/^docs\/deferred\/DW-\d+\.md$/.test(p)) return 'deferred';
   if (/(^|\/)\.factory\/evidence\/\d+\/evidence\.json$/.test(p)) return 'evidence';
   return undefined;
 }
@@ -57,7 +57,8 @@ export function findArtifacts(root: string): string[] {
     if (e.isFile() && e.name.endsWith('.md')) add(`docs/epics/${e.name}`);
     if (e.isDirectory()) ['forge.md', 'retro.md'].forEach((f) => add(`docs/epics/${e.name}/${f}`));
   }
-  add('docs/deferred.md');
+  for (const e of list(path.join(root, 'docs/deferred')))
+    if (e.isFile() && /^DW-\d+\.md$/.test(e.name)) add(`docs/deferred/${e.name}`);
   for (const e of list(path.join(root, '.factory/evidence')))
     if (e.isDirectory()) add(`.factory/evidence/${e.name}/evidence.json`);
   return [...new Set(found)].sort();
@@ -90,6 +91,10 @@ export function validateFiles(root: string, files: string[], opts: { skipOld?: b
     // A file with no `format` at all is from before v1: with --skip-old it is left for `factory migrate`.
     const old = r.problems.some((p) => /no `format` field|no frontmatter/.test(p.message));
     if (opts.skipOld && old) continue;
+    // A deferred-work item's file is named after its id, so links to it hold.
+    const id = r.kind === 'deferred' ? readFrontmatter(text).data?.id : undefined;
+    if (typeof id === 'string' && path.basename(file) !== `${id}.md`)
+      r.problems.push({ line: 1, rule: 'format/deferred-file', message: `the file of ${id} must be named ${id}.md` });
     results.push({ file, kind: r.kind ?? hint ?? null, problems: r.problems });
   }
   return results;

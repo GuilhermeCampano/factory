@@ -34,7 +34,7 @@ const good = () => ({
   'docs/epics/pay.md': example('epic'),
   'docs/epics/pay/forge.md': example('forge'),
   'docs/product/PRD.md': example('prd'),
-  'docs/deferred.md': example('deferred'),
+  'docs/deferred/DW-7.md': example('deferred'),
   '.factory/evidence/21/evidence.json': example('evidence'),
   'docs/notes.md': '# not an artifact: never looked at\n',
 });
@@ -91,6 +91,12 @@ test('paths narrow the check; a folder takes its Markdown and evidence files', (
   assert.equal(run(root, ['docs/nowhere']).code, 2);
   assert.equal(run(root, ['--strict']).code, 2);
   assert.match(run(root, ['--help']).out, /^Usage: factory validate/);
+});
+
+test('a deferred-work item must be named after its id', () => {
+  const r = run(repo({ 'docs/deferred/DW-8.md': example('deferred') }));
+  assert.equal(r.code, 1);
+  assert.equal(r.out, 'docs/deferred/DW-8.md:1: format/deferred-file: the file of DW-7 must be named DW-7.md');
 });
 
 test('a file from before v1 is named for migration, or skipped with --skip-old', () => {

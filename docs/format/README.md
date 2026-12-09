@@ -19,7 +19,7 @@ that every example below passes its schema.
 | Spec | `spec` | `docs/specs/issue-<n>-<slug>.md` | the Planner; the review and fix rounds add their logs | [spec.md](spec.md) |
 | Evidence | `evidence` | `.factory/evidence/<n>/evidence.json` | the Verifier, through the factory | [evidence.md](evidence.md) |
 | Retro | `retro` | `docs/epics/<slug>/retro.md` | idea's retro step | [retro.md](retro.md) |
-| Deferred-work log | `deferred` | `docs/deferred.md` | review and verify runs; the factory on merge | [deferred.md](deferred.md) |
+| Deferred-work item | `deferred` | `docs/deferred/DW-<n>.md` | the factory, after a review round; at hand-off when taken in | [deferred.md](deferred.md) |
 
 The epic, forge and retro belong to one epic. The PRD, DESIGN, EXPERIENCE and architecture belong to the product:
 each epic updates them in place, so they always describe the product as it is planned now. Specs and evidence belong

@@ -79,7 +79,12 @@ test('reviews, fixes and the hand-off are written to the spec, which still passe
           { bucket: 'blocker', text: 'off by one at the end', where: 'src/list.js:3' },
           { bucket: 'blocker', text: 'rename the helper' },
           { bucket: 'nit', text: 'typo in a comment', where: 'src/list.js:1' },
-          { bucket: 'pre-existing', text: 'no test for empty lists' },
+          {
+            bucket: 'pre-existing',
+            text: 'No test for empty lists.',
+            where: 'src/list.js:9',
+            settle: 'Add a test for an empty list.',
+          },
         ],
       },
       { status: 'clean', summary: 'Clean.', reviewers: ['solo'] },
@@ -115,7 +120,7 @@ test('reviews, fixes and the hand-off are written to the spec, which still passe
     [
       1,
       ['blind', 'acceptance'],
-      ['B1 fixed', 'B2 rejected: out of scope', 'N1 posted', 'P1 posted'],
+      ['B1 fixed', 'B2 rejected: out of scope', 'N1 posted', 'P1 logged as DW-1'],
       'Fixed the off-by-one.',
     ],
     [2, 'solo', [], 'nothing'],
@@ -126,6 +131,14 @@ test('reviews, fixes and the hand-off are written to the spec, which still passe
   assert.deepEqual(
     { ...log.runResult, line: 0 },
     { line: 0, score: '1 / 1 passed', pr: '#7', evidence: '.factory/evidence/1/evidence.json', fixRounds: 2 },
+  );
+  // The pre-existing finding is now an open item in the deferred-work log, on the branch, and it validates.
+  const item = git(f.origin, 'show', `${BRANCH}:docs/deferred/DW-1.md`) + '\n';
+  assert.deepEqual(checkText(item).problems, []);
+  assert.match(item, /^kind: pre-existing\nstatus: open\nfound: '#7'\nround: 1\nwhere: src\/list\.js:9$/m);
+  assert.match(
+    item,
+    /^# DW-1: No test for empty lists\n\n## Problem\nNo test for empty lists\.\n\n## Settles it\nAdd a test for an empty list\.\n$/m,
   );
   // The Run result stays the last section.
   assert.ok(text.indexOf('## Review log') < text.indexOf('## Run result'));
@@ -239,4 +252,91 @@ test('a Planner that fixes its spec on the second go carries on to Build', async
   await f.until('merge');
   const second = f.sessions().filter((s) => s.agent === 'planner')[1];
   assert.match(second.prompt, /spec#\/properties\/status\/enum: `status` must be one of/);
+});
+
+test('an open deferred item the code map touches must be listed; one taken in is resolved at hand-off (FMT-07)', async (t) => {
+  const item = (n, where) =>
+    [
+      '---',
+      'format: factory/deferred@1',
+      `id: DW-${n}`,
+      'kind: deferred',
+      'status: open',
+      "found: '#3'",
+      'round: 1',
+      `where: ${where}`,
+      'created: 2026-12-01',
+      'updated: 2026-12-01',
+      '---',
+      `# DW-${n}: Old problem`,
+      '',
+      '## Problem',
+      'It rounds.',
+      '',
+      '## Settles it',
+      'Integer cents.',
+      '',
+    ].join('\n');
+  const withMap = (extra) =>
+    fs.readFileSync(v1Spec(), 'utf8') + `\n## Code map\n- \`src/money.js\` – the sums\n${extra}`;
+  const write = (text) => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-spec-')), 'spec.md');
+    fs.writeFileSync(f, text);
+    return f;
+  };
+  // The base branch already holds DW-4 (open, in src/money.js) and DW-9 (elsewhere).
+  const seed = [
+    'mkdir -p docs/deferred',
+    `printf '%s' "$(cat ${write(item(4, 'src/money.js:3'))})" > docs/deferred/DW-4.md`,
+    `printf '%s' "$(cat ${write(item(9, 'src/other.js:1'))})" > docs/deferred/DW-9.md`,
+  ];
+  const f = await factory(
+    {
+      planner: [
+        {
+          status: 'ready',
+          summary: 'Sums.',
+          impact: 'low',
+          run: [`mkdir -p docs/specs && cp ${write(withMap(''))} ${SPEC} && git add -A && git commit -qm spec`],
+        },
+        {
+          status: 'ready',
+          summary: 'Sums.',
+          impact: 'low',
+          run: [
+            `cp ${write(withMap('\n## Deferred items\n- DW-4 rounding in JavaScript: taken in, sums are integer cents.\n'))} ${SPEC} && git commit -qam listed`,
+          ],
+        },
+      ],
+      builder: [{ status: 'built', summary: 'Built it.', pr: 7, run: [push('built')] }],
+      reviewer: [
+        {
+          status: 'clean',
+          summary: 'Clean.',
+          findings: [{ bucket: 'deferred', text: 'The currency is assumed.', where: 'src/money.js:12' }],
+        },
+      ],
+      verifier: [pass],
+    },
+    { seed },
+  );
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  const second = f.sessions().filter((s) => s.agent === 'planner')[1];
+  assert.match(
+    second.prompt,
+    /format\/deferred-items: DW-4 \(src\/money\.js:3\) is open and the code map names its file/,
+  );
+  assert.doesNotMatch(second.prompt, /DW-9/);
+  // At hand-off DW-4 is resolved by PR #7; the new finding got DW-10, after the highest on the base branch.
+  const dw4 = git(f.origin, 'show', `${BRANCH}:docs/deferred/DW-4.md`);
+  assert.match(dw4, /^status: resolved$/m);
+  assert.match(dw4, /^resolved: ['"]#7['"]$/m);
+  assert.deepEqual(checkText(dw4 + '\n').problems, []);
+  assert.match(git(f.origin, 'show', `${BRANCH}:docs/deferred/DW-10.md`), /^# DW-10: The currency is assumed$/m);
+  assert.match(
+    git(f.origin, 'show', `${BRANCH}:${SPEC}`),
+    /- D1 \[deferred\] The currency is assumed\. \(src\/money\.js:12\) → logged as DW-10/,
+  );
 });

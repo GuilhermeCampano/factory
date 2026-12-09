@@ -9,6 +9,8 @@ export interface Finding {
   text: string;
   where?: string;
   verdict: string;
+  /** What would settle a deferred finding: kept for its deferred-work item, not written in the Review log. */
+  settle?: string;
 }
 export interface Round {
   line?: number;

@@ -1,21 +1,59 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/deferred.schema.json",
-  "title": "Deferred-work log frontmatter",
-  "description": "Work found and left for later. See docs/format/deferred.md.",
+  "title": "Deferred-work item frontmatter",
+  "description": "One problem found and set aside. See docs/format/deferred.md.",
   "type": "object",
-  "required": ["format", "next_id", "updated"],
+  "required": ["format", "id", "kind", "status", "found", "round", "created", "updated"],
   "properties": {
     "format": {
       "const": "factory/deferred@1"
     },
-    "next_id": {
+    "id": {
+      "type": "string",
+      "pattern": "^DW-[1-9]\\d*$"
+    },
+    "kind": {
+      "enum": ["deferred", "pre-existing"]
+    },
+    "status": {
+      "enum": ["open", "resolved"]
+    },
+    "found": {
+      "$ref": "common.schema.json#/$defs/issueRef"
+    },
+    "round": {
       "type": "integer",
       "minimum": 1
+    },
+    "where": {
+      "type": "string",
+      "pattern": "^[^\\s:]+:\\d+$"
+    },
+    "created": {
+      "$ref": "common.schema.json#/$defs/date"
+    },
+    "resolved": {
+      "$ref": "common.schema.json#/$defs/issueRef"
     },
     "updated": {
       "$ref": "common.schema.json#/$defs/date"
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "resolved"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "required": ["resolved"]
+      }
+    }
+  ]
 }

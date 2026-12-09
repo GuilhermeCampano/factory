@@ -11,6 +11,7 @@ import { stop } from './stops.js';
 import { move } from './transitions.js';
 import { evidenceRecord } from './evidence.js';
 import { checkText } from './format.js';
+import { missingFromSpec, readItems } from './deferred.js';
 import {
   closeRound,
   numbered,
@@ -88,9 +89,17 @@ export async function fix(c: Card, items: string[]): Promise<void> {
 export function specProblems(c: Card): string {
   const f = path.join(c.worktree, specPath(c));
   if (!fs.existsSync(f)) return `${specPath(c)}: the spec is missing: write it and commit it`;
-  return checkText(fs.readFileSync(f, 'utf8'), { kind: 'spec' })
-    .problems.map((p) => `${specPath(c)}:${p.line}: ${p.rule}: ${p.message}`)
-    .join('\n');
+  const text = fs.readFileSync(f, 'utf8');
+  const problems = checkText(text, { kind: 'spec' }).problems;
+  // An open deferred item whose file the code map names must be listed: taken in, or left with a reason.
+  const mapLine = text.split('\n').findIndex((l) => l.trim() === '## Code map') + 1 || 1;
+  for (const i of missingFromSpec(text, readItems(c.worktree)))
+    problems.push({
+      line: mapLine,
+      rule: 'format/deferred-items',
+      message: `${i.id} (${i.where}) is open and the code map names its file: list it under ## Deferred items, taken in or left with why`,
+    });
+  return problems.map((p) => `${specPath(c)}:${p.line}: ${p.rule}: ${p.message}`).join('\n');
 }
 
 export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {

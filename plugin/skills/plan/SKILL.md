@@ -14,6 +14,7 @@ You plan; you never implement.
 - The issue and every comment: `gh issue view <n> --repo <repo> --comments`. If it links an epic's brief in `docs/epics/` (or `docs/ideas/`), read it too: its decisions are the owner's and settle questions before you ask them.
 - The project's CLAUDE.md or AGENTS.md, and earlier specs in `docs/specs/` that touch the same area.
 - The code that does this job today. Find the files you would change and read them.
+- The open deferred-work items in `docs/deferred/` (`status: open`). Any whose `where` file is in your code map goes in the spec under `## Deferred items`, one line each: `- DW-<n> <what it is>: taken in, <how>` (this story fixes it: add a task for it) or `- DW-<n> <what it is>: left, <why>`. The factory refuses a spec that leaves one out, and marks the ones taken in as resolved when the story is handed off.
 
 **Value check.** If what is built already covers most of the issue, stop. Ask "Still needed?" with what covers it, and offer: (a) drop it, (b) build it anyway, (c) a smaller version, named.
 
@@ -75,6 +76,9 @@ updated: <today, YYYY-MM-DD>
 
 ## Verification
 - `<command>` → <what passing looks like>
+
+## Deferred items
+- DW-<n> <what it is>: taken in, <how> | left, <why>
 
 ## Assumptions
 - <the recommended answer you assumed, with the question it answers>

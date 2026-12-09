@@ -54,6 +54,7 @@ export const ANSWER = {
           bucket: { type: 'string', enum: ['blocker', 'question', 'nit', 'deferred', 'pre-existing'] },
           text: { type: 'string' },
           where: { type: 'string' }, // file:line
+          settle: { type: 'string' }, // a deferred or pre-existing finding: what would close it
         },
       },
     },
