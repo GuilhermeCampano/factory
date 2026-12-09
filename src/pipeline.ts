@@ -1,0 +1,209 @@
+// The pipeline: one function per stage (plan, build, review, verify, handoff), and drive(), which runs a card through them.
+import fs from 'node:fs';
+import path from 'node:path';
+import { errText, type Card, type Stage } from './types.js';
+import { auto, broadcast, card, emit, live, save } from './state.js';
+import { cfg, sh } from './config.js';
+import { comment, gh, repo } from './github.js';
+import { evidenceDir } from './crew.js';
+import { runAgent } from './runner.js';
+import { stop } from './stops.js';
+
+import { tick } from './loop.js';
+
+// ---------- the pipeline ----------
+export const ctx = (c: Card) =>
+  `Repo ${cfg.repo}. Issue #${c.number}. Change \`${c.change}\`. Spec \`${specPath(c)}\`. Base branch ${cfg.base}.`;
+export const specPath = (c: Card) => c.spec || `docs/specs/${c.change}.md`;
+
+export let gitChain: Promise<unknown> = Promise.resolve(); // worktree changes in the main checkout, one at a time
+export function inMainCheckout<T>(fn: () => Promise<T>): Promise<T> {
+  const next = gitChain.catch(() => {}).then(fn);
+  gitChain = next;
+  return next;
+}
+export function ensureWorktree(c: Card) {
+  return inMainCheckout(async () => {
+    if (fs.existsSync(c.worktree)) return;
+    await sh('git', ['fetch', 'origin', cfg.base]);
+    const exists = await sh('git', ['branch', '--list', c.branch]);
+    await sh('git', [
+      'worktree',
+      'add',
+      ...(exists ? [c.worktree, c.branch] : ['-b', c.branch, c.worktree, `origin/${cfg.base}`]),
+    ]);
+    if (cfg.setup) await sh('sh', ['-c', cfg.setup], c.worktree);
+  });
+}
+
+// The owner's answer to a review, verify or stuck stop goes to the builder as a fix, with one more round allowed.
+export function ownerFix(c: Card) {
+  const a = c.answer;
+  c.answer = null;
+  c.fixRounds = Math.min(c.fixRounds, cfg.maxFixRounds - 1);
+  return fix(c, [`The owner decided: ${a}`]);
+}
+
+export async function fix(c: Card, items: string[]): Promise<void> {
+  if (c.fixRounds >= cfg.maxFixRounds)
+    return stop(c, `stuck after ${c.fixRounds} fix rounds`, [
+      {
+        text: `Still failing:\n${items.join('\n')}\n\nReply with what the builder should do, or fix it on the branch yourself and reply "fixed".`,
+        options: [],
+      },
+    ]);
+  c.fixRounds++;
+  const r = await runAgent(
+    c,
+    'builder',
+    `${ctx(c)} PR #${c.pr}. Job: fix.\n\n${items.map((x) => `- ${x}`).join('\n')}\n\nVerify commands:\n${cfg.verify.join('\n')}`,
+    { resume: c.sessions.builder },
+  );
+  if (!r) return;
+  if (r.status === 'fixed' || r.status === 'built') c.stage = 'review';
+  else await stop(c, `fix ${r.status}`, r.questions || []);
+}
+
+export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
+  async plan(c) {
+    await ensureWorktree(c);
+    const prompt = c.answer
+      ? `${ctx(c)} Job: replan. The owner answered:\n\n${c.answer}`
+      : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.`;
+    const r = await runAgent(c, 'planner', prompt, { resume: c.answer ? c.sessions.planner : undefined });
+    c.answer = null;
+    if (!r) return;
+    c.impact = r.impact;
+    c.summary = r.summary;
+    if (r.status !== 'ready') return stop(c, r.status === 'blocked' ? 'blocked' : 'plan questions', r.questions || []);
+    if (r.impact === 'high' && !c.approved) {
+      return stop(
+        c,
+        'approve the plan',
+        [
+          {
+            text: `${r.summary}\n\nHigh impact: ${r.impactReason || ''}`,
+            options: ['approve', 'replan with my notes'],
+            recommended: 0,
+          },
+        ],
+        'approve',
+      );
+    }
+    c.stage = 'build';
+  },
+  async build(c) {
+    const r = c.answer
+      ? await runAgent(c, 'builder', `${ctx(c)} Job: answer. The owner answered:\n\n${c.answer}`, {
+          resume: c.sessions.builder,
+        })
+      : await runAgent(c, 'builder', `${ctx(c)} Job: build.\n\nVerify commands:\n${cfg.verify.join('\n')}`);
+    c.answer = null;
+    if (!r) return;
+    if (r.pr) c.pr = r.pr;
+    if (r.status !== 'built' && r.status !== 'fixed') return stop(c, `build ${r.status}`, r.questions || []);
+    c.stage = 'review';
+  },
+  async review(c) {
+    if (c.answer) return ownerFix(c);
+    const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.`);
+    if (!r) return;
+    c.review = r.summary;
+    if (r.status === 'clean') c.stage = 'verify';
+    else if (r.status === 'blockers') await fix(c, r.items || []);
+    else await stop(c, 'review questions', r.questions || []);
+  },
+  async verify(c) {
+    if (c.answer) return ownerFix(c);
+    let r = await runAgent(
+      c,
+      'verifier',
+      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`,
+    );
+    // A verdict with no cases leaves the evidence page empty (seen on a real run): ask once more in the same session.
+    if (r && !r.cases?.length)
+      r =
+        (await runAgent(
+          c,
+          'verifier',
+          'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.',
+          { resume: c.sessions.verifier },
+        )) || r;
+    if (!r) return;
+    c.verified = r.summary;
+    fs.mkdirSync(evidenceDir(c.number), { recursive: true });
+    fs.writeFileSync(
+      path.join(evidenceDir(c.number), 'evidence.json'),
+      JSON.stringify(
+        {
+          number: c.number,
+          title: c.title,
+          pr: c.pr,
+          spec: specPath(c),
+          at: new Date().toISOString(),
+          round: c.fixRounds,
+          status: r.status,
+          summary: r.summary,
+          cases: r.cases || [],
+          found: r.found || [],
+          ran: r.ran || [],
+          code: r.code || [],
+        },
+        null,
+        2,
+      ),
+    );
+    if (r.status !== 'pass') return fix(c, r.items || []);
+    c.evidence = r.evidence;
+    c.stage = 'handoff';
+  },
+  async handoff(c) {
+    const pr = String(c.pr);
+    const body = (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(
+      /\n## Evidence[\s\S]*$/,
+      '',
+    );
+    await gh(
+      'pr',
+      'edit',
+      pr,
+      ...repo,
+      '--body',
+      `${body}\n\n## Evidence\n\n${c.evidence || ''}\n\nScreenshots and every case's proof: the evidence page on the factory board (\`/evidence?n=${c.number}\`).`,
+    );
+    await gh('pr', 'ready', pr, ...repo);
+    await comment(
+      c.number,
+      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.`,
+    );
+    emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
+    c.stage = 'merge';
+  },
+};
+
+export const driving = new Set<number>();
+export async function drive(n: number) {
+  if (driving.has(n) || live.has(n)) return;
+  driving.add(n);
+  const c = card(n);
+  c.paused = false;
+  c.error = null;
+  try {
+    // A stage can stop the card (waiting) or the owner can pause it while the stage runs: check after each one.
+    const held = () => !!c.waiting || !!c.paused;
+    for (let step = STAGES[c.stage]; step && !held(); step = STAGES[c.stage]) {
+      await step(c);
+      save();
+      broadcast({ type: 'board' });
+    }
+  } catch (e) {
+    c.error = errText(e).slice(0, 2000);
+    emit(n, { kind: 'error', text: c.error });
+    c.paused = true;
+    save();
+  } finally {
+    driving.delete(n);
+    broadcast({ type: 'board' });
+    if (auto) setTimeout(() => void tick(), 1000);
+  }
+}

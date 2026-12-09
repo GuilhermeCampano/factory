@@ -1,0 +1,159 @@
+// `npm run demo`: the board with sample data, against a fake `gh`, so it can be seen and screenshotted
+// without a GitHub repo or Claude. Two epics (BOOK, PAY), a card in every station, a stop waiting on you.
+// Usage: npm run demo [-- port]   (default 4410). Nothing runs an agent unless you press Run.
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-demo-'));
+fs.rmSync(root, { recursive: true, force: true });
+const proj = path.join(root, 'proj'),
+  bin = path.join(root, 'bin'),
+  wt = path.join(root, 'wt');
+for (const d of [path.join(proj, '.factory/log'), bin, path.join(proj, 'docs/epics')])
+  fs.mkdirSync(d, { recursive: true });
+fs.writeFileSync(
+  path.join(proj, 'factory.json'),
+  JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], devServer: 'npm run dev', dailyBudgetUsd: 30 }),
+);
+fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
+const url = (n) => `https://github.com/me/app/issues/${n}`;
+const iss = (n, title, labels = [], body = 'Value for the reader.') => ({
+  number: n,
+  title,
+  url: url(n),
+  labels: labels.map((name) => ({ name })),
+  body,
+});
+const issues = [
+  iss(1, 'BOOK: Online bookstore', ['epic'], 'Brief: docs/epics/book.md'),
+  iss(2, 'BOOK-01: Catalogue page', ['P1']),
+  iss(3, 'BOOK-02: Checkout flow', ['P1']),
+  iss(4, 'BOOK-03: Order history', [], 'Depends on: #3'),
+  iss(5, 'PAY: Payments', ['epic'], 'Brief: docs/epics/pay.md'),
+  iss(6, 'PAY-01: Card charge', ['P0']),
+  iss(7, 'PAY-02: Refunds'),
+  iss(8, 'PAY-03: Payout schedule'),
+  iss(9, 'PAY-04: Split payouts'),
+];
+const subs = { 1: [2, 3, 4], 5: [6, 7, 8, 9] };
+const card = (n, title, code, stage, extra = {}) => {
+  const change = `issue-${n}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const w = path.join(wt, change);
+  fs.mkdirSync(path.join(w, 'docs/specs'), { recursive: true });
+  fs.writeFileSync(
+    path.join(w, 'docs/specs', `${change}.md`),
+    `# ${title} (#${n})\n\n## Why\n\nA reader finds what they want in fewer steps.\n\n## Tasks\n- [x] 1 \`a.ts\` – the route\n- [x] 2 \`b.ts\` – the list\n- [ ] 3 \`c.ts\` – receipts\n\n## QA matrix\n- [x] H1 the list shows (check: component)\n- [ ] B1 an empty cart can't pay (check: e2e)\n`,
+  );
+  return {
+    number: n,
+    title,
+    code,
+    url: url(n),
+    change,
+    worktree: w,
+    branch: `feature/${change}`,
+    stage,
+    sessions: {},
+    timeline: [],
+    fixRounds: 0,
+    cost: 0,
+    ...extra,
+  };
+};
+const cards = {
+  3: card(3, 'Checkout flow', 'BOOK-02', 'build', {
+    cost: 1.84,
+    pr: 14,
+    ci: 'pending',
+    checks: [{ name: 'check', status: 'pending', url: '' }],
+  }),
+  9: card(9, 'Split payouts', 'PAY-04', 'plan', {
+    cost: 0.62,
+    impact: 'high',
+    waiting: {
+      title: 'approve the plan',
+      kind: 'approve',
+      from: 'planner',
+      at: new Date().toISOString(),
+      questions: [
+        {
+          text: 'Split a payout between partners by share.\n\nHigh impact: money moves between accounts.',
+          options: ['approve', 'replan with my notes'],
+          recommended: 0,
+        },
+      ],
+    },
+  }),
+  7: card(7, 'Refunds', 'PAY-02', 'review', { cost: 3.1, pr: 12, fixRounds: 1, ci: 'passing' }),
+  8: card(8, 'Payout schedule', 'PAY-03', 'merge', { cost: 4.4, pr: 13, ci: 'passing', impact: 'medium' }),
+  6: card(6, 'Card charge', 'PAY-01', 'done', { cost: 5.2, pr: 11, doneAt: Date.now() - 3600e3 }),
+};
+fs.writeFileSync(
+  path.join(proj, '.factory/state.json'),
+  JSON.stringify({ cards, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } }, null, 2),
+);
+const log = (n, lines) =>
+  fs.writeFileSync(
+    path.join(proj, `.factory/log/${n}.jsonl`),
+    lines.map((e, i) => JSON.stringify({ at: Date.now() - (lines.length - i) * 60e3, ...e })).join('\n') + '\n',
+  );
+log(3, [
+  { kind: 'start', agent: 'builder', text: 'build' },
+  { kind: 'text', agent: 'builder', text: 'Two of three tasks done. Writing receipts next.' },
+  { kind: 'tool', agent: 'builder', text: 'Bash · npm test', about: 'Run the unit tests', detail: 'npm test' },
+]);
+fs.mkdirSync(path.join(proj, '.factory/evidence/8'), { recursive: true });
+fs.writeFileSync(
+  path.join(proj, '.factory/evidence/8/evidence.json'),
+  JSON.stringify({
+    number: 8,
+    title: 'Payout schedule',
+    pr: 13,
+    status: 'pass',
+    summary: 'Every case passed.',
+    cases: [
+      { id: 'H1', kind: 'happy', text: 'the next payout date shows', result: 'pass', proof: 'Seen on the dashboard.' },
+      { id: 'E1', kind: 'edge', text: 'no payouts yet', result: 'pass', proof: 'Empty state copy shows.' },
+    ],
+    found: [],
+    ran: ['npm test'],
+    code: [],
+  }),
+);
+fs.writeFileSync(
+  path.join(proj, 'docs/epics/pay.md'),
+  `# Payments\n\nIdea: Sellers get paid on time.\n\n## Brief\n\nSellers wait a month for their money. A shop with two owners splits payouts by hand.\n\n## Screens\n\n- [Checkout](https://example.com/mock) - ready, paying, declined, paid\n\n## Architecture\n\n\`\`\`mermaid\nflowchart LR\n  Checkout --> API[Payments API]\n  API --> Stripe\n  API --> Ledger[(Ledger)]\n\`\`\`\n\n## Stories\n\nPAY-01 to PAY-04.\n\n## Decisions\n\n- Weekly payouts.\n`,
+);
+const canned = {
+  'repo view': 'me/app',
+  'issue list': JSON.stringify(issues),
+  'issue view': JSON.stringify({ comments: [] }),
+  'pr view': JSON.stringify({
+    state: 'OPEN',
+    additions: 120,
+    deletions: 14,
+    changedFiles: 6,
+    statusCheckRollup: [{ name: 'check', conclusion: 'SUCCESS' }],
+  }),
+};
+fs.writeFileSync(
+  path.join(bin, 'gh'),
+  `#!/usr/bin/env node
+const a = process.argv.slice(2), c = ${JSON.stringify(canned)}, subs = ${JSON.stringify(subs)}, issues = ${JSON.stringify(issues)};
+const m = a[0] === 'api' && /issues\\/(\\d+)\\/sub_issues/.exec(a[1] || '');
+if (m) process.stdout.write(JSON.stringify((subs[m[1]] || []).map((n) => ({ ...issues.find((i) => i.number === n), state: 'open' }))));
+else process.stdout.write(c[a.slice(0, 2).join(' ')] || '');`,
+  { mode: 0o755 },
+);
+
+const port = process.argv[2] || '4410';
+const server = spawn(process.execPath, [path.join(import.meta.dirname, '../dist/server.js'), proj], {
+  env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FACTORY_PORT: port },
+  stdio: 'inherit',
+});
+server.on('exit', (code) => {
+  fs.rmSync(root, { recursive: true, force: true });
+  process.exit(code ?? 0);
+});
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.kill(sig));

@@ -1,0 +1,163 @@
+// The records the factory reads and keeps, shared by every module.
+import type { EffortLevel, PermissionMode, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+
+// ---------- types ----------
+/** factory.json, with the defaults filled in. */
+export interface Config {
+  repo: string;
+  base: string;
+  setup: string;
+  verify: string[];
+  devServer: string;
+  inboxLabel: string;
+  permissionMode: PermissionMode;
+  maxFixRounds: number;
+  dailyBudgetUsd: number | null;
+  highImpact: string;
+  port: number;
+}
+/** An open issue as `gh issue list --json` gives it. */
+export interface GhIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: { name: string }[];
+  body: string | null;
+}
+/** An issue as the board sees it: its code split off its title, its priority and dependencies read. */
+export interface Item {
+  number: number;
+  title: string;
+  code: string;
+  url: string;
+  body?: string;
+  labels: string[];
+  priority: string;
+  waitsFor?: number[];
+  dependsOn?: number[];
+}
+export interface Story {
+  number: number;
+  code: string;
+  title: string;
+  closed: boolean;
+}
+export interface Epic {
+  number: number;
+  title: string;
+  code: string;
+  url: string;
+  body: string;
+  stories: Story[];
+}
+export interface Question {
+  type?: string;
+  text: string;
+  options?: string[];
+  recommended?: number;
+}
+export interface Waiting {
+  title: string;
+  kind: 'questions' | 'approve';
+  from: AgentName | undefined;
+  questions: Question[];
+  at: string;
+}
+export type Stage = 'plan' | 'build' | 'review' | 'verify' | 'handoff' | 'merge' | 'done';
+export interface Check {
+  name: string;
+  status: string;
+  url: string;
+}
+/** One record per card the factory took, saved in .factory/state.json. */
+export interface Card {
+  number: number;
+  title: string;
+  code: string;
+  url: string;
+  change: string;
+  spec?: string;
+  branch: string;
+  worktree: string;
+  stage: Stage;
+  sessions: Partial<Record<AgentName, string>>;
+  timeline: { stage: Stage; agent: AgentName; start: number; end: number }[];
+  fixRounds: number;
+  cost: number;
+  queuedFor?: AgentName | null;
+  lastAgent?: AgentName;
+  waiting?: Waiting | null;
+  answer?: string | null;
+  approved?: boolean;
+  paused?: boolean;
+  error?: string | null;
+  impact?: string;
+  summary?: string;
+  pr?: number;
+  review?: string;
+  verified?: string;
+  evidence?: string;
+  diff?: { added: number; removed: number; files: number };
+  checks?: Check[];
+  ci?: 'failing' | 'passing' | 'pending';
+  doneAt?: number;
+}
+export interface State {
+  cards: Record<number, Card>;
+  order: number[];
+  spend: Record<string, number>;
+  auto?: boolean;
+}
+/** The structured answer every agent gives at the end of a stage (see ANSWER). */
+export interface Answer {
+  status: string;
+  summary: string;
+  impact?: 'high' | 'medium' | 'low';
+  impactReason?: string;
+  pr?: number;
+  evidence?: string;
+  items?: string[];
+  cases?: unknown[];
+  found?: string[];
+  ran?: string[];
+  code?: unknown[];
+  questions?: Question[];
+}
+/** One line of a card's log, .factory/log/<n>.jsonl. */
+export interface LogEvent {
+  at?: number;
+  kind: 'start' | 'user' | 'text' | 'tool' | 'progress' | 'result' | 'stop' | 'error';
+  text: string;
+  agent?: AgentName;
+  about?: string;
+  detail?: string;
+  sub?: boolean;
+}
+export interface AgentDef {
+  model: string;
+  effort: EffortLevel;
+  tools: string[];
+  skills: string[];
+  mcp: string[];
+  prompt: string;
+}
+export interface Inbox extends AsyncIterable<SDKUserMessage> {
+  push(text: string): void;
+  end(): void;
+}
+/** A running agent session on a card. */
+export interface Run {
+  agent: AgentName;
+  input: Inbox;
+  started: number;
+  keep: boolean;
+  last: string;
+  q?: Query;
+}
+/** A failed `gh` or `git` call carries what the command said on stderr. */
+export const errText = (e: unknown): string =>
+  e instanceof Error ? (e as Error & { stderr?: string }).stderr || e.message : String(e);
+
+export const CREW = ['planner', 'builder', 'reviewer', 'verifier'] as const;
+export type AgentName = (typeof CREW)[number];
+export const isAgent = (x: unknown): x is AgentName => CREW.includes(x as AgentName);

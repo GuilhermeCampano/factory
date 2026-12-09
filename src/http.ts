@@ -1,0 +1,201 @@
+// The board's HTTP server: the static pages, the live event stream and the JSON routes. Local only.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { CREW, errText, isAgent } from './types.js';
+import { HERE, ROOT, cfg, sh } from './config.js';
+import { agents, evidenceDir, readEvidence } from './crew.js';
+import { answerStop } from './stops.js';
+import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, state } from './state.js';
+import { boardView, cardView } from './views.js';
+import { runAgent } from './runner.js';
+import { drive, driving } from './pipeline.js';
+import { epics } from './github.js';
+import { tick } from './loop.js';
+
+export const HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`]);
+export const json = (res: http.ServerResponse, code: number, body: unknown) => {
+  res.writeHead(code, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+};
+// The page posts small JSON bodies; each route reads only the fields it needs.
+export const readBody = (req: http.IncomingMessage) =>
+  new Promise<Record<string, unknown>>((ok) => {
+    let s = '';
+    req.on('data', (d: Buffer) => (s += String(d)));
+    req.on('end', () => ok(s ? (JSON.parse(s) as Record<string, unknown>) : {}));
+  });
+export const STATIC: Record<string, [string, string]> = {
+  '/': ['index.html', 'text/html'],
+  '/evidence': ['evidence.html', 'text/html'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/sw.js': ['sw.js', 'text/javascript'],
+};
+
+export type Handler = (req: http.IncomingMessage, res: http.ServerResponse, n: number, url: URL) => unknown;
+export const routes: Record<string, Handler> = {
+  'GET /api/board': (req, res) => json(res, 200, boardView()),
+  // What factory.json and agents/*.md set, for the board's settings panel. Read-only: the files are the source.
+  'GET /api/settings': (req, res) =>
+    json(res, 200, {
+      ...cfg,
+      crew: CREW.map((name) => ({
+        name,
+        model: agents[name].model,
+        effort: agents[name].effort,
+        tools: agents[name].tools,
+        skills: agents[name].skills,
+        mcp: agents[name].mcp,
+      })),
+    }),
+  'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
+  'GET /api/log': (req, res, n) => json(res, 200, readLog(n)),
+  // What an agent follows: its prompt and everything it can use, for the board's agent panel.
+  'GET /api/agent': (req, res, n, url) => {
+    const name = url.searchParams.get('name');
+    if (!isAgent(name)) return json(res, 404, { error: 'No such agent.' });
+    const { model, effort, tools, skills, mcp, prompt } = agents[name];
+    json(res, 200, { name, model, effort, tools, skills, mcp, prompt });
+  },
+  // An epic's page: its stories, and the brief factory:idea wrote (docs/epics/<slug>.md, linked from the parent issue;
+  // docs/ideas/ for older epics). The brief is read from the base checkout once its PR is merged, from the epic's branch before that.
+  'GET /api/epic': async (req, res, n) => {
+    const d = epics.find((x) => x.number === n);
+    if (!d) return json(res, 404, { error: 'No such epic.' });
+    const file = d.body.match(/docs\/(?:epics|ideas)\/[\w.-]+\.md/)?.[0];
+    let brief = '',
+      ref = cfg.base || 'main';
+    if (file && fs.existsSync(path.join(ROOT, file))) brief = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    else if (file)
+      for (const r of ['epic', 'idea'].flatMap((k) => [
+        `origin/${k}/${path.basename(file, '.md')}`,
+        `${k}/${path.basename(file, '.md')}`,
+      ])) {
+        brief = await sh('git', ['show', `${r}:${file}`]).catch(() => '');
+        if (brief) {
+          ref = r.replace(/^origin\//, '');
+          break;
+        }
+      }
+    const blob = `https://github.com/${cfg.repo}/blob/${ref}/`;
+    json(res, 200, { ...d, brief, file: file || null, blob, briefUrl: file && brief ? blob + file : null });
+  },
+  'GET /api/evidence': (req, res, n) => {
+    const e = readEvidence(n);
+    if (e) json(res, 200, e);
+    else json(res, 404, { error: 'No evidence yet: the verifier writes it.' });
+  },
+  // A screenshot from the card's evidence folder: a bare image file name only, never a path.
+  'GET /api/shot': (req, res, n, url) => {
+    const f = url.searchParams.get('f') || '';
+    const type = (
+      { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' } as Record<string, string>
+    )[(f.split('.').pop() ?? '').toLowerCase()];
+    const file = path.join(evidenceDir(n), f);
+    if (!type || f !== path.basename(f) || !fs.existsSync(file)) return json(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  },
+  'POST /api/auto': async (req, res) => {
+    setAuto(!!(await readBody(req)).on);
+    json(res, 200, { auto });
+    broadcast({ type: 'board' });
+    if (auto) void tick();
+  },
+  'POST /api/order': async (req, res) => {
+    const { order } = await readBody(req);
+    state.order = (Array.isArray(order) ? order : []).map(Number);
+    save();
+    broadcast({ type: 'board' });
+    json(res, 200, { ok: true });
+  },
+  'POST /api/run': (req, res, n) => {
+    if (live.has(n)) return json(res, 409, { error: 'An agent is talking on this card: wait for it to finish.' });
+    if (state.cards[n]?.waiting) return json(res, 409, { error: 'This card waits for your answer.' });
+    void drive(n);
+    json(res, 200, { ok: true });
+  },
+  'POST /api/stop': async (req, res, n) => {
+    const c = card(n);
+    c.paused = true;
+    save();
+    const run = live.get(n);
+    if (run) {
+      run.keep = false;
+      run.input.end();
+      await run.q?.interrupt().catch(() => {});
+    }
+    emit(n, { kind: 'stop', text: 'paused by you' });
+    json(res, 200, { ok: true });
+  },
+  'POST /api/answer': async (req, res, n) => {
+    const { text } = await readBody(req);
+    await answerStop(card(n), typeof text === 'string' ? text : '');
+    json(res, 200, { ok: true });
+  },
+  'POST /api/message': async (req, res, n) => {
+    const body = await readBody(req);
+    const text = typeof body.text === 'string' ? body.text : '';
+    const interrupt = !!body.interrupt;
+    if (!text.trim()) return json(res, 400, { error: 'Empty message.' });
+    const c = state.cards[n];
+    const run = live.get(n);
+    if (run) {
+      emit(n, { kind: 'user', agent: run.agent, text: interrupt ? `(interrupted) ${text}` : text });
+      if (interrupt) run.keep = true;
+      run.input.push(text);
+      if (interrupt) await run.q?.interrupt().catch(() => {});
+    } else if (c?.lastAgent && c.sessions[c.lastAgent] && !driving.has(n)) {
+      runAgent(c, c.lastAgent, text, { resume: c.sessions[c.lastAgent], talk: true }).catch((e: unknown) =>
+        emit(n, { kind: 'error', text: errText(e) }),
+      );
+    } else {
+      return json(res, 409, {
+        error: driving.has(n)
+          ? 'The card is waiting for its agent: try again once it starts.'
+          : 'No agent has worked on this card yet. Press Run first.',
+      });
+    }
+    json(res, 200, { ok: true });
+  },
+};
+
+export async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
+  // Local only: refuse other hosts (DNS rebinding) and cross-site requests (CSRF), since a message here runs an agent.
+  if (!HOSTS.has(req.headers.host ?? '')) return json(res, 403, { error: 'bad host' });
+  if (
+    req.method !== 'GET' &&
+    (req.headers['content-type'] !== 'application/json' ||
+      (req.headers.origin && !HOSTS.has(req.headers.origin.replace(/^https?:\/\//, ''))))
+  )
+    return json(res, 403, { error: 'bad origin' });
+  const url = new URL(req.url ?? '/', 'http://x');
+  const asset = STATIC[url.pathname];
+  if (asset) {
+    const [file, type] = asset;
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }); // a factory update shows on the next load
+    return res.end(fs.readFileSync(path.join(HERE, 'public', file)));
+  }
+  if (url.pathname === '/api/events') {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+    res.write(': hi\n\n');
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+    return;
+  }
+  const handler = routes[`${req.method} ${url.pathname}`];
+  if (!handler) return json(res, 404, { error: 'not found' });
+  const n = Number(url.searchParams.get('n'));
+  try {
+    await handler(req, res, n, url);
+  } catch (e) {
+    json(res, 500, { error: errText(e) });
+  }
+}
+
+export function serve() {
+  http
+    .createServer((req, res) => void handle(req, res))
+    .listen(cfg.port, '127.0.0.1', () => console.log(`Factory board for ${cfg.repo}: http://localhost:${cfg.port}`));
+}

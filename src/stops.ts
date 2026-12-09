@@ -1,0 +1,40 @@
+// Stops: a question or approval that lands on the owner's desk, and the answer that releases it.
+import type { Card, Question, Waiting } from './types.js';
+import { comment, label } from './github.js';
+import { drive } from './pipeline.js';
+import { emit, save } from './state.js';
+
+// ---------- stops: what lands on the owner's desk ----------
+export async function stop(c: Card, title: string, questions: Question[] = [], kind: Waiting['kind'] = 'questions') {
+  // Agents sometimes letter their own options ("(a) …"); the board and the comment add the letters.
+  questions = questions.map((q) => ({
+    ...q,
+    options: (q.options ?? []).map((o: string) => o.replace(/^\s*\(?[a-z]\)\s+/i, '')),
+  }));
+  const lines = questions.map(
+    (q, i) =>
+      `${i + 1}. ${q.type ? `[${q.type}] ` : ''}${q.text}\n${(q.options || []).map((o, j) => `   ${String.fromCharCode(97 + j)}) ${o}${j === q.recommended ? ' (recommended)' : ''}`).join('\n')}`,
+  );
+  c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString() };
+  save();
+  await comment(
+    c.number,
+    `Factory · needs you · ${title}\n\n${lines.join('\n\n')}\n\nReply on the board or in a comment, e.g. \`1b 2a\`, \`all recommended\` or \`approve\`.`,
+  );
+  await label(c.number, true);
+  emit(c.number, { kind: 'stop', text: title });
+}
+
+export async function answerStop(c: Card, text: string, { post = true } = {}) {
+  if (!c.waiting) return;
+  if (post) await comment(c.number, text);
+  await label(c.number, false);
+  if (c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text)) {
+    c.approved = true;
+    c.stage = 'build';
+  } else c.answer = text;
+  c.waiting = null;
+  save();
+  emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
+  void drive(c.number);
+}

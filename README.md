@@ -104,6 +104,12 @@ See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inb
 
 Later: a journey run across the stories of one feature once they all merge, and evidence pages that open from GitHub (today they live on the board). Not planned yet: triage and the post-deploy watch.
 
+## The code
+
+`src/server.ts` is the entry. The rest is one module per job, none over 300 lines: `config` (the repo and factory.json), `github`, `state` (state.json, logs, live updates), `crew` (the agents and their turns), `runner` (one agent session), `answer` (its schema), `stops`, `pipeline` (the stages), `loop`, `views` (what the page reads) and `http`. `types` holds the shared records.
+
+`npm run demo` serves the board with sample data (two epics, a card in every station, a stop waiting on you) against a fake `gh`, at http://localhost:4410. It needs no GitHub repo, and no agent runs unless you press Run.
+
 ## Check
 
 `npm run typecheck` runs `tsc --noEmit`. `npm test` compiles the server, then runs it against a fake `gh` in a fresh folder. It checks:

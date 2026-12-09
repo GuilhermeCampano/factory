@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsc && node test/smoke.mjs",
     "lint": "eslint --max-warnings 0 . && prettier --check .",
-    "format": "prettier --write . && eslint --fix ."
+    "format": "prettier --write . && eslint --fix .",
+    "demo": "tsc && node test/demo.mjs"
   },
   "engines": {
     "node": ">=22.20"
