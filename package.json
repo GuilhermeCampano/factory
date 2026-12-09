@@ -2,7 +2,7 @@
   "name": "factory",
   "version": "0.1.0",
   "description": "A crew of Claude Code agents that turns GitHub issues into merged PRs, on a local board",
-  "license": "ISC",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
