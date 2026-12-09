@@ -10,7 +10,7 @@
     "prepare": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsc && node test/smoke.mjs",
+    "test": "tsc && node test/smoke.mjs && node --test --test-concurrency=4 test/*.test.mjs",
     "lint": "eslint --max-warnings 0 . && prettier --check .",
     "format": "prettier --write . && eslint --fix .",
     "demo": "tsc && node test/demo.mjs"
