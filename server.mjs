@@ -79,6 +79,11 @@ await gh('label', 'create', 'epic', ...repo, '--color', '8B5CF6', '--description
 // `idea` is the label epics had before; parents that still carry it count as epics.
 const isEpic = (i) => i.labels.includes('epic') || i.labels.includes('idea');
 
+// factory:idea gives each epic a short acronym and prefixes its stories "ACRONYM-01: …" (the epic itself just "ACRONYM: …").
+// Strip that prefix off here so every other piece of code sees a plain title, and carry the code as its own field for the board's chip.
+const CODE = /^([A-Z][A-Z0-9]{1,4}(?:-\d{1,3})?):\s*/;
+const splitCode = (title) => { const m = CODE.exec(title || ''); return m ? { code: m[1], title: title.slice(m[0].length) } : { code: '', title: title || '' }; };
+
 const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 let issues = [];
 let epics = [];
@@ -90,15 +95,16 @@ async function refreshIssues() {
     const p = labels.map((l) => l.match(PRIORITY)).find(Boolean);
     // "Depends on: #12, #14" lines (factory:idea writes them): the card waits until those issues close.
     const deps = [...(i.body || '').matchAll(/^\s*Depends on:(.*)$/gim)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((d) => Number(d[1])));
-    return { number: i.number, title: i.title, url: i.url, body: i.body || '', labels, priority: p ? `P${p[1]}` : '', waitsFor: deps.filter((d) => open.has(d)), dependsOn: deps };
+    const { code, title } = splitCode(i.title);
+    return { number: i.number, title, code, url: i.url, body: i.body || '', labels, priority: p ? `P${p[1]}` : '', waitsFor: deps.filter((d) => open.has(d)), dependsOn: deps };
   });
   // An epic (factory:idea's parent issue) is not a card: its stories, its sub-issues, are.
   epics = await Promise.all(issues.filter(isEpic).map(async (i) => {
     const subs = await gh('api', `repos/${cfg.repo}/issues/${i.number}/sub_issues`).then(JSON.parse).catch(() => []);
-    return { number: i.number, title: i.title, url: i.url, body: i.body, stories: subs.map((x) => ({ number: x.number, title: x.title, closed: x.state === 'closed' })) };
+    return { number: i.number, title: i.title, code: i.code, url: i.url, body: i.body, stories: subs.map((x) => ({ number: x.number, ...splitCode(x.title), closed: x.state === 'closed' })) };
   }));
   // Cards the factory took keep their place after their issue closes (merged → Done).
-  for (const c of Object.values(state.cards)) if (!issues.some((i) => i.number === c.number)) issues.push({ number: c.number, title: c.title, url: c.url, labels: [], priority: '' });
+  for (const c of Object.values(state.cards)) if (!issues.some((i) => i.number === c.number)) issues.push({ number: c.number, title: c.title, code: c.code || '', url: c.url, labels: [], priority: '' });
   broadcast({ type: 'board' });
 }
 
@@ -115,7 +121,7 @@ function card(n) {
     const it = issues.find((i) => i.number === n) || {};
     const slug = (it.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
     const change = `issue-${n}${slug ? '-' + slug : ''}`;
-    state.cards[n] = { number: n, title: it.title, url: it.url, change, spec: `docs/specs/${change}.md`, branch: `feature/${change}`, worktree: path.join(DATA, 'worktrees', change), stage: 'plan', sessions: {}, timeline: [], fixRounds: 0, cost: 0 };
+    state.cards[n] = { number: n, title: it.title, code: it.code || '', url: it.url, change, spec: `docs/specs/${change}.md`, branch: `feature/${change}`, worktree: path.join(DATA, 'worktrees', change), stage: 'plan', sessions: {}, timeline: [], fixRounds: 0, cost: 0 };
   }
   return state.cards[n];
 }
@@ -483,13 +489,14 @@ async function tick() {
         const reply = comments.findLast((m) => m.createdAt > c.waiting.at && !m.body.startsWith('Factory ·'));
         if (reply) await answerStop(c, reply.body, { post: false });
       }
-      // A PR waiting for the merge: follow CI, and move the card to Done once merged.
-      if (c.stage === 'merge' && c.pr) {
+      // A draft or ready PR: follow its quality gates (lint, unit, e2e, ...) from Build onward, and move the card to Done once merged.
+      if (c.pr && c.stage !== 'done') {
         const pr = JSON.parse(await gh('pr', 'view', String(c.pr), ...repo, '--json', 'state,statusCheckRollup,additions,deletions,changedFiles'));
         c.diff = { added: pr.additions || 0, removed: pr.deletions || 0, files: pr.changedFiles || 0 };
-        const checks = (pr.statusCheckRollup || []).map((k) => k.conclusion || k.state);
-        c.ci = checks.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k)) ? 'failing'
-          : checks.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k)) ? 'passing' : 'pending';
+        c.checks = (pr.statusCheckRollup || []).map((k) => ({ name: k.name || k.context || 'check', status: (k.conclusion || k.state || '').toLowerCase() || 'pending', url: k.detailsUrl || k.targetUrl || '' }));
+        const statuses = c.checks.map((k) => k.status.toUpperCase());
+        c.ci = statuses.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k)) ? 'failing'
+          : statuses.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k)) ? 'passing' : 'pending';
         if (pr.state === 'MERGED') {
           c.stage = 'done';
           c.doneAt = Date.now();
@@ -552,13 +559,13 @@ function summary(i) {
   const run = live.get(i.number);
   const t = c && ['build', 'review', 'verify'].includes(c.stage) ? readTasks(c) : null;
   return {
-    number: i.number, title: i.title, url: i.url, priority: i.priority, waitsFor: c ? [] : i.waitsFor || [],
+    number: i.number, title: i.title, code: i.code || '', url: i.url, priority: i.priority, waitsFor: c ? [] : i.waitsFor || [],
     column: c ? COLUMN[c.stage] || 'Plan' : 'Inbox',
     stage: c?.stage || null,
     agent: run?.agent || c?.queuedFor || null, working: !!run, queued: !run && !!c?.queuedFor, last: run?.last || '',
     waiting: c?.waiting || null, paused: !!c?.paused, error: c?.error || null,
     progress: t?.tasks.length ? { done: t.tasks.filter((x) => x.done).length, total: t.tasks.length } : null,
-    pr: c?.pr || null, ci: c?.ci || null, impact: c?.impact || null, cost: c?.cost || 0, fixRounds: c?.fixRounds || 0, doneAt: c?.doneAt || 0,
+    pr: c?.pr || null, ci: c?.ci || null, checks: c?.checks || [], impact: c?.impact || null, cost: c?.cost || 0, fixRounds: c?.fixRounds || 0, doneAt: c?.doneAt || 0,
     reviews: c?.timeline.filter((x) => x.agent === 'reviewer').length || 0,
   };
 }
@@ -588,7 +595,7 @@ function cardView(n) {
   const i = issues.find((x) => x.number === n) || { number: n };
   const c = state.cards[n];
   const epic = epics.find((d) => d.stories.some((x) => x.number === n));
-  const about = { body: i.body || '', epic: epic ? { number: epic.number, title: epic.title } : null, waitsForTitles: Object.fromEntries((i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || ''])) };
+  const about = { body: i.body || '', epic: epic ? { number: epic.number, title: epic.title, code: epic.code } : null, waitsForTitles: Object.fromEntries((i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || ''])) };
   if (!c) return { ...summary(i), ...about, tasks: [], qa: [], timeline: [] };
   const session = c.sessions[c.lastAgent];
   return {

@@ -30,6 +30,7 @@ Keep everything in one file, `docs/epics/<slug>.md`. Create it at the start and 
 ```markdown
 # <title> (<slug>)
 Idea: <the owner's own words>
+Code: <the epic's acronym>
 Status: <the step you are on; never a PR's or a merge's state, which goes stale>
 
 ## Brief
@@ -42,6 +43,8 @@ Status: <the step you are on; never a PR's or a merge's state, which goes stale>
 ```
 
 The factory board shows this file as the epic's own page, a tab per section, so keep these headings. A ` ```mermaid ` block is drawn as a diagram there, and a `[name](link)` under `## Screens` shows as a mockup button.
+
+Pick the epic's `Code` when you create the brief: 3–4 letters from the title, 5 at most (`BOOK`, `PAY`), upper case, not already used by another epic (check `docs/epics/*.md` and open issues labelled `epic`). This is routine: choose it yourself and say what you chose in one line.
 
 Work on a branch `epic/<slug>` from the base branch. If the working tree has uncommitted changes, stop and say so. Commit after each step with `docs(epic-<slug>): <step>`.
 
@@ -83,8 +86,8 @@ At each step, say in one line what it is for. When a step doesn't apply, say why
 
 8. **Hand-off.**
    1. Push the branch and open a PR titled `docs(epic-<slug>): plan`. The factory reads from the base branch, so wait for the owner to merge it, unless they say to go straight to the issues.
-   2. Create the epic: a parent issue labelled `epic` in the same command (`gh issue create --label epic`; never add the label afterwards, or the board may build the parent as a story). Its body holds the summary and a link to the brief that names its path, `docs/epics/<slug>.md` (the board finds the brief by that path).
-   3. Create one issue per story, in order. Each body holds the story's value line, its acceptance criteria, `Depends on: #<n>` lines for its dependencies, and a link to the brief.
+   2. Create the epic: a parent issue labelled `epic` in the same command (`gh issue create --label epic`; never add the label afterwards, or the board may build the parent as a story), titled `<Code>: <title>`. Its body holds the summary and a link to the brief that names its path, `docs/epics/<slug>.md` (the board finds the brief by that path).
+   3. Create one issue per story, in order, titled `<Code>-<NN>: <title>` (`NN` the story's position in the epic, from `01`; the board reads this prefix as the card's chip). Each body holds the story's value line, its acceptance criteria, `Depends on: #<n>` lines for its dependencies, and a link to the brief.
    4. Add each story as a sub-issue of the parent: `gh api repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<id>`. Get the id from `gh api repos/<owner>/<repo>/issues/<n> --jq .id`.
    5. If `factory.json` sets an `inboxLabel`, add it to each story.
 
