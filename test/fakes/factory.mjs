@@ -15,7 +15,7 @@ const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).
 // A repo with one open issue per entry of `issues`, the crew scripted by `script`, and the factory serving it.
 export async function factory(
   script,
-  { issues = [{ number: 1, title: 'Sort the list', labels: [] }], maxFixRounds = 2 } = {},
+  { issues = [{ number: 1, title: 'Sort the list', labels: [] }], maxFixRounds = 2, inboxLabel = '' } = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-pipe-'));
   const origin = path.join(tmp, 'origin.git'),
@@ -34,7 +34,7 @@ export async function factory(
   fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
   fs.writeFileSync(
     path.join(proj, 'factory.json'),
-    JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], maxFixRounds }),
+    JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], maxFixRounds, inboxLabel }),
   );
   git(proj, 'add', '.');
   git(proj, 'commit', '-q', '-m', 'init');

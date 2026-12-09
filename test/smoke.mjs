@@ -56,12 +56,13 @@ fs.writeFileSync(
   }),
 );
 
-const issue = (n, labels = [], body = '') => ({
+const issue = (n, labels = [], body = '', author = 'me') => ({
   number: n,
   title: `Card ${n}`,
   url: `https://github.com/me/app/issues/${n}`,
   labels: labels.map((name) => ({ name })),
   body,
+  author: { login: author },
 });
 const canned = {
   'repo view': 'me/app',
@@ -69,6 +70,7 @@ const canned = {
     issue(1, ['P2'], 'Value.\n\nDepends on: #3, #99'),
     issue(2),
     issue(3, ['priority:P1']),
+    issue(4, ['P0'], '', 'stranger'), // not an owner's: never in the Inbox
   ]),
 };
 fs.writeFileSync(
