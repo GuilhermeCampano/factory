@@ -440,7 +440,7 @@
           e.pr && `PR #${e.pr}`,
           e.spec,
           e.round ? `after ${e.round} fix round${e.round > 1 ? 's' : ''}` : null,
-          new Date(e.at).toLocaleString(),
+          e.at && new Date(e.at).toLocaleString(), // an older or hand-written file may have no date
         ]
           .filter(Boolean)
           .join(' · ');

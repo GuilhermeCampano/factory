@@ -110,6 +110,9 @@ fs.writeFileSync(
     number: 8,
     title: 'Payout schedule',
     pr: 13,
+    spec: 'docs/specs/issue-8-payout-schedule.md',
+    at: new Date().toISOString(),
+    round: 1,
     status: 'pass',
     summary: 'Every case passed.',
     cases: [
