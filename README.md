@@ -33,6 +33,8 @@ On first run it:
 - writes `factory.json`, guessing the setup and verify commands from `package.json`. Check them, then commit the file.
 - adds `.factory/` (state, logs, worktrees) to `.gitignore`.
 
+State survives a crash. `.factory/state.json` is written to a temporary file and renamed into place, so a kill never leaves half a file. It carries a schema version that a newer factory migrates, and a file it can't read stops the factory instead of being overwritten. Only one factory runs per repo: a second one exits and names the first one's pid. A lock left behind by a crash is taken over.
+
 The server is TypeScript (`src/server.ts`, strict). npm compiles it to `dist/` on install (`prepare`), so `npx` and `npm link` both run the compiled copy; after changing the source, `npm run build`.
 
 Then it serves the board at http://localhost:4400. You get one board per repo; give a second repo another `port` in its `factory.json`.

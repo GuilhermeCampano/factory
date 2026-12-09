@@ -49,17 +49,19 @@ export async function factory(
   fs.writeFileSync(scriptFile, JSON.stringify(script));
   fs.writeFileSync(agentLog, '');
   const port = nextPort++;
-  const server = spawn(process.execPath, ['--import', path.join(FAKES, 'register.mjs'), SERVER, proj], {
-    env: {
-      ...process.env,
-      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-      FACTORY_PORT: String(port),
-      FAKE_GH: ghDir,
-      FAKE_AGENT_SCRIPT: scriptFile,
-      FAKE_AGENT_LOG: agentLog,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const start = () =>
+    spawn(process.execPath, ['--import', path.join(FAKES, 'register.mjs'), SERVER, proj], {
+      env: {
+        ...process.env,
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        FACTORY_PORT: String(port),
+        FAKE_GH: ghDir,
+        FAKE_AGENT_SCRIPT: scriptFile,
+        FAKE_AGENT_LOG: agentLog,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const server = start();
   let stderr = '';
   server.stderr.on('data', (d) => (stderr += d));
   await new Promise((ok, fail) => {
@@ -124,6 +126,15 @@ export async function factory(
       ghState()
         .issues.find((i) => i.number === n)
         .comments.map((c) => c.body),
+    // Another factory started on the same repo, while this one runs: resolves with its exit code and stderr.
+    second: () =>
+      new Promise((ok) => {
+        const p = start();
+        let err = '';
+        p.stderr.on('data', (d) => (err += d));
+        p.on('exit', (code) => ok({ code, stderr: err }));
+      }),
+    stateFile: path.join(proj, '.factory/state.json'),
     close: () => {
       server.kill();
       fs.rmSync(tmp, { recursive: true, force: true });

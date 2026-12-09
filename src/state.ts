@@ -2,14 +2,32 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Card, Item, LogEvent, Run, State } from './types.js';
-import { DATA, cfg, readJson } from './config.js';
+import { errText, type Card, type Item, type LogEvent, type Run, type State } from './types.js';
+import { DATA, ROOT, cfg } from './config.js';
+import { lock, readVersioned, writeAtomic, type Migration } from './durable.js';
 import { issues } from './github.js';
 
 // ---------- state: one record per card the factory took, the Inbox order, spend per day ----------
 export const STATE = path.join(DATA, 'state.json');
-export const state: State = { cards: {}, order: [], spend: {}, ...readJson<Partial<State>>(STATE, {}) };
-export const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
+// One factory per repo: a second one would overwrite the first one's state and race it for the same cards.
+// A state file it cannot read stops it too, rather than starting empty and overwriting it.
+const orExit = <T>(f: () => T): T => {
+  try {
+    return f();
+  } catch (e) {
+    console.error(errText(e));
+    process.exit(1);
+  }
+};
+orExit(() => {
+  lock(path.join(DATA, 'lock'), `A factory for ${ROOT}`);
+});
+/** Version n of state.json needs MIGRATIONS[n] to become n + 1. Add one here whenever State changes shape. */
+const MIGRATIONS: Migration[] = [
+  (v0) => v0, // 0 → 1: the first versioned file; the fields are unchanged
+];
+export const state: State = orExit(() => readVersioned<State>(STATE, MIGRATIONS, { cards: {}, order: [], spend: {} }));
+export const save = () => writeAtomic(STATE, JSON.stringify(state, null, 2));
 export const today = () => new Date().toISOString().slice(0, 10);
 export const overBudget = () => cfg.dailyBudgetUsd != null && (state.spend[today()] || 0) >= cfg.dailyBudgetUsd;
 export let auto = !!state.auto; // survives a restart of the board

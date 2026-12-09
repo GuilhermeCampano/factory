@@ -110,6 +110,8 @@ export interface Card {
   doneAt?: number;
 }
 export interface State {
+  /** The file's schema version; see MIGRATIONS in state.ts. */
+  version?: number;
   cards: Record<number, Card>;
   order: number[];
   spend: Record<string, number>;
