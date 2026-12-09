@@ -67,6 +67,8 @@ export interface Waiting {
   from: AgentName | undefined;
   questions: Question[];
   at: string;
+  /** The questions as the stop's comment lists them. */
+  lines?: string[];
   /** Comments from people not in `owners` that were seen and ignored (createdAt + login), so each is logged once. */
   ignored?: string[];
 }
@@ -93,6 +95,8 @@ export interface Card {
   cost: number;
   queuedFor?: AgentName | null;
   lastAgent?: AgentName;
+  /** The agent working on the card right now, saved so a restart resumes its session instead of starting over. */
+  running?: AgentName | null;
   waiting?: Waiting | null;
   answer?: string | null;
   approved?: boolean;

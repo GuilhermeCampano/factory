@@ -7,6 +7,18 @@ import { cfg, sh } from './config.js';
 export const gh = (...args: string[]) => sh('gh', args);
 export const repo = ['--repo', cfg.repo];
 export const comment = (n: number, body: string) => gh('issue', 'comment', String(n), ...repo, '--body', body);
+/**
+ * Posts a comment once: the body carries a hidden marker made from `key`, and a comment that already has it is not
+ * posted again. For comments a restart could repeat (a stop, the hand-off), so each lands on the issue exactly once.
+ */
+export async function commentOnce(n: number, key: string, body: string) {
+  const marker = `<!-- factory:${key} -->`;
+  const { comments } = JSON.parse(await gh('issue', 'view', String(n), ...repo, '--json', 'comments')) as {
+    comments: { body: string }[];
+  };
+  if (comments.some((m) => m.body.includes(marker))) return;
+  await comment(n, `${body}\n\n${marker}`);
+}
 export const label = (n: number, add: boolean) =>
   gh('issue', 'edit', String(n), ...repo, add ? '--add-label' : '--remove-label', 'factory:needs-human').catch(
     () => {},

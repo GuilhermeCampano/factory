@@ -260,3 +260,41 @@ test("a stranger's issue reaches the Inbox only once an owner labels it", async 
     'no agent saw an untrusted issue',
   );
 });
+
+test('a server killed mid-build resumes the saved session, and posts nothing twice', async (t) => {
+  const f = await factory({ planner: [plan()], builder: [{ hang: true }, built], reviewer: [clean], verifier: [pass] });
+  t.after(f.close);
+  await f.run();
+  await f.eventually(() => f.sessions().some((s) => s.agent === 'builder'));
+  await f.restart();
+  await f.until('merge');
+  const builders = f.sessions().filter((s) => s.agent === 'builder');
+  assert.equal(builders.length, 2);
+  assert.equal(builders[1].resume, 'fake-builder-2', 'resumed the cut-off session (planner was 1, builder 2)');
+  assert.match(builders[1].prompt, /The factory restarted while you were working on this/);
+  assert.equal(f.comments().filter((b) => b.startsWith('Factory · ready for you')).length, 1);
+});
+
+test('after a restart, a stop is on GitHub exactly once', async (t) => {
+  const q = { status: 'questions', summary: '?', questions: [{ text: 'Which order?', options: ['title', 'date'] }] };
+  const f = await factory({ planner: [q, plan()], builder: [built], reviewer: [clean], verifier: [pass] });
+  t.after(f.close);
+  await f.run();
+  await f.stopped('plan questions');
+  const asks = () => f.comments().filter((b) => b.startsWith('Factory · needs you'));
+  await f.restart(); // the stop's comment is there already: not posted again
+  await f.eventually(() => f.ghState().issues[0].labels.includes('factory:needs-human'));
+  assert.equal(asks().length, 1);
+  // As if the server died between saving the stop and posting it: the comment and label are missing.
+  f.setGh((s) => {
+    s.issues[0].comments = s.issues[0].comments.filter((m) => !m.body.startsWith('Factory · needs you'));
+    s.issues[0].labels = [];
+  });
+  await f.restart();
+  await f.eventually(() => asks().length === 1 && f.ghState().issues[0].labels.includes('factory:needs-human'));
+  await f.restart();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(asks().length, 1);
+  await f.answer('1a');
+  await f.until('merge');
+});

@@ -61,13 +61,17 @@ export async function factory(
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-  const server = start();
-  let stderr = '';
-  server.stderr.on('data', (d) => (stderr += d));
-  await new Promise((ok, fail) => {
-    server.stdout.on('data', (d) => String(d).includes('http://') && ok());
-    server.on('exit', () => fail(new Error(`server exited: ${stderr}`)));
-  });
+  let server;
+  const up = async () => {
+    server = start();
+    let stderr = '';
+    server.stderr.on('data', (d) => (stderr += d));
+    await new Promise((ok, fail) => {
+      server.stdout.on('data', (d) => String(d).includes('http://') && ok());
+      server.on('exit', () => fail(new Error(`server exited: ${stderr}`)));
+    });
+  };
+  await up();
   const api = async (method, p, body) => {
     const r = await fetch(`http://127.0.0.1:${port}${p}`, {
       method,
@@ -135,6 +139,13 @@ export async function factory(
         p.on('exit', (code) => ok({ code, stderr: err }));
       }),
     stateFile: path.join(proj, '.factory/state.json'),
+    // Kill the server the hard way (as a crash or a closed laptop would), then start it again on the same repo.
+    restart: async () => {
+      const gone = new Promise((r) => server.once('exit', r));
+      server.kill('SIGKILL');
+      await gone;
+      await up();
+    },
     close: () => {
       server.kill();
       fs.rmSync(tmp, { recursive: true, force: true });
