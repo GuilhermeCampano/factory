@@ -13,7 +13,8 @@
     "test": "tsc && node test/smoke.mjs && node --test --test-concurrency=4 test/*.test.mjs",
     "lint": "eslint --max-warnings 0 . && prettier --check .",
     "format": "prettier --write . && eslint --fix .",
-    "demo": "tsc && node test/demo.mjs"
+    "demo": "tsc && node test/demo.mjs",
+    "e2e": "tsc && playwright test"
   },
   "engines": {
     "node": ">=22.20"
@@ -32,7 +33,9 @@
     "public"
   ],
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.11",
     "eslint": "^10.16.0",
     "eslint-plugin-html": "^8.2.1",
