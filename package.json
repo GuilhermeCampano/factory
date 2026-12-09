@@ -7,7 +7,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node test/smoke.mjs"
+    "test": "node test/smoke.mjs",
+    "lint": "eslint --max-warnings 0 . && prettier --check .",
+    "format": "prettier --write . && eslint --fix ."
   },
   "engines": {
     "node": ">=22.20"
@@ -24,5 +26,12 @@
     "agents",
     "plugin",
     "public"
-  ]
+  ],
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-html": "^8.2.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
+  }
 }

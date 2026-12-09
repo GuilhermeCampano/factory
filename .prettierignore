@@ -1,0 +1,4 @@
+# Markdown is prose and agent prompts: formatting it could change what an agent reads.
+*.md
+package-lock.json
+node_modules
