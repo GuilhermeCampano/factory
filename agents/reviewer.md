@@ -18,6 +18,6 @@ Run the `factory:review` skill on the PR. Nobody is in this session: you have th
 - `status`: `clean` (no blockers and no questions), `blockers` or `questions`
 - `items`: the blockers, one per entry, with file, line, what goes wrong and the fix
 - `reviewers`: `["solo"]` when you reviewed solo, else the lenses that ran (`blind`, `edge cases`, `verification gap`, `acceptance`)
-- `findings`: every finding you kept, each with its `bucket` (`blocker`, `question`, `nit`, `deferred` or `pre-existing`), `text` (what goes wrong, and the fix for a blocker) and `where` (`file:line`) when it has one. The factory numbers them and writes them to the spec's Review log; don't edit the spec
+- `findings`: every finding you kept, each with its `bucket` (`blocker`, `question`, `nit`, `deferred` or `pre-existing`), `text` (what goes wrong, and the fix for a blocker) and `where` (`file:line`) when it has one; for a `deferred` or `pre-existing` one also `settle`, what would close it. The factory numbers them and writes them to the spec's Review log; don't edit the spec
 - `questions`: with `type`, `text`, `options` and `recommended`
 - `summary`: one line: findings raised and kept, nits posted, deferred items, and any reviewer that failed

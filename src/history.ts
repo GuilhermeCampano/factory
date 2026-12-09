@@ -8,7 +8,8 @@ import { ROOT, sh } from './config.js';
 import { evidenceDir } from './crew.js';
 import { readFrontmatter, setFields } from './format.js';
 import { setPush } from './limits.js';
-import { appendRound, putSection, renderRunResult, type Finding } from './speclog.js';
+import { appendRound, putSection, readSpecLog, renderRunResult, type Finding } from './speclog.js';
+import { resolveTakenIn, writeItem } from './deferred.js';
 import { emit, today } from './state.js';
 import type { Answer, Card, OpenRound, Stage } from './types.js';
 
@@ -36,16 +37,22 @@ function readV1(c: Card): string | null {
   return readFrontmatter(text).data?.format === 'factory/spec@1' ? text : null;
 }
 
-async function edit(c: Card, what: string, change: (text: string) => string): Promise<boolean> {
+async function edit(
+  c: Card,
+  what: string,
+  change: (text: string) => string,
+  also: () => string[] = () => [],
+): Promise<boolean> {
   try {
     const text = readV1(c);
     if (text == null) return false;
     const next = change(text);
-    if (next === text) return true;
+    const files = [specPath(c), ...also()];
+    if (next === text && files.length === 1) return true;
     fs.writeFileSync(path.join(c.worktree, specPath(c)), next);
     // The factory's own bookkeeping: the repo's commit hooks (formatters, linters) are for the agents' work.
-    await sh('git', ['add', '--', specPath(c)], c.worktree);
-    await sh('git', ['commit', '--no-verify', '-q', '-m', `docs(spec): ${what}`, '--', specPath(c)], c.worktree);
+    await sh('git', ['add', '--', ...files], c.worktree);
+    await sh('git', ['commit', '--no-verify', '-q', '-m', `docs(spec): ${what}`, '--', ...files], c.worktree);
     return true;
   } catch (e) {
     emit(c.number, { kind: 'progress', text: `could not record ${what} in the spec: ${(e as Error).message}` });
@@ -63,7 +70,10 @@ export function recordStage(c: Card): Promise<boolean> {
 }
 
 /** Numbers findings by bucket (B1, N1, D1...), in the order given. */
-export function numbered(findings: { bucket: string; text: string; where?: string }[], letter?: string): Finding[] {
+export function numbered(
+  findings: { bucket: string; text: string; where?: string; settle?: string }[],
+  letter?: string,
+): Finding[] {
   const seen: Record<string, number> = {};
   return findings.map((f) => {
     const l = letter ?? LETTER[f.bucket] ?? 'X';
@@ -73,6 +83,7 @@ export function numbered(findings: { bucket: string; text: string; where?: strin
       bucket: f.bucket,
       text: f.text,
       ...(f.where ? { where: f.where } : {}),
+      ...(f.settle ? { settle: f.settle } : {}),
       verdict: '',
     };
   });
@@ -102,21 +113,50 @@ export const toFix = (findings: Finding[]) =>
 export async function closeRound(c: Card, fixed: string, rejected: { id: string; why: string }[] = []): Promise<void> {
   const open = c.openRound;
   if (!open) return;
+  c.openRound = undefined; // written or not (an older spec, a failed commit), the round is over
+  const spec = readV1(c);
+  // Deferred and pre-existing findings each become an item in the deferred-work log, on this branch.
+  const logged = new Map<string, string>();
+  const items: string[] = [];
+  if (spec != null) {
+    const round = (readSpecLog(spec).log.reviewLog?.length ?? 0) + 1;
+    for (const f of open.findings)
+      if (f.bucket === 'deferred' || f.bucket === 'pre-existing')
+        try {
+          const item = await writeItem(c, f, round, today());
+          logged.set(f.id, item.id);
+          items.push(item.file);
+        } catch (e) {
+          emit(c.number, { kind: 'progress', text: `could not log ${f.id} as deferred work: ${(e as Error).message}` });
+        }
+  }
   const findings = open.findings.map((f) => {
     const no = rejected.find((x) => x.id === f.id);
     const acted = f.bucket === 'blocker' || f.bucket === 'question';
-    return { ...f, verdict: acted ? (no ? `rejected: ${no.why.trim() || 'no reason given'}` : 'fixed') : 'posted' };
+    const dw = logged.get(f.id);
+    const verdict = acted
+      ? no
+        ? `rejected: ${no.why.trim() || 'no reason given'}`
+        : 'fixed'
+      : dw
+        ? `logged as ${dw}`
+        : 'posted';
+    return { id: f.id, bucket: f.bucket, text: f.text, ...(f.where ? { where: f.where } : {}), verdict };
   });
-  c.openRound = undefined; // written or not (an older spec, a failed commit), the round is over
-  await edit(c, 'review log', (t) => {
-    const r = appendRound(t, {
-      date: today(),
-      reviewers: open.reviewers,
-      findings,
-      fixed: oneLine(fixed) || 'nothing',
-    });
-    return setFields(r.text, { review_round: r.round, updated: today() });
-  });
+  await edit(
+    c,
+    'review log',
+    (t) => {
+      const r = appendRound(t, {
+        date: today(),
+        reviewers: open.reviewers,
+        findings,
+        fixed: oneLine(fixed) || 'nothing',
+      });
+      return setFields(r.text, { review_round: r.round, updated: today() });
+    },
+    () => items,
+  );
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -137,8 +177,15 @@ export async function recordRunResult(c: Card): Promise<void> {
     evidence: path.relative(ROOT, file),
     fixRounds: c.fixRounds,
   };
-  const ok = await edit(c, 'run result', (t) =>
-    setFields(putSection(t, 'Run result', renderRunResult(run)), { status: 'done', updated: today() }),
+  let resolved: string[] = [];
+  const ok = await edit(
+    c,
+    'run result',
+    (t) => {
+      resolved = resolveTakenIn(c, t, today()); // the deferred items this story took in
+      return setFields(putSection(t, 'Run result', renderRunResult(run)), { status: 'done', updated: today() });
+    },
+    () => resolved,
   );
   if (!ok) return;
   try {

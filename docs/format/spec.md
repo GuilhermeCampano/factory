@@ -42,7 +42,7 @@ In this order. Optional sections are left out when empty, except where noted.
 | `## Tasks` | yes | `` - [ ] <n> `path` – <action> – <why> ``; the Builder ticks each as it lands |
 | `## QA matrix` | yes | `- [ ] <id> <case> → <expected> (check: <check>)`, every category present (below) |
 | `## Verification` | yes | `` - `<command>` → <what passing looks like> `` |
-| `## Deferred items` | when the code map touches an open one | each `DW-<n>` from the deferred-work log, and whether this story takes it in or why not |
+| `## Deferred items` | when the code map touches an open one | one line per open item whose `where` file is in the code map: `- DW-<n> <what>: taken in, <how>` or `: left, <why>` ([deferred.md](deferred.md)) |
 | `## Assumptions` | no | the recommended answers the Planner assumed, each with the question it answers |
 | `## Decisions from the owner` | no | the owner's answers, added on a replan |
 | `## Review log` | after the first review | one `### Round <n> · <YYYY-MM-DD>` entry per review or fix round (below) |
@@ -67,8 +67,7 @@ Each round has these lines:
   - The bucket is `blocker`, `question` (the owner decides), `nit`, `deferred` or `pre-existing`.
   - The id is the bucket's letter and its number in the round (`B1`, `Q1`, `N1`, `D1`, `P1`), `V<n>` for a
     Verifier's failing check, `O1` for an owner's fix instruction.
-  - The verdict is `fixed`, `rejected: <why>` (the Builder chose not to fix it), `posted` (on the PR: nits, and
-    deferred items in the walkthrough) or `logged as DW-<n>` (in the deferred-work log, FMT-07).
+  - The verdict is `fixed`, `rejected: <why>` (the Builder chose not to fix it), `posted` (on the PR: nits) or `logged as DW-<n>` (deferred and pre-existing findings, each a new item in `docs/deferred/`).
 - `Fixed:` what the fix round changed, in one line, or `nothing`
 
 ## Example

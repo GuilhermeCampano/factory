@@ -25,6 +25,7 @@ export async function factory(
     gh = {},
     config = {},
     env = {},
+    seed = [], // shell commands run in the repo before its first commit, e.g. files the base branch holds
   } = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-pipe-'));
@@ -46,6 +47,7 @@ export async function factory(
     path.join(proj, 'factory.json'),
     JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], maxFixRounds, inboxLabel, ...config }),
   );
+  for (const command of seed) execFileSync('sh', ['-c', command], { cwd: proj });
   git(proj, 'add', '.');
   git(proj, 'commit', '-q', '-m', 'init');
   git(proj, 'push', '-q', 'origin', 'main');
