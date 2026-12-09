@@ -58,7 +58,12 @@ export function lock(file: string, what: string) {
       // Ctrl-C and kill end the process without an 'exit' event unless they are handled.
       for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => process.exit(130));
       process.on('exit', () => {
-        if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').trim() === String(process.pid)) fs.rmSync(file);
+        // The folder may be gone by now (a test cleaning up): releasing a lock that is gone is not an error.
+        try {
+          if (fs.readFileSync(file, 'utf8').trim() === String(process.pid)) fs.rmSync(file, { force: true });
+        } catch {
+          /* already gone */
+        }
       });
       return;
     } catch (e) {

@@ -49,7 +49,8 @@ test('with 20 cards in flight, a tick reads GitHub with one GraphQL query', asyn
   await settled(f);
   const before = f.ghCalls().length;
   await f.api('POST', '/api/auto', { on: true });
-  await f.until((c) => c.stage === 'done', 2);
+  // One tick moves every merged card; each also removes its worktree, so wait for the last one, not the first.
+  await f.until((c) => c.stage === 'done', N);
   await f.api('POST', '/api/auto', { on: false });
   const tick = reads(f.ghCalls().slice(before));
   assert.equal(tick.length, 1, `one read per tick, got ${JSON.stringify(tick.map((a) => a.slice(0, 2)))}`);
