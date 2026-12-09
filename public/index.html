@@ -3318,6 +3318,7 @@
                   c.impact && `${c.impact} impact`,
                   c.pr && `PR #${c.pr}`,
                   c.fixRounds && `${c.fixRounds} fix round${c.fixRounds > 1 ? 's' : ''}`,
+                  c.cost > 0 && `$${c.cost.toFixed(2)} spent`,
                 ]
                   .filter(Boolean)
                   .join(' · ') || 'In the Inbox',
@@ -3341,7 +3342,7 @@
                       title: t ? `${mins(t)}, ${tokens(agent).toLocaleString()} tokens, $${usd.toFixed(2)}` : null,
                     },
                     name,
-                    t ? h('span', { class: 'mins' }, ` · ${mins(t)}${usd ? ` · $${usd.toFixed(2)}` : ''}`) : null,
+                    t ? h('span', { class: 'mins' }, ` · ${mins(t)}`) : null,
                   );
                 }),
               )
