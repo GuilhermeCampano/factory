@@ -10,6 +10,7 @@ import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
 import { evidenceRecord } from './evidence.js';
+import { checkText } from './format.js';
 import {
   closeRound,
   numbered,
@@ -83,15 +84,43 @@ export async function fix(c: Card, items: string[]): Promise<void> {
   } else await stop(c, `fix ${r.status}`, r.questions || []);
 }
 
+/** What `factory validate` finds wrong with the card's spec, one `file:line: rule: message` per line; '' if it is right. */
+export function specProblems(c: Card): string {
+  const f = path.join(c.worktree, specPath(c));
+  if (!fs.existsSync(f)) return `${specPath(c)}: the spec is missing: write it and commit it`;
+  return checkText(fs.readFileSync(f, 'utf8'), { kind: 'spec' })
+    .problems.map((p) => `${specPath(c)}:${p.line}: ${p.rule}: ${p.message}`)
+    .join('\n');
+}
+
 export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   async plan(c) {
     await ensureWorktree(c);
     const prompt = c.answer
       ? `${ctx(c)} Job: replan. The owner answered:\n\n${c.answer}`
       : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.`;
-    const r = await runAgent(c, 'planner', prompt, { resume: c.answer ? c.sessions.planner : undefined });
+    let r = await runAgent(c, 'planner', prompt, { resume: c.answer ? c.sessions.planner : undefined });
     c.answer = null;
     if (!r) return;
+    // No invalid spec reaches Build: the Planner gets one go at fixing what `factory validate` finds.
+    const invalid = specProblems(c);
+    if (r.status === 'ready' && invalid) {
+      r = await runAgent(
+        c,
+        'planner',
+        `Your spec \`${specPath(c)}\` fails \`factory validate\` (the format is factory/spec@1):\n\n${invalid}\n\nFix those lines, commit the spec, and answer again.`,
+        { resume: c.sessions.planner },
+      );
+      if (!r) return;
+      const still = r.status === 'ready' ? specProblems(c) : '';
+      if (still)
+        return stop(c, 'spec invalid', [
+          {
+            text: `The Planner's spec still fails validation after one fix:\n\n${still}\n\nReply with what the Planner should change, or fix the spec on the branch yourself and reply "fixed".`,
+            options: [],
+          },
+        ]);
+    }
     c.impact = r.impact;
     c.summary = r.summary;
     if (r.status !== 'ready') return stop(c, r.status === 'blocked' ? 'blocked' : 'plan questions', r.questions || []);

@@ -18,6 +18,8 @@ Run the `factory:plan` skill on the issue. Nobody is in this session, so where t
 
 The message carries the owner's answers. Follow the skill's "Replanning" part.
 
+The factory checks the spec with `factory validate` when you answer `ready`. If it fails, you get the errors once to fix them; a second failure stops the card for the owner.
+
 ## Answer
 
 - `status`: `ready`, `questions`, or `blocked` (the value check says it may not be needed)
