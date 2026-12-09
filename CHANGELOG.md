@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Added
 
+- `docs/format/`: the reference for every artifact the factory reads or writes (epic, forge brief, PRD, DESIGN, EXPERIENCE, architecture, spec, evidence, retro, deferred work), each with its frontmatter, its sections and a full example. Each format is versioned (`format: factory/<kind>@1`).
 - `owners` in factory.json (default: the repo's owner). Only an owner's reply releases a stop, and a stranger's issue reaches the Inbox only once an owner adds the inbox label.
 - State is written atomically with a version and migrations, and a second server on the same repo exits instead of sharing it.
 - A factory killed mid-stage resumes the agent's saved session on restart, and its GitHub comments are posted once.
