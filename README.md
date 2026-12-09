@@ -112,3 +112,5 @@ Later: a journey run across the stories of one feature once they all merge, and 
 - the evidence page, and that its screenshot route serves nothing outside the card's evidence folder
 - each agent's limits
 - the local-only guards (Host, Origin and JSON content type, since a message here runs an agent)
+
+GitHub Actions runs the same check on every pull request and on `main` (`.github/workflows/ci.yml`, one job named `check`, at most 5 minutes). Make `check` a required status check in the repo's branch protection so a failing run blocks the merge.
