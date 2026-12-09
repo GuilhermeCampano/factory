@@ -115,6 +115,8 @@ factory validate --skip-old          # leave files from before v1 for `factory m
 factory validate --json              # the results as JSON
 ```
 
+Files from before v1 (specs with an `Impact:` line, evidence without `format`) are carried up by `factory migrate`. It prints the diff first and writes only with `--write`; old specs get `status: done` (a spec on the base branch was merged; `--status` changes it) and a `baseline` from git. Other kinds from before v1 are named for a hand rewrite.
+
 Each problem prints as `file:line: rule: message` and the command exits 1, so a repo can run it in its own CI, pinned to a release (validate ships from v0.2.0). On GitHub Actions each problem is also an annotation on the line:
 
 ```yaml
