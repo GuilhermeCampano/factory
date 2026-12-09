@@ -31,6 +31,8 @@ On first run it:
 - writes `factory.json`, guessing the setup and verify commands from `package.json`. Check them, then commit the file.
 - adds `.factory/` (state, logs, worktrees) to `.gitignore`.
 
+The server is TypeScript (`src/server.ts`, strict). npm compiles it to `dist/` on install (`prepare`), so `npx` and `npm link` both run the compiled copy; after changing the source, `npm run build`.
+
 Then it serves the board at http://localhost:4400. You get one board per repo; give a second repo another `port` in its `factory.json`.
 
 ## From an idea to an epic
@@ -104,7 +106,7 @@ Later: a journey run across the stories of one feature once they all merge, and 
 
 ## Check
 
-`npm test` runs the server against a fake `gh` in a fresh folder. It checks:
+`npm run typecheck` runs `tsc --noEmit`. `npm test` compiles the server, then runs it against a fake `gh` in a fresh folder. It checks:
 
 - first-run setup (it adds nothing to the repo but `factory.json` and a `.gitignore` line)
 - the board and the Inbox order
@@ -113,6 +115,6 @@ Later: a journey run across the stories of one feature once they all merge, and 
 - each agent's limits
 - the local-only guards (Host, Origin and JSON content type, since a message here runs an agent)
 
-`npm run lint` runs ESLint (the server, the tests and the scripts inside the board's pages) with zero warnings allowed, then checks Prettier's formatting; `npm run format` fixes what it can. Markdown is left alone, since agent prompts live there.
+`npm run lint` runs ESLint (the server with typescript-eslint's strict type-checked rules, the tests and the scripts inside the board's pages) with zero warnings allowed, then checks Prettier's formatting; `npm run format` fixes what it can. Markdown is left alone, since agent prompts live there.
 
-GitHub Actions runs the tests, lint and format on every pull request and on `main` (`.github/workflows/ci.yml`, one job named `check`, at most 5 minutes). Make `check` a required status check in the repo's branch protection so a failing run blocks the merge.
+GitHub Actions runs the typecheck, lint and format, and the tests on every pull request and on `main` (`.github/workflows/ci.yml`, one job named `check`, at most 5 minutes). Make `check` a required status check in the repo's branch protection so a failing run blocks the merge.

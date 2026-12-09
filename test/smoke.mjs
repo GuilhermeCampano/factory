@@ -78,7 +78,7 @@ const c = ${JSON.stringify(canned)}; process.stdout.write(c[process.argv.slice(2
   { mode: 0o755 },
 );
 
-const server = spawn(process.execPath, ['server.mjs', proj], {
+const server = spawn(process.execPath, ['dist/server.js', proj], {
   env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FACTORY_PORT: '4499' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });

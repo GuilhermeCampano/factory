@@ -1,5 +1,4 @@
-# Every pull request runs the checks. FND-03 adds the typecheck:
-# each adds its step to the one `check` job, so branch protection keeps one required check.
+# Every pull request runs the checks. A new check adds its step to the one `check` job, so branch protection keeps one required check.
 name: CI
 
 on:
@@ -26,8 +25,8 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
-      - name: Syntax
-        run: for f in server.mjs test/*.mjs; do node --check "$f"; done
+      - name: Typecheck
+        run: npm run typecheck
       - name: Lint and format
         run: npm run lint
       - name: Tests
