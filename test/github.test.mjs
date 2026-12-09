@@ -52,9 +52,15 @@ test('with 20 cards in flight, a tick reads GitHub with one GraphQL query', asyn
   // One tick moves every merged card; each also removes its worktree, so wait for the last one, not the first.
   await f.until((c) => c.stage === 'done', N);
   await f.api('POST', '/api/auto', { on: false });
+  // Every read is the one GraphQL query: never a call per card. The server's own 60 s tick may also land in this
+  // window on a loaded machine (seen once in a full run), so count kinds of reads, not ticks.
   const tick = reads(f.ghCalls().slice(before));
-  assert.equal(tick.length, 1, `one read per tick, got ${JSON.stringify(tick.map((a) => a.slice(0, 2)))}`);
-  assert.deepEqual(tick[0].slice(0, 2), ['api', 'graphql']);
+  assert.ok(tick.length >= 1, 'the tick read GitHub');
+  assert.deepEqual(
+    tick.map((a) => a.slice(0, 2).join(' ')),
+    tick.map(() => 'api graphql'),
+    `only GraphQL reads, got ${JSON.stringify(tick.map((a) => a.slice(0, 2)))}`,
+  );
   const q = tick[0].find((a) => a.startsWith('query='));
   for (let n = 1; n <= N; n++) assert.match(q, new RegExp(`p${100 + n}: pullRequest`));
   for (let n = 1; n <= N; n += 2) assert.match(q, new RegExp(`c${n}: issue`));
