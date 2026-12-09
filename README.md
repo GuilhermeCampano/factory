@@ -113,4 +113,6 @@ Later: a journey run across the stories of one feature once they all merge, and 
 - each agent's limits
 - the local-only guards (Host, Origin and JSON content type, since a message here runs an agent)
 
-GitHub Actions runs the same check on every pull request and on `main` (`.github/workflows/ci.yml`, one job named `check`, at most 5 minutes). Make `check` a required status check in the repo's branch protection so a failing run blocks the merge.
+`npm run lint` runs ESLint (the server, the tests and the scripts inside the board's pages) with zero warnings allowed, then checks Prettier's formatting; `npm run format` fixes what it can. Markdown is left alone, since agent prompts live there.
+
+GitHub Actions runs the tests, lint and format on every pull request and on `main` (`.github/workflows/ci.yml`, one job named `check`, at most 5 minutes). Make `check` a required status check in the repo's branch protection so a failing run blocks the merge.

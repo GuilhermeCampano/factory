@@ -1,170 +1,604 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Evidence</title>
-<link rel="icon" href="/icon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700;800&family=Atkinson+Hyperlegible+Mono:wght@400&display=swap" rel="stylesheet">
-<style>
-/* A lab notebook in the board's colours: the score, then one entry per case with its screens beside the wire and the data. */
-:root{--bg:#E3EBF6;--card:#FFFFFF;--ink:#0B2447;--sub:#3E5D8C;--sub2:#2A4A78;--well:#E3EBF6;--well2:#CBD8EA;--bar:#0B2447;--onbar:#C9D7EE;
-  --ok:#0F7356;--okbg:#DCF2E9;--no:#C42B1C;--nobg:#FDE8E5;--warn:#7A4B00;--warnbg:#FBEBC7;--hl:#FFF1A8}
-:root.dark{--bg:#0F2D52;--card:#16396A;--ink:#EEF4FB;--sub:#B4C8E0;--sub2:#C3D3E6;--well:#0F2D52;--well2:#2A5288;--bar:#081B33;--onbar:#B4C8E0;
-  --ok:#6FD3AE;--okbg:#14504A;--no:#FF9B8E;--nobg:#4A2B45;--warn:#F2C46B;--warnbg:#4A3F26;--hl:#5A4C1E}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Atkinson Hyperlegible Next',system-ui,sans-serif}
-h1,h2,h3,p,ul,figure{margin:0;padding:0}
-ul{list-style:none}
-a{color:inherit;font-weight:700;text-underline-offset:3px}
-a:focus-visible{outline:3px solid #1F5FD1;outline-offset:3px;border-radius:4px}
-code,pre,.mono{font-family:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font-size:13px}
-header{background:var(--bar);color:#fff;padding:20px max(24px,calc(50% - 520px)) 24px}
-header .sub{color:var(--onbar)}
-h1{font-size:28px;line-height:1.15;font-weight:800;margin-top:8px;text-wrap:balance}
-main{max-width:1088px;margin:0 auto;padding:24px 24px 64px;display:flex;flex-direction:column;gap:24px}
-.sub{color:var(--sub);font-size:14px}
-.ran{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.ran span{font-size:12px;border:1px solid rgba(201,215,238,.4);border-radius:999px;padding:2px 10px;color:var(--onbar)}
-.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
-.score div{background:var(--card);border-radius:18px;padding:12px 18px;color:var(--sub);font-size:14px}
-.score strong{display:block;font-size:28px;line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink)}
-.score .bad strong{color:var(--no)}
-.panel{background:var(--card);border-radius:18px;padding:20px 24px}
-h2{font-size:20px;font-weight:800;margin:16px 0 0}
-.toc{display:flex;flex-wrap:wrap;gap:6px}
-.toc a{font-size:13px;text-decoration:none;background:var(--card);border-radius:999px;padding:3px 12px}
-.toc a:hover{box-shadow:inset 0 0 0 2px var(--ink)}
-.tablewrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;font-size:13px;color:var(--sub);font-weight:700;padding:0 12px 8px 0}
-td{padding:9px 12px 9px 0;border-top:1px solid var(--well2);vertical-align:top}
-td:first-child a{text-decoration:none}
-.kind{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:1px 8px;white-space:nowrap}
-.kind.happy{background:var(--okbg);color:var(--ok)} .kind.bad{background:var(--nobg);color:var(--no)} .kind.edge{background:var(--warnbg);color:var(--warn)}
-.res{font-weight:800;white-space:nowrap}
-.res.pass{color:var(--ok)} .res.fail{color:var(--no)} .res.manual{color:var(--sub)}
-article{background:var(--card);border-radius:18px;padding:20px 24px;display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:24px;scroll-margin-top:16px}
-article.noshots{grid-template-columns:minmax(0,1fr)}
-article.failed{box-shadow:inset 4px 0 0 var(--no)}
-.shots{display:flex;flex-direction:column;gap:12px}
-.shots img{display:block;width:100%;height:auto;max-height:420px;object-fit:cover;object-position:top;border-radius:10px;border:1px solid var(--well2)}
-.shots figcaption{font-size:12px;color:var(--sub);margin-top:4px}
-.case header{all:unset;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin-bottom:6px}
-.case .id{font:700 13px 'Atkinson Hyperlegible Mono',monospace;color:var(--sub)}
-.case h3{font-size:17px;font-weight:800}
-.case p{max-width:72ch}
-.label{font-size:12px;font-weight:800;color:var(--sub);margin:14px 0 4px}
-pre{background:var(--well);border-radius:12px;padding:12px 14px;margin:0;white-space:pre;overflow-x:auto;line-height:1.55}
-pre .ok{color:var(--ok);font-weight:700} pre .no{color:var(--no);font-weight:700} pre .c{color:var(--sub)} pre .hl{background:var(--hl);border-radius:3px}
-.code{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-.code > div{min-width:0}
-.code h3{font:700 14px 'Atkinson Hyperlegible Mono',monospace;overflow-wrap:anywhere}
-.code p{font-size:14px;color:var(--sub);margin:4px 0 8px}
-.note{background:var(--card);border-radius:14px;padding:12px 18px;max-width:84ch}
-.note.warn{background:var(--warnbg)}
-.empty{padding:48px 24px;text-align:center}
-@media (max-width:720px){article{grid-template-columns:minmax(0,1fr)} .shots{max-width:280px} .hide-s{display:none} main{padding:16px 16px 48px}}
-</style>
-</head>
-<body>
-<header>
-  <p class="sub"><a href="/" style="color:inherit">Factory board</a> · Evidence</p>
-  <h1 id="title">Evidence</h1>
-  <p id="meta" class="sub" style="margin-top:6px"></p>
-  <div id="ran" class="ran"></div>
-</header>
-<main id="main" aria-live="polite"></main>
-<script>
-// Renders the verifier's cases for one card: /evidence?n=<issue number>.
-if (localStorage.getItem('factory-theme') === 'dark') document.documentElement.classList.add('dark');
-const n = Number(new URLSearchParams(location.search).get('n'));
-const main = document.getElementById('main');
-const h = (tag, attrs = {}, ...kids) => {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v);
-  for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k);
-  return el;
-};
-const shot = (f) => `/api/shot?n=${n}&f=${encodeURIComponent(f)}`;
-const label = { pass: 'Pass', fail: 'Fail', manual: 'For you' };
-const kind = (k) => h('span', { class: `kind ${k}` }, k);
-// `code` in the verifier's sentences.
-const inline = (t) => String(t || '').split(/(`[^`\n]+`)/).map((s) => (s.length > 2 && s[0] === '`' ? h('code', {}, s.slice(1, -1)) : s));
-// The wire and the data, with statuses coloured: 2xx and 3xx pass, 4xx and 5xx refuse; "unchanged" and arrows stand out.
-function wire(text) {
-  return h('pre', {}, String(text).split('\n').map((line, i) => [i ? '\n' : '',
-    ...line.split(/(\b[1-5]\d\d\b(?= |$)(?: [A-Z][A-Za-z ]*[A-Za-z])?|unchanged[^)\n]*|\(no [^)]*\)|→)/).map((s, j) => {
-      if (j % 2 === 0) return s;
-      if (/^[1-5]\d\d/.test(s)) {
-        // A number is a status only at the start of the line or right after an arrow.
-        const before = line.split(s)[0];
-        if (!/^\s*$|→\s*$/.test(before)) return s;
-        return h('span', { class: s[0] < '4' ? 'ok' : 'no' }, s);
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Evidence</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700;800&family=Atkinson+Hyperlegible+Mono:wght@400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* A lab notebook in the board's colours: the score, then one entry per case with its screens beside the wire and the data. */
+      :root {
+        --bg: #e3ebf6;
+        --card: #ffffff;
+        --ink: #0b2447;
+        --sub: #3e5d8c;
+        --sub2: #2a4a78;
+        --well: #e3ebf6;
+        --well2: #cbd8ea;
+        --bar: #0b2447;
+        --onbar: #c9d7ee;
+        --ok: #0f7356;
+        --okbg: #dcf2e9;
+        --no: #c42b1c;
+        --nobg: #fde8e5;
+        --warn: #7a4b00;
+        --warnbg: #fbebc7;
+        --hl: #fff1a8;
       }
-      return h('span', { class: s === '→' ? 'c' : 'ok' }, s);
-    })]));
-}
+      :root.dark {
+        --bg: #0f2d52;
+        --card: #16396a;
+        --ink: #eef4fb;
+        --sub: #b4c8e0;
+        --sub2: #c3d3e6;
+        --well: #0f2d52;
+        --well2: #2a5288;
+        --bar: #081b33;
+        --onbar: #b4c8e0;
+        --ok: #6fd3ae;
+        --okbg: #14504a;
+        --no: #ff9b8e;
+        --nobg: #4a2b45;
+        --warn: #f2c46b;
+        --warnbg: #4a3f26;
+        --hl: #5a4c1e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.55 'Atkinson Hyperlegible Next',
+          system-ui,
+          sans-serif;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      figure {
+        margin: 0;
+        padding: 0;
+      }
+      ul {
+        list-style: none;
+      }
+      a {
+        color: inherit;
+        font-weight: 700;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid #1f5fd1;
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+      code,
+      pre,
+      .mono {
+        font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+        font-size: 13px;
+      }
+      header {
+        background: var(--bar);
+        color: #fff;
+        padding: 20px max(24px, calc(50% - 520px)) 24px;
+      }
+      header .sub {
+        color: var(--onbar);
+      }
+      h1 {
+        font-size: 28px;
+        line-height: 1.15;
+        font-weight: 800;
+        margin-top: 8px;
+        text-wrap: balance;
+      }
+      main {
+        max-width: 1088px;
+        margin: 0 auto;
+        padding: 24px 24px 64px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      .sub {
+        color: var(--sub);
+        font-size: 14px;
+      }
+      .ran {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .ran span {
+        font-size: 12px;
+        border: 1px solid rgba(201, 215, 238, 0.4);
+        border-radius: 999px;
+        padding: 2px 10px;
+        color: var(--onbar);
+      }
+      .score {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 12px;
+      }
+      .score div {
+        background: var(--card);
+        border-radius: 18px;
+        padding: 12px 18px;
+        color: var(--sub);
+        font-size: 14px;
+      }
+      .score strong {
+        display: block;
+        font-size: 28px;
+        line-height: 1.15;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink);
+      }
+      .score .bad strong {
+        color: var(--no);
+      }
+      .panel {
+        background: var(--card);
+        border-radius: 18px;
+        padding: 20px 24px;
+      }
+      h2 {
+        font-size: 20px;
+        font-weight: 800;
+        margin: 16px 0 0;
+      }
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .toc a {
+        font-size: 13px;
+        text-decoration: none;
+        background: var(--card);
+        border-radius: 999px;
+        padding: 3px 12px;
+      }
+      .toc a:hover {
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+      .tablewrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      th {
+        text-align: left;
+        font-size: 13px;
+        color: var(--sub);
+        font-weight: 700;
+        padding: 0 12px 8px 0;
+      }
+      td {
+        padding: 9px 12px 9px 0;
+        border-top: 1px solid var(--well2);
+        vertical-align: top;
+      }
+      td:first-child a {
+        text-decoration: none;
+      }
+      .kind {
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 800;
+        border-radius: 6px;
+        padding: 1px 8px;
+        white-space: nowrap;
+      }
+      .kind.happy {
+        background: var(--okbg);
+        color: var(--ok);
+      }
+      .kind.bad {
+        background: var(--nobg);
+        color: var(--no);
+      }
+      .kind.edge {
+        background: var(--warnbg);
+        color: var(--warn);
+      }
+      .res {
+        font-weight: 800;
+        white-space: nowrap;
+      }
+      .res.pass {
+        color: var(--ok);
+      }
+      .res.fail {
+        color: var(--no);
+      }
+      .res.manual {
+        color: var(--sub);
+      }
+      article {
+        background: var(--card);
+        border-radius: 18px;
+        padding: 20px 24px;
+        display: grid;
+        grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+        gap: 24px;
+        scroll-margin-top: 16px;
+      }
+      article.noshots {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      article.failed {
+        box-shadow: inset 4px 0 0 var(--no);
+      }
+      .shots {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .shots img {
+        display: block;
+        width: 100%;
+        height: auto;
+        max-height: 420px;
+        object-fit: cover;
+        object-position: top;
+        border-radius: 10px;
+        border: 1px solid var(--well2);
+      }
+      .shots figcaption {
+        font-size: 12px;
+        color: var(--sub);
+        margin-top: 4px;
+      }
+      .case header {
+        all: unset;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px 10px;
+        margin-bottom: 6px;
+      }
+      .case .id {
+        font:
+          700 13px 'Atkinson Hyperlegible Mono',
+          monospace;
+        color: var(--sub);
+      }
+      .case h3 {
+        font-size: 17px;
+        font-weight: 800;
+      }
+      .case p {
+        max-width: 72ch;
+      }
+      .label {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--sub);
+        margin: 14px 0 4px;
+      }
+      pre {
+        background: var(--well);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin: 0;
+        white-space: pre;
+        overflow-x: auto;
+        line-height: 1.55;
+      }
+      pre .ok {
+        color: var(--ok);
+        font-weight: 700;
+      }
+      pre .no {
+        color: var(--no);
+        font-weight: 700;
+      }
+      pre .c {
+        color: var(--sub);
+      }
+      pre .hl {
+        background: var(--hl);
+        border-radius: 3px;
+      }
+      .code {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+      }
+      .code > div {
+        min-width: 0;
+      }
+      .code h3 {
+        font:
+          700 14px 'Atkinson Hyperlegible Mono',
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .code p {
+        font-size: 14px;
+        color: var(--sub);
+        margin: 4px 0 8px;
+      }
+      .note {
+        background: var(--card);
+        border-radius: 14px;
+        padding: 12px 18px;
+        max-width: 84ch;
+      }
+      .note.warn {
+        background: var(--warnbg);
+      }
+      .empty {
+        padding: 48px 24px;
+        text-align: center;
+      }
+      @media (max-width: 720px) {
+        article {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .shots {
+          max-width: 280px;
+        }
+        .hide-s {
+          display: none;
+        }
+        main {
+          padding: 16px 16px 48px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p class="sub"><a href="/" style="color: inherit">Factory board</a> · Evidence</p>
+      <h1 id="title">Evidence</h1>
+      <p id="meta" class="sub" style="margin-top: 6px"></p>
+      <div id="ran" class="ran"></div>
+    </header>
+    <main id="main" aria-live="polite"></main>
+    <script>
+      // Renders the verifier's cases for one card: /evidence?n=<issue number>.
+      if (localStorage.getItem('factory-theme') === 'dark') document.documentElement.classList.add('dark');
+      const n = Number(new URLSearchParams(location.search).get('n'));
+      const main = document.getElementById('main');
+      const h = (tag, attrs = {}, ...kids) => {
+        const el = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v);
+        for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k);
+        return el;
+      };
+      const shot = (f) => `/api/shot?n=${n}&f=${encodeURIComponent(f)}`;
+      const label = { pass: 'Pass', fail: 'Fail', manual: 'For you' };
+      const kind = (k) => h('span', { class: `kind ${k}` }, k);
+      // `code` in the verifier's sentences.
+      const inline = (t) =>
+        String(t || '')
+          .split(/(`[^`\n]+`)/)
+          .map((s) => (s.length > 2 && s[0] === '`' ? h('code', {}, s.slice(1, -1)) : s));
+      // The wire and the data, with statuses coloured: 2xx and 3xx pass, 4xx and 5xx refuse; "unchanged" and arrows stand out.
+      function wire(text) {
+        return h(
+          'pre',
+          {},
+          String(text)
+            .split('\n')
+            .map((line, i) => [
+              i ? '\n' : '',
+              ...line
+                .split(/(\b[1-5]\d\d\b(?= |$)(?: [A-Z][A-Za-z ]*[A-Za-z])?|unchanged[^)\n]*|\(no [^)]*\)|→)/)
+                .map((s, j) => {
+                  if (j % 2 === 0) return s;
+                  if (/^[1-5]\d\d/.test(s)) {
+                    // A number is a status only at the start of the line or right after an arrow.
+                    const before = line.split(s)[0];
+                    if (!/^\s*$|→\s*$/.test(before)) return s;
+                    return h('span', { class: s[0] < '4' ? 'ok' : 'no' }, s);
+                  }
+                  return h('span', { class: s === '→' ? 'c' : 'ok' }, s);
+                }),
+            ]),
+        );
+      }
 
-fetch(`/api/evidence?n=${n}`).then(async (r) => {
-  if (!r.ok) {
-    main.append(h('p', { class: 'panel empty' }, h('strong', {}, 'No evidence yet. '), 'The Verifier writes this page when it checks the card.'));
-    return;
-  }
-  const e = await r.json();
-  const cases = e.cases || [], code = e.code || [], found = e.found || [];
-  document.title = `Evidence #${e.number}`;
-  document.getElementById('title').textContent = `#${e.number} ${e.title || ''}`;
-  document.getElementById('meta').textContent = [e.pr && `PR #${e.pr}`, e.spec, e.round ? `after ${e.round} fix round${e.round > 1 ? 's' : ''}` : null, new Date(e.at).toLocaleString()].filter(Boolean).join(' · ');
-  document.getElementById('ran').append(...(e.ran || []).map((x) => h('span', {}, x)));
+      fetch(`/api/evidence?n=${n}`).then(async (r) => {
+        if (!r.ok) {
+          main.append(
+            h(
+              'p',
+              { class: 'panel empty' },
+              h('strong', {}, 'No evidence yet. '),
+              'The Verifier writes this page when it checks the card.',
+            ),
+          );
+          return;
+        }
+        const e = await r.json();
+        const cases = e.cases || [],
+          code = e.code || [],
+          found = e.found || [];
+        document.title = `Evidence #${e.number}`;
+        document.getElementById('title').textContent = `#${e.number} ${e.title || ''}`;
+        document.getElementById('meta').textContent = [
+          e.pr && `PR #${e.pr}`,
+          e.spec,
+          e.round ? `after ${e.round} fix round${e.round > 1 ? 's' : ''}` : null,
+          new Date(e.at).toLocaleString(),
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        document.getElementById('ran').append(...(e.ran || []).map((x) => h('span', {}, x)));
 
-  const scored = cases.filter((c) => c.result !== 'manual');
-  const passed = scored.filter((c) => c.result === 'pass').length;
-  const count = (k) => cases.filter((c) => c.kind === k).length;
-  const withData = cases.filter((c) => c.data).length;
-  main.append(h('section', { class: 'score', 'aria-label': 'Score' },
-    h('div', { class: passed < scored.length ? 'bad' : '' }, h('strong', {}, `${passed} / ${scored.length}`), 'passed'),
-    h('div', {}, h('strong', {}, count('happy')), 'happy path'),
-    h('div', {}, h('strong', {}, count('bad')), 'bad cases'),
-    h('div', {}, h('strong', {}, count('edge')), 'edge cases'),
-    withData ? h('div', {}, h('strong', {}, withData), 'with the data checked') : null,
-    cases.length > scored.length ? h('div', {}, h('strong', {}, cases.length - scored.length), 'for you to check') : null));
+        const scored = cases.filter((c) => c.result !== 'manual');
+        const passed = scored.filter((c) => c.result === 'pass').length;
+        const count = (k) => cases.filter((c) => c.kind === k).length;
+        const withData = cases.filter((c) => c.data).length;
+        main.append(
+          h(
+            'section',
+            { class: 'score', 'aria-label': 'Score' },
+            h(
+              'div',
+              { class: passed < scored.length ? 'bad' : '' },
+              h('strong', {}, `${passed} / ${scored.length}`),
+              'passed',
+            ),
+            h('div', {}, h('strong', {}, count('happy')), 'happy path'),
+            h('div', {}, h('strong', {}, count('bad')), 'bad cases'),
+            h('div', {}, h('strong', {}, count('edge')), 'edge cases'),
+            withData ? h('div', {}, h('strong', {}, withData), 'with the data checked') : null,
+            cases.length > scored.length
+              ? h('div', {}, h('strong', {}, cases.length - scored.length), 'for you to check')
+              : null,
+          ),
+        );
 
-  if (e.summary) main.append(h('p', { class: 'panel' }, inline(e.summary)));
+        if (e.summary) main.append(h('p', { class: 'panel' }, inline(e.summary)));
 
-  main.append(h('section', { class: 'panel', 'aria-label': 'Cases' }, h('div', { class: 'tablewrap' },
-    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Id'), h('th', {}, 'Kind'), h('th', {}, 'Case'), h('th', { class: 'hide-s' }, 'Proved by'), h('th', {}, 'Result'))),
-      h('tbody', {}, cases.map((c) => h('tr', {},
-        h('td', { class: 'mono' }, h('a', { href: `#case-${c.id}` }, c.id)),
-        h('td', {}, kind(c.kind)),
-        h('td', {}, c.text),
-        h('td', { class: 'hide-s sub' }, c.check || ''),
-        h('td', {}, h('span', { class: `res ${c.result}` }, label[c.result])))))))));
+        main.append(
+          h(
+            'section',
+            { class: 'panel', 'aria-label': 'Cases' },
+            h(
+              'div',
+              { class: 'tablewrap' },
+              h(
+                'table',
+                {},
+                h(
+                  'thead',
+                  {},
+                  h(
+                    'tr',
+                    {},
+                    h('th', {}, 'Id'),
+                    h('th', {}, 'Kind'),
+                    h('th', {}, 'Case'),
+                    h('th', { class: 'hide-s' }, 'Proved by'),
+                    h('th', {}, 'Result'),
+                  ),
+                ),
+                h(
+                  'tbody',
+                  {},
+                  cases.map((c) =>
+                    h(
+                      'tr',
+                      {},
+                      h('td', { class: 'mono' }, h('a', { href: `#case-${c.id}` }, c.id)),
+                      h('td', {}, kind(c.kind)),
+                      h('td', {}, c.text),
+                      h('td', { class: 'hide-s sub' }, c.check || ''),
+                      h('td', {}, h('span', { class: `res ${c.result}` }, label[c.result])),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
 
-  main.append(h('nav', { class: 'toc', 'aria-label': 'Jump to' }, cases.map((c) => h('a', { href: `#case-${c.id}` }, c.id)),
-    code.length ? h('a', { href: '#code' }, 'Code') : null, found.length ? h('a', { href: '#found' }, 'Found') : null));
+        main.append(
+          h(
+            'nav',
+            { class: 'toc', 'aria-label': 'Jump to' },
+            cases.map((c) => h('a', { href: `#case-${c.id}` }, c.id)),
+            code.length ? h('a', { href: '#code' }, 'Code') : null,
+            found.length ? h('a', { href: '#found' }, 'Found') : null,
+          ),
+        );
 
-  main.append(h('h2', {}, 'The cases'));
-  for (const c of cases) {
-    const shots = c.shots || [];
-    main.append(h('article', { id: `case-${c.id}`, class: [shots.length ? '' : 'noshots', c.result === 'fail' ? 'failed' : ''].join(' ') },
-      shots.length ? h('div', { class: 'shots' }, shots.map((f) => h('figure', {},
-        h('a', { href: shot(f), target: '_blank' }, h('img', { src: shot(f), alt: `${c.id}: ${c.text} (${f})`, loading: 'lazy' })), h('figcaption', {}, f)))) : null,
-      h('div', { class: 'case' },
-        h('header', {}, h('span', { class: 'id' }, c.id), h('h3', {}, c.text), kind(c.kind), h('span', { class: `res ${c.result}` }, label[c.result])),
-        c.check ? h('p', { class: 'sub' }, `Checked by ${c.check}`) : null,
-        c.proof ? h('p', { style: 'margin-top:8px' }, inline(c.proof)) : null,
-        c.wire ? [h('p', { class: 'label' }, 'Requests and answers'), wire(c.wire)] : null,
-        c.data ? [h('p', { class: 'label' }, 'The data, before → after'), wire(c.data)] : null)));
-  }
+        main.append(h('h2', {}, 'The cases'));
+        for (const c of cases) {
+          const shots = c.shots || [];
+          main.append(
+            h(
+              'article',
+              {
+                id: `case-${c.id}`,
+                class: [shots.length ? '' : 'noshots', c.result === 'fail' ? 'failed' : ''].join(' '),
+              },
+              shots.length
+                ? h(
+                    'div',
+                    { class: 'shots' },
+                    shots.map((f) =>
+                      h(
+                        'figure',
+                        {},
+                        h(
+                          'a',
+                          { href: shot(f), target: '_blank' },
+                          h('img', { src: shot(f), alt: `${c.id}: ${c.text} (${f})`, loading: 'lazy' }),
+                        ),
+                        h('figcaption', {}, f),
+                      ),
+                    ),
+                  )
+                : null,
+              h(
+                'div',
+                { class: 'case' },
+                h(
+                  'header',
+                  {},
+                  h('span', { class: 'id' }, c.id),
+                  h('h3', {}, c.text),
+                  kind(c.kind),
+                  h('span', { class: `res ${c.result}` }, label[c.result]),
+                ),
+                c.check ? h('p', { class: 'sub' }, `Checked by ${c.check}`) : null,
+                c.proof ? h('p', { style: 'margin-top:8px' }, inline(c.proof)) : null,
+                c.wire ? [h('p', { class: 'label' }, 'Requests and answers'), wire(c.wire)] : null,
+                c.data ? [h('p', { class: 'label' }, 'The data, before → after'), wire(c.data)] : null,
+              ),
+            ),
+          );
+        }
 
-  if (code.length) main.append(h('h2', { id: 'code' }, 'The code behind it'), h('section', { class: 'code' }, code.map((x) =>
-    h('div', { class: 'panel' }, h('h3', {}, x.file), x.why ? h('p', {}, inline(x.why)) : null, h('pre', {}, x.snippet)))));
+        if (code.length)
+          main.append(
+            h('h2', { id: 'code' }, 'The code behind it'),
+            h(
+              'section',
+              { class: 'code' },
+              code.map((x) =>
+                h(
+                  'div',
+                  { class: 'panel' },
+                  h('h3', {}, x.file),
+                  x.why ? h('p', {}, inline(x.why)) : null,
+                  h('pre', {}, x.snippet),
+                ),
+              ),
+            ),
+          );
 
-  if (found.length) main.append(h('h2', { id: 'found' }, 'What the run found'),
-    ...found.map((f) => h('p', { class: `note ${/pre-existing|not caused/i.test(f) ? 'warn' : ''}` }, inline(f))));
-});
-</script>
-</body>
+        if (found.length)
+          main.append(
+            h('h2', { id: 'found' }, 'What the run found'),
+            ...found.map((f) =>
+              h('p', { class: `note ${/pre-existing|not caused/i.test(f) ? 'warn' : ''}` }, inline(f)),
+            ),
+          );
+      });
+    </script>
+  </body>
 </html>
