@@ -96,6 +96,16 @@ export async function runAgent(
   { resume, talk = false }: { resume?: string | undefined; talk?: boolean } = {},
 ): Promise<Answer | null> {
   if (!talk) await acquire(name, c);
+  // The factory stopped while this agent was working on the card: carry on in its saved session, not from scratch.
+  const saved = c.sessions[name];
+  if (!talk && !resume && c.running === name && saved) {
+    resume = saved;
+    prompt = `The factory restarted while you were working on this, so your last step may not have finished. Carry on from where you stopped and end with your answer, as before.`;
+  }
+  if (!talk) {
+    c.running = name;
+    save();
+  }
   const a = agents[name];
   const input = inbox();
   input.push(prompt);
@@ -148,6 +158,7 @@ export async function runAgent(
   } finally {
     live.delete(c.number);
     if (!talk) {
+      c.running = null;
       release(name);
       c.timeline.push({ stage: c.stage, agent: name, start: run.started, end: Date.now() });
     }

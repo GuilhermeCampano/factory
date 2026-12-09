@@ -4,7 +4,7 @@ import path from 'node:path';
 import { errText, type Card, type Stage } from './types.js';
 import { auto, broadcast, card, emit, live, save } from './state.js';
 import { cfg, sh } from './config.js';
-import { comment, gh, repo } from './github.js';
+import { commentOnce, gh, repo } from './github.js';
 import { evidenceDir } from './crew.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
@@ -172,8 +172,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       `${body}\n\n## Evidence\n\n${c.evidence || ''}\n\nScreenshots and every case's proof: the evidence page on the factory board (\`/evidence?n=${c.number}\`).`,
     );
     await gh('pr', 'ready', pr, ...repo);
-    await comment(
+    await commentOnce(
       c.number,
+      `ready:${pr}:${String(c.fixRounds)}`,
       `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.`,
     );
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });

@@ -35,6 +35,8 @@ On first run it:
 
 State survives a crash. `.factory/state.json` is written to a temporary file and renamed into place, so a kill never leaves half a file. It carries a schema version that a newer factory migrates, and a file it can't read stops the factory instead of being overwritten. Only one factory runs per repo: a second one exits and names the first one's pid. A lock left behind by a crash is taken over.
 
+A restart carries on where the factory stopped. A card whose agent was cut off resumes that agent's saved session, with Auto on or off. A stop that may not have reached GitHub gets its comment and label. Comments a restart could repeat (a stop, an answer, the hand-off) carry a hidden marker, so each one is posted once.
+
 The server is TypeScript (`src/server.ts`, strict). npm compiles it to `dist/` on install (`prepare`), so `npx` and `npm link` both run the compiled copy; after changing the source, `npm run build`.
 
 Then it serves the board at http://localhost:4400. You get one board per repo; give a second repo another `port` in its `factory.json`.
