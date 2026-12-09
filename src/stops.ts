@@ -4,6 +4,7 @@ import { commentOnce, label } from './github.js';
 import { drive } from './pipeline.js';
 import { emit, save } from './state.js';
 import { move } from './transitions.js';
+import { reloadBudgets } from './config.js';
 
 // ---------- stops: what lands on the owner's desk ----------
 export async function stop(c: Card, title: string, questions: Question[] = [], kind: Waiting['kind'] = 'questions') {
@@ -38,10 +39,11 @@ export async function answerStop(c: Card, text: string, { post = true } = {}) {
   if (!c.waiting) return;
   if (post) await commentOnce(c.number, `answer:${c.waiting.at}`, text);
   await label(c.number, false);
+  if (c.waiting.kind === 'budget') reloadBudgets();
   if (c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text)) {
     c.approved = true;
     move(c, 'build');
-  } else c.answer = text;
+  } else if (c.waiting.kind !== 'budget') c.answer = text; // a budget stop resumes the agent's own session
   c.waiting = null;
   save();
   emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });

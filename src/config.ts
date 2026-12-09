@@ -43,6 +43,7 @@ export async function setUp() {
         .map((k) => (k === 'test' ? 'npm test' : `npm run ${k}`)),
       devServer: scripts.dev ? 'npm run dev' : '',
       dailyBudgetUsd: null,
+      cardBudgetUsd: null,
     };
     fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
     console.log(`Wrote factory.json for ${repo}: check its verify commands, then commit it.`);
@@ -64,11 +65,18 @@ export const cfg: Config = {
   permissionMode: 'auto',
   maxFixRounds: 2,
   dailyBudgetUsd: null,
+  cardBudgetUsd: null,
   highImpact: 'data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts',
   port: 4400,
   owners: [],
   ...readJson<Partial<Config>>(path.join(ROOT, 'factory.json'), {}),
 };
+/** Reads the budgets again from factory.json, so a raised cap counts without a restart (answering a budget stop). */
+export function reloadBudgets() {
+  const f = readJson<Partial<Config>>(path.join(ROOT, 'factory.json'), {});
+  cfg.dailyBudgetUsd = f.dailyBudgetUsd ?? null;
+  cfg.cardBudgetUsd = f.cardBudgetUsd ?? null;
+}
 // Only these people can answer a stop from GitHub; anyone can comment on a public issue.
 if (!cfg.owners.length) cfg.owners = [cfg.repo.split('/')[0] ?? ''].filter(Boolean);
 if (process.env.FACTORY_PORT) cfg.port = Number(process.env.FACTORY_PORT);

@@ -23,6 +23,7 @@ export async function factory(
     inboxLabel = '',
     cards,
     gh = {},
+    config = {},
   } = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-pipe-'));
@@ -42,7 +43,7 @@ export async function factory(
   fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
   fs.writeFileSync(
     path.join(proj, 'factory.json'),
-    JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], maxFixRounds, inboxLabel }),
+    JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], maxFixRounds, inboxLabel, ...config }),
   );
   git(proj, 'add', '.');
   git(proj, 'commit', '-q', '-m', 'init');
@@ -152,6 +153,13 @@ export async function factory(
         p.on('exit', (code) => ok({ code, stderr: err }));
       }),
     stateFile: path.join(proj, '.factory/state.json'),
+    // Changes factory.json on disk, as the owner would by hand.
+    setConfig: (fn) => {
+      const file = path.join(proj, 'factory.json');
+      const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+      fn(c);
+      fs.writeFileSync(file, JSON.stringify(c));
+    },
     // Every gh call so far, as its argument list.
     ghCalls: () =>
       fs

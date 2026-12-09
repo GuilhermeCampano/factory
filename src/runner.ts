@@ -5,8 +5,9 @@ import { ANSWER } from './answer.js';
 import type { AgentName, Answer, Card, Inbox, LogEvent, Run } from './types.js';
 import { MCP, acquire, agents, release } from './crew.js';
 import { PLUGIN, cfg } from './config.js';
-import { broadcast, emit, live, save, state, today } from './state.js';
+import { broadcast, emit, live, overBudget as overDay, room, save, state, today } from './state.js';
 import { comment } from './github.js';
+import { stop } from './stops.js';
 
 // A message queue the SDK reads as its prompt, so the owner can talk to a running agent.
 export function inbox(): Inbox {
@@ -88,6 +89,41 @@ export function toEvents(m: SDKMessage): LogEvent[] {
   return [];
 }
 
+type Usage = Record<
+  string,
+  { inputTokens: number; outputTokens: number; cacheReadInputTokens: number; cacheCreationInputTokens: number }
+>;
+/** Every token a session used: input, output and cache, across its models. */
+export const tokensOf = (u: Usage | undefined) =>
+  Object.values(u ?? {}).reduce(
+    (n, m) => n + m.inputTokens + m.outputTokens + m.cacheReadInputTokens + m.cacheCreationInputTokens,
+    0,
+  );
+const usd = (n: number) => `$${n.toFixed(2)}`;
+const kTokens = (n: number) => `${n >= 1000 ? `${String(Math.round(n / 1000))}k` : String(n)} tokens`;
+
+/** Stops the card on `budget`: the stop says which cap and how to go on. The agent's session resumes on the answer. */
+async function budgetStop(c: Card, name: AgentName, cap: 'card' | 'day') {
+  c.running = name; // the answer resumes this session (see "The factory restarted" below)
+  const spent =
+    cap === 'card'
+      ? `This card spent ${usd(c.cost)} of its ${usd(cfg.cardBudgetUsd ?? 0)} cap`
+      : `Today's spend reached ${usd(state.spend[today()] || 0)} of ${usd(cfg.dailyBudgetUsd ?? 0)}`;
+  const key = cap === 'card' ? 'cardBudgetUsd' : 'dailyBudgetUsd';
+  const wait = cap === 'day' ? ' or wait until tomorrow (UTC)' : '';
+  await stop(
+    c,
+    'budget',
+    [
+      {
+        text: `${spent}, so the ${name} stopped. Raise \`${key}\` in factory.json${wait}, then reply "continue" to pick up where it stopped.`,
+        options: [],
+      },
+    ],
+    'budget',
+  );
+}
+
 // Runs one agent session on a card. Returns its structured answer, or null if stopped.
 export async function runAgent(
   c: Card,
@@ -102,6 +138,13 @@ export async function runAgent(
     resume = saved;
     prompt = `The factory restarted while you were working on this, so your last step may not have finished. Carry on from where you stopped and end with your answer, as before.`;
   }
+  // No room left under a cap: stop before starting a session that could only be cut off.
+  const left = room(c);
+  if (!talk && left && left.usd <= 0) {
+    release(name);
+    await budgetStop(c, name, left.cap);
+    return null;
+  }
   if (!talk) {
     c.running = name;
     save();
@@ -109,7 +152,7 @@ export async function runAgent(
   const a = agents[name];
   const input = inbox();
   input.push(prompt);
-  const run: Run = { agent: name, input, started: Date.now(), keep: false, last: '' };
+  const run: Run = { agent: name, input, started: Date.now(), keep: false, last: '', cost: 0, tokens: 0 };
   let answer: Answer | null = null;
   try {
     run.q = query({
@@ -133,6 +176,8 @@ export async function runAgent(
         agentProgressSummaries: true,
         ...(talk ? {} : { outputFormat: { type: 'json_schema', schema: ANSWER } }),
         ...(resume ? { resume } : {}),
+        // The SDK ends the session with error_max_budget_usd once it has spent this much.
+        ...(left ? { maxBudgetUsd: Math.max(left.usd, 0.01) } : {}),
       },
     });
     live.set(c.number, run);
@@ -146,8 +191,26 @@ export async function runAgent(
       }
       for (const e of toEvents(m)) emit(c.number, { agent: name, ...e });
       if (m.type === 'result') {
-        c.cost += m.total_cost_usd || 0;
-        state.spend[today()] = (state.spend[today()] || 0) + (m.total_cost_usd || 0);
+        // The SDK's total is cumulative for the session (and a resumed session may carry its earlier turns):
+        // count only what is new since the last total this session reported.
+        const sid = c.sessions[name] ?? '';
+        const seen = (c.costSeen ??= {});
+        const total = m.total_cost_usd || 0;
+        const before = seen[sid] ?? 0;
+        const spent = total >= before ? total - before : total;
+        seen[sid] = total;
+        run.cost += spent;
+        run.tokens = tokensOf(m.modelUsage);
+        c.cost += spent;
+        state.spend[today()] = (state.spend[today()] || 0) + spent;
+        if (m.subtype === 'error_max_budget_usd') run.budget = left?.cap ?? 'card';
+        // The day's cap crossed: every other session still running stops too.
+        if (overDay())
+          for (const other of live.values())
+            if (other !== run && !other.budget) {
+              other.budget = 'day';
+              void other.q?.interrupt();
+            }
         if (m.subtype === 'success' && m.structured_output) answer = m.structured_output as Answer;
         // After "Interrupt and tell", the owner's message runs as the next turn: keep the session open for it.
         // ponytail: a plain Send in the last instant of a turn may go unanswered; resend it.
@@ -160,17 +223,30 @@ export async function runAgent(
     if (!talk) {
       c.running = null;
       release(name);
-      c.timeline.push({ stage: c.stage, agent: name, start: run.started, end: Date.now() });
+      c.timeline.push({
+        stage: c.stage,
+        agent: name,
+        start: run.started,
+        end: Date.now(),
+        cost: run.cost,
+        tokens: run.tokens,
+      });
     }
     save();
     broadcast({ type: 'board' });
   }
-  if (!talk && answer) {
-    const min = Math.round((Date.now() - run.started) / 60000);
+  const min = Math.round((Date.now() - run.started) / 60000);
+  const usage = `${String(min)} min · ${kTokens(run.tokens)} · ${usd(run.cost)} (${usd(c.cost)} so far)`;
+  if (!talk && run.budget) {
+    const which = run.budget === 'card' ? "card's" : "day's";
+    emit(c.number, { kind: 'result', agent: name, text: `stopped by the ${which} budget · ${usage}` });
+    await budgetStop(c, name, run.budget);
+    return null;
+  }
+  if (!talk && answer)
     await comment(
       c.number,
-      `Factory · ${c.stage} · ${name} (${a.model} · ${a.effort}) · ${answer.status} · ${min} min · $${c.cost.toFixed(2)} so far`,
+      `Factory · ${c.stage} · ${name} (${a.model} · ${a.effort}) · ${answer.status} · ${usage}`,
     ).catch(() => {});
-  }
   return answer;
 }

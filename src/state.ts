@@ -30,6 +30,14 @@ export const state: State = orExit(() => readVersioned<State>(STATE, MIGRATIONS,
 export const save = () => writeAtomic(STATE, JSON.stringify(state, null, 2));
 export const today = () => new Date().toISOString().slice(0, 10);
 export const overBudget = () => cfg.dailyBudgetUsd != null && (state.spend[today()] || 0) >= cfg.dailyBudgetUsd;
+/** What a new session on `c` may still spend: the smaller of the card's and the day's room. Undefined: no cap. */
+export function room(c: { cost: number }): { usd: number; cap: 'card' | 'day' } | undefined {
+  const card = cfg.cardBudgetUsd == null ? undefined : cfg.cardBudgetUsd - c.cost;
+  const day = cfg.dailyBudgetUsd == null ? undefined : cfg.dailyBudgetUsd - (state.spend[today()] || 0);
+  if (card === undefined && day === undefined) return undefined;
+  if (day === undefined || (card !== undefined && card <= day)) return { usd: card ?? 0, cap: 'card' };
+  return { usd: day, cap: 'day' };
+}
 export let auto = !!state.auto; // survives a restart of the board
 export function setAuto(on: boolean) {
   state.auto = auto = on;
