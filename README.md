@@ -81,6 +81,8 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 - review questions
 - anything still failing after `maxFixRounds`
 
+Answer a stop on the board, or by commenting on the issue. Only a comment from someone in `owners` (default: the repo's owner) answers it; anyone else's comment is logged on the card as ignored and the stop stays. On a repo owned by an organization, list the people who may answer in `owners`, or answer on the board.
+
 The factory never merges or deploys.
 
 ## What each agent can use
@@ -100,7 +102,7 @@ The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`.
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `owners` (GitHub logins whose comments may answer a stop).
 
 ## Not ported from Saolora's factory (yet)
 

@@ -117,8 +117,8 @@ export async function factory(
       return c;
     },
     eventually: async (ok) => {
-      for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 50));
-      assert.ok(ok());
+      for (let i = 0; i < 100 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(await ok());
     },
     comments: (n = 1) =>
       ghState()

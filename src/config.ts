@@ -66,8 +66,11 @@ export const cfg: Config = {
   dailyBudgetUsd: null,
   highImpact: 'data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts',
   port: 4400,
+  owners: [],
   ...readJson<Partial<Config>>(path.join(ROOT, 'factory.json'), {}),
 };
+// Only these people can answer a stop from GitHub; anyone can comment on a public issue.
+if (!cfg.owners.length) cfg.owners = [cfg.repo.split('/')[0] ?? ''].filter(Boolean);
 if (process.env.FACTORY_PORT) cfg.port = Number(process.env.FACTORY_PORT);
 export const DATA = path.join(ROOT, '.factory');
 fs.mkdirSync(path.join(DATA, 'log'), { recursive: true });
