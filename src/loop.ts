@@ -5,7 +5,7 @@ import { answerStop } from './stops.js';
 import { auto, broadcast, emit, overBudget, save, state } from './state.js';
 import { busy } from './crew.js';
 import { cfg, sh } from './config.js';
-import { gh, isEpic, issues, refreshIssues, repo } from './github.js';
+import { gh, isEpic, isOwner, issues, refreshIssues, repo } from './github.js';
 
 // ---------- the loop ----------
 export function inboxCards() {
@@ -14,7 +14,10 @@ export function inboxCards() {
     return k < 0 ? 1e6 : k;
   };
   return issues
-    .filter((i) => !state.cards[i.number] && !isEpic(i) && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)))
+    .filter(
+      (i) =>
+        !state.cards[i.number] && !isEpic(i) && i.trusted && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)),
+    )
     .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
 }
 
@@ -24,8 +27,6 @@ export interface GhComment {
   createdAt: string;
   author?: { login: string } | null;
 }
-export const isOwner = (login: string | undefined) =>
-  !!login && cfg.owners.some((o) => o.toLowerCase() === login.toLowerCase());
 
 /** The newest owner reply since the stop, and the other people's replies not logged yet (marked as seen on `w`). */
 export function ownerReply(w: Waiting, comments: GhComment[]) {

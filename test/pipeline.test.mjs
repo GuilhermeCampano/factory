@@ -195,3 +195,68 @@ test('a verdict without cases is asked again; a failing verify goes back to the 
     'every scripted answer was used',
   );
 });
+
+test("a stranger's issue reaches the Inbox only once an owner labels it", async (t) => {
+  const labelled = (login) => ({ event: 'labeled', label: { name: 'ready' }, actor: { login } });
+  // Auto takes #1 when the test turns it on to refresh; its planner stops on a question, so nothing else runs.
+  const q = { status: 'questions', summary: '?', questions: [{ text: 'Which order?', options: ['a', 'b'] }] };
+  const f = await factory(
+    { planner: [q] },
+    {
+      inboxLabel: 'ready',
+      issues: [
+        { number: 1, title: 'Mine', labels: ['ready'] },
+        { number: 2, title: 'Not labelled', labels: [], author: 'stranger' },
+        {
+          number: 3,
+          title: 'Labelled by its author',
+          labels: ['ready'],
+          author: 'stranger',
+          events: [labelled('stranger')],
+        },
+        // The owner labelled it, then the stranger removed and re-added the label: the latest event decides.
+        {
+          number: 4,
+          title: 'Relabelled by its author',
+          labels: ['ready'],
+          author: 'stranger',
+          events: [
+            labelled('me'),
+            { event: 'unlabeled', label: { name: 'ready' }, actor: { login: 'stranger' } },
+            labelled('stranger'),
+          ],
+        },
+        { number: 5, title: 'Labelled by the owner', labels: ['ready'], author: 'stranger', events: [labelled('ME')] },
+      ],
+    },
+  );
+  t.after(f.close);
+  const inbox = async () =>
+    (await f.api('GET', '/api/board')).cards
+      .filter((c) => c.column === 'Inbox')
+      .map((c) => c.number)
+      .sort();
+  assert.deepEqual(await inbox(), [1, 5]);
+  // The owner removes the label from #5: it leaves the Inbox at the next refresh, and a stranger re-adding it is not enough.
+  f.setGh((s) => {
+    const i = s.issues.find((x) => x.number === 5);
+    i.labels = [];
+    i.events.push({ event: 'unlabeled', label: { name: 'ready' }, actor: { login: 'me' } });
+  });
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(async () => !(await inbox()).includes(5));
+  await f.api('POST', '/api/auto', { on: false });
+  f.setGh((s) => {
+    const i = s.issues.find((x) => x.number === 5);
+    i.labels = ['ready'];
+    i.events.push(labelled('stranger'));
+  });
+  await f.api('POST', '/api/auto', { on: true });
+  await new Promise((r) => setTimeout(r, 500));
+  await f.api('POST', '/api/auto', { on: false });
+  assert.ok(!(await inbox()).includes(5));
+  assert.ok(
+    f.sessions().every((s) => !/#[2345]\b/.test(s.prompt)),
+    'no agent saw an untrusted issue',
+  );
+});

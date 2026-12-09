@@ -25,6 +25,7 @@ export interface GhIssue {
   url: string;
   labels: { name: string }[];
   body: string | null;
+  author?: { login: string } | null;
 }
 /** An issue as the board sees it: its code split off its title, its priority and dependencies read. */
 export interface Item {
@@ -37,6 +38,8 @@ export interface Item {
   priority: string;
   waitsFor?: number[];
   dependsOn?: number[];
+  /** Opened by an owner, or given `inboxLabel` by one: only these can reach the Inbox and an agent. */
+  trusted?: boolean;
 }
 export interface Story {
   number: number;

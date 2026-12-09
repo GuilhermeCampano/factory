@@ -81,6 +81,8 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 - review questions
 - anything still failing after `maxFixRounds`
 
+**Who can give the factory work.** Only an issue an owner opened, or one an owner gave `inboxLabel`, reaches the Inbox and so an agent. For someone else's issue, the factory checks who added the label on the issue's events, so the issue's author cannot label their own issue in. Without `inboxLabel`, other people's issues never reach the Inbox.
+
 Answer a stop on the board, or by commenting on the issue. Only a comment from someone in `owners` (default: the repo's owner) answers it; anyone else's comment is logged on the card as ignored and the stop stays. On a repo owned by an organization, list the people who may answer in `owners`, or answer on the board.
 
 The factory never merges or deploys.

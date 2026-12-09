@@ -21,14 +21,18 @@ const issue = () => s.issues.find((i) => i.number === Number(id));
 
 if (cmd === 'repo') out(s.repo);
 else if (cmd === 'label') out('');
-else if (cmd === 'api') out([]);
-else if (cmd === 'issue' && sub === 'list')
+else if (cmd === 'api') {
+  // An issue's events (who added which label); every other endpoint answers an empty list.
+  const m = /issues\/(\d+)\/events/.exec(sub);
+  out(m ? (s.issues.find((i) => i.number === Number(m[1]))?.events ?? []) : []);
+} else if (cmd === 'issue' && sub === 'list')
   out(
-    s.issues.map(({ number, title, labels, body }) => ({
+    s.issues.map(({ number, title, labels, body, author }) => ({
       number,
       title,
       labels: labels.map((name) => ({ name })),
       body,
+      author: { login: author ?? s.repo.split('/')[0] },
       url: `https://github.com/${s.repo}/issues/${number}`,
     })),
   );
