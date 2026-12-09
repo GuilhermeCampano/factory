@@ -8,6 +8,7 @@ import { commentOnce, gh, repo } from './github.js';
 import { evidenceDir } from './crew.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
+import { move } from './transitions.js';
 
 import { tick } from './loop.js';
 
@@ -60,7 +61,7 @@ export async function fix(c: Card, items: string[]): Promise<void> {
     { resume: c.sessions.builder },
   );
   if (!r) return;
-  if (r.status === 'fixed' || r.status === 'built') c.stage = 'review';
+  if (r.status === 'fixed' || r.status === 'built') move(c, 'review');
   else await stop(c, `fix ${r.status}`, r.questions || []);
 }
 
@@ -90,7 +91,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         'approve',
       );
     }
-    c.stage = 'build';
+    move(c, 'build');
   },
   async build(c) {
     const r = c.answer
@@ -102,14 +103,14 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (!r) return;
     if (r.pr) c.pr = r.pr;
     if (r.status !== 'built' && r.status !== 'fixed') return stop(c, `build ${r.status}`, r.questions || []);
-    c.stage = 'review';
+    move(c, 'review');
   },
   async review(c) {
     if (c.answer) return ownerFix(c);
     const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.`);
     if (!r) return;
     c.review = r.summary;
-    if (r.status === 'clean') c.stage = 'verify';
+    if (r.status === 'clean') move(c, 'verify');
     else if (r.status === 'blockers') await fix(c, r.items || []);
     else await stop(c, 'review questions', r.questions || []);
   },
@@ -155,7 +156,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     );
     if (r.status !== 'pass') return fix(c, r.items || []);
     c.evidence = r.evidence;
-    c.stage = 'handoff';
+    move(c, 'handoff');
   },
   async handoff(c) {
     const pr = String(c.pr);
@@ -178,7 +179,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.`,
     );
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
-    c.stage = 'merge';
+    move(c, 'merge');
   },
 };
 

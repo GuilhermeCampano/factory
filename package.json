@@ -14,7 +14,8 @@
     "lint": "eslint --max-warnings 0 . && prettier --check .",
     "format": "prettier --write . && eslint --fix .",
     "demo": "tsc && node test/demo.mjs",
-    "e2e": "tsc && playwright test"
+    "e2e": "tsc && playwright test",
+    "docs:pipeline": "tsc && node scripts/pipeline-doc.mjs"
   },
   "engines": {
     "node": ">=22.20"

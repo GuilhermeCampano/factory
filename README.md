@@ -80,6 +80,7 @@ v0.1. The loop from idea to merge works today. Deploy, the release watcher and r
 ## Docs
 
 - [Using the factory](docs/guide.md): setup, ideas and epics, the board, the pipeline, what each agent may use, `factory.json`
+- [Pipeline](docs/pipeline.md): every move a card can make, generated from the code
 - [Gallery](docs/gallery.md): every screen, built and planned
 - [Scope](docs/scope.md): what works today and what's TBD, each linked to its ticket
 - [Developing it](docs/development.md): releases, the code, the checks

@@ -8,7 +8,9 @@ import { spawn, execFileSync } from 'node:child_process';
 
 const FAKES = import.meta.dirname;
 const SERVER = path.join(import.meta.dirname, '../../dist/server.js');
-let nextPort = 4600 + (process.pid % 50) * 20;
+// Ports above 10080 avoid the ones fetch refuses as "bad port" (5060 and 5061 failed a CI run) and stay below
+// Linux's ephemeral range (32768+).
+let nextPort = 20000 + (process.pid % 500) * 20;
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim();
 

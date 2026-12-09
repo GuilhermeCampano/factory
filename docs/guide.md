@@ -54,6 +54,8 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 
 ## The pipeline
 
+Every move between stations is in one transition table; [docs/pipeline.md](pipeline.md) shows it as a diagram.
+
 | Station | Agent | Does |
 |---|---|---|
 | Plan | Planner (Opus, high) | `factory:plan` writes the spec to `docs/specs/issue-<n>-<slug>.md`: acceptance criteria, tasks, a QA matrix; rates the impact |
