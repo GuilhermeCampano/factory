@@ -1,14 +1,23 @@
 #!/usr/bin/env node
 // Software factory: sets a repo up on first run, then serves its board and runs the crew.
 // Usage: factory [repo path]   (default: the current folder)
+//        factory --version
 //        factory idea [what]   opens your own Claude Code session on /factory:idea
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+
+// The package root: package.json and plugin/ sit beside dist/, where this file is compiled to.
+const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+if (process.argv[2] === '--version' || process.argv[2] === '-v') {
+  const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')) as { version: string };
+  console.log(version);
+  process.exit(0);
+}
 
 if (process.argv[2] === 'idea') {
-  // The package root: plugin/ sits beside dist/, where this file is compiled to.
-  const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const r = spawnSync(
     'claude',
     ['--plugin-dir', path.join(here, 'plugin'), `/factory:idea ${process.argv.slice(3).join(' ')}`.trim()],

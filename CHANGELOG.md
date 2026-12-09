@@ -1,0 +1,23 @@
+# Changelog
+
+What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v0.1.0`.
+Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change `factory.json` or the board.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-09
+
+The first release, the foundation of the roadmap's Phase A.
+
+### Added
+
+- A crew of four agents (planner, builder, reviewer, verifier) turns GitHub issues into reviewed, verified pull requests on a local board. It never merges.
+- Epics from `/factory:idea`, with per-epic ticket codes such as `BOOK-01`.
+- `npm run demo`: the board with sample data against a fake `gh`.
+- `factory --version`.
+- CI on every pull request: typecheck, lint and format, the pipeline tests on scripted agents, and the board in a real browser with an axe scan.
+- A release workflow: a `v0.x.y` tag publishes a GitHub release with its changelog entry.
+
+### Changed
+
+- The server is strict TypeScript, compiled to `dist/` on install, and split into modules with one job each.
