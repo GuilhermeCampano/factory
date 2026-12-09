@@ -21,6 +21,8 @@ test('a write cut off by kill -9 never leaves a broken file', async () => {
   let seen = 0;
   for (let round = 0; round < 12; round++) {
     const child = spawn(process.execPath, ['--input-type=module', '-e', writer], { stdio: 'ignore' });
+    // Kill it mid-write, never before its first write: on a busy CI runner node can take longer than the delay to start.
+    for (let t = 0; !fs.existsSync(file) && t < 200; t++) await new Promise((r) => setTimeout(r, 25));
     await new Promise((r) => setTimeout(r, 60 + Math.random() * 120));
     child.kill('SIGKILL');
     await new Promise((r) => child.on('exit', r));
