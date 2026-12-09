@@ -3,6 +3,7 @@
 // Usage: factory [repo path]   (default: the current folder)
 //        factory --version
 //        factory idea [what]   opens your own Claude Code session on /factory:idea
+//        factory validate [path ...]   checks the repo's artifacts against their formats (docs/format/)
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,14 @@ if (process.argv[2] === 'idea') {
     { stdio: 'inherit' },
   );
   process.exit(r.status ?? 1);
+}
+
+if (process.argv[2] === 'validate') {
+  const { validate } = await import('./validate.js');
+  const r = validate(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
 }
 
 // Loaded only now: config.ts sets the repo up as it loads, which `factory idea` must not do.

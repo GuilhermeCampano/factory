@@ -1,0 +1,147 @@
+// `factory validate [paths...]`: checks the repo's factory artifacts against their formats (docs/format/) and
+// prints each problem as `file:line: rule: message`. Exit 0 when all are right, 1 when any is not, 2 on bad usage.
+// No paths: every artifact where the formats put them. It reads no GitHub and starts nothing, so CI can run it.
+import fs from 'node:fs';
+import path from 'node:path';
+import { checkText, type Kind, type Problem } from './format.js';
+
+export interface Result {
+  file: string; // relative to the repo
+  kind: Kind | null;
+  problems: Problem[];
+}
+
+const PRODUCT: Record<string, string> = {
+  prd: 'docs/product/PRD.md',
+  design: 'docs/product/DESIGN.md',
+  experience: 'docs/product/EXPERIENCE.md',
+  architecture: 'docs/product/architecture.md',
+};
+
+/** The kind a path's place says it is: a hint for a file whose own `format` is missing. */
+export function kindFromPath(rel: string, product: Record<string, string> = PRODUCT): Kind | undefined {
+  const p = rel.split(path.sep).join('/');
+  for (const [kind, at] of Object.entries(product)) if (p === at) return kind as Kind;
+  if (/^docs\/specs\/[^/]+\.md$/.test(p)) return 'spec';
+  if (/^docs\/epics\/[^/]+\/forge\.md$/.test(p)) return 'forge';
+  if (/^docs\/epics\/[^/]+\/retro\.md$/.test(p)) return 'retro';
+  if (/^docs\/epics\/[^/]+\.md$/.test(p)) return 'epic';
+  if (p === 'docs/deferred.md') return 'deferred';
+  if (/(^|\/)\.factory\/evidence\/\d+\/evidence\.json$/.test(p)) return 'evidence';
+  return undefined;
+}
+
+function productPaths(root: string): Record<string, string> {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, 'factory.json'), 'utf8')) as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(PRODUCT).map(([k, v]) => [k, typeof cfg[k] === 'string' ? path.normalize(cfg[k]) : v]),
+    );
+  } catch {
+    return PRODUCT;
+  }
+}
+
+const list = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []);
+
+/** Every artifact in the places the formats name, relative to `root`. */
+export function findArtifacts(root: string): string[] {
+  const found: string[] = [];
+  const add = (rel: string) => {
+    if (fs.existsSync(path.join(root, rel)) && fs.statSync(path.join(root, rel)).isFile()) found.push(rel);
+  };
+  Object.values(productPaths(root)).forEach(add);
+  for (const e of list(path.join(root, 'docs/specs')))
+    if (e.isFile() && e.name.endsWith('.md')) add(`docs/specs/${e.name}`);
+  for (const e of list(path.join(root, 'docs/epics'))) {
+    if (e.isFile() && e.name.endsWith('.md')) add(`docs/epics/${e.name}`);
+    if (e.isDirectory()) ['forge.md', 'retro.md'].forEach((f) => add(`docs/epics/${e.name}/${f}`));
+  }
+  add('docs/deferred.md');
+  for (const e of list(path.join(root, '.factory/evidence')))
+    if (e.isDirectory()) add(`.factory/evidence/${e.name}/evidence.json`);
+  return [...new Set(found)].sort();
+}
+
+// A path given on the command line: a file, or a folder whose Markdown and evidence files are taken.
+function expand(root: string, arg: string): string[] {
+  const abs = path.resolve(root, arg);
+  if (!fs.existsSync(abs)) throw new Error(`no such file or folder: ${arg}`);
+  if (fs.statSync(abs).isFile()) return [path.relative(root, abs)];
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory() && e.name !== 'node_modules' && e.name !== '.git' && e.name !== 'worktrees') walk(p);
+      else if (e.isFile() && (e.name.endsWith('.md') || e.name === 'evidence.json')) out.push(path.relative(root, p));
+    }
+  };
+  walk(abs);
+  return out.sort();
+}
+
+export function validateFiles(root: string, files: string[], opts: { skipOld?: boolean } = {}): Result[] {
+  const product = productPaths(root);
+  const results: Result[] = [];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    const hint = kindFromPath(file, product);
+    const r = checkText(text, { json: file.endsWith('.json'), ...(hint ? { kind: hint } : {}) });
+    // A file with no `format` at all is from before v1: with --skip-old it is left for `factory migrate`.
+    const old = r.problems.some((p) => /no `format` field|no frontmatter/.test(p.message));
+    if (opts.skipOld && old) continue;
+    results.push({ file, kind: r.kind ?? hint ?? null, problems: r.problems });
+  }
+  return results;
+}
+
+const USAGE = `Usage: factory validate [--json] [--skip-old] [path ...]
+
+Checks factory artifacts (specs, epics, product docs, evidence) against their formats.
+With no path: every artifact where the formats put them in this repo. A folder takes its .md and evidence.json files.
+
+  --json      print the results as JSON
+  --skip-old  skip files from before v1 (no frontmatter or no \`format\`): they wait for \`factory migrate\`
+
+Exit status: 0 all right, 1 a problem found, 2 bad usage.`;
+
+const escape = (s: string) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+
+/** The command, as a function: the lines it prints and its exit code. */
+export function validate(
+  argv: string[],
+  root: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { out: string[]; err: string[]; code: number } {
+  const flags = new Set(argv.filter((a) => a.startsWith('-')));
+  const args = argv.filter((a) => !a.startsWith('-'));
+  const unknown = [...flags].filter((f) => !['--json', '--skip-old', '--help', '-h'].includes(f));
+  if (flags.has('--help') || flags.has('-h')) return { out: [USAGE], err: [], code: 0 };
+  if (unknown.length)
+    return { out: [], err: [`factory validate: unknown option ${unknown.join(', ')}`, USAGE], code: 2 };
+  let files: string[];
+  try {
+    files = args.length ? [...new Set(args.flatMap((a) => expand(root, a)))] : findArtifacts(root);
+  } catch (e) {
+    return { out: [], err: [`factory validate: ${(e as Error).message}`], code: 2 };
+  }
+  const results = validateFiles(root, files, { skipOld: flags.has('--skip-old') });
+  const bad = results.filter((r) => r.problems.length);
+  const count = bad.reduce((n, r) => n + r.problems.length, 0);
+  const out: string[] = [];
+  if (flags.has('--json')) out.push(JSON.stringify(results, null, 2));
+  else
+    for (const r of bad)
+      for (const p of r.problems) {
+        out.push(`${r.file}:${p.line}: ${p.rule}: ${p.message}`);
+        // On GitHub Actions each problem is also an annotation on the file and line.
+        if (env.GITHUB_ACTIONS === 'true')
+          out.push(`::error file=${r.file},line=${p.line},title=${escape(p.rule)}::${escape(p.message)}`);
+      }
+  const err = [
+    results.length
+      ? `factory validate: ${results.length} file${results.length === 1 ? '' : 's'}, ${count ? `${count} problem${count === 1 ? '' : 's'} in ${bad.length}` : 'all right'}`
+      : 'factory validate: no artifacts found',
+  ];
+  return { out, err, code: count ? 1 : 0 };
+}
