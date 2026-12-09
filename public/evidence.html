@@ -432,7 +432,7 @@
         }
         const e = await r.json();
         const cases = e.cases || [],
-          code = e.code || [],
+          code = e.excerpts || (Array.isArray(e.code) ? e.code : []), // before v1 the excerpts were `code`
           found = e.found || [];
         document.title = `Evidence #${e.number}`;
         document.getElementById('title').textContent = `#${e.number} ${e.title || ''}`;

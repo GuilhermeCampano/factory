@@ -77,7 +77,7 @@ For each case record:
 - `wire`: the requests and answers that prove it, written as in step 3, if any
 - `data`: what the store held before and after, written as in step 3, if the case writes or must refuse to write
 
-For the run, record `ran`: what it used, a few words each (`npm test`, `dev server on 5190`, `390×844 and 1440×900`, `Playwright`, `fake API` or the real stack), and `code`: the excerpts from step 3, each with `file`, `why` (the cases it decides) and `snippet`.
+For the run, record `ran`: what it used, a few words each (`npm test`, `dev server on 5190`, `390×844 and 1440×900`, `Playwright`, `fake API` or the real stack), and `excerpts`: the excerpts from step 3, each with `file`, `why` (the cases it decides) and `snippet`.
 
 Then list under `found` what the run turned up beyond the cases: problems this change didn't cause (mark them pre-existing), UX notes, and anything else the owner should know.
 

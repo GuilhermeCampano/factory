@@ -18,12 +18,12 @@ export const ANSWER = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['id', 'kind', 'text', 'result'],
+        required: ['id', 'kind', 'text', 'check', 'result', 'proof'],
         properties: {
           id: { type: 'string' },
           kind: { type: 'string', enum: ['happy', 'bad', 'edge'] },
           text: { type: 'string' },
-          check: { type: 'string' },
+          check: { type: 'string', enum: ['unit', 'component', 'e2e', 'screenshot', 'a11y', 'manual'] },
           result: { type: 'string', enum: ['pass', 'fail', 'manual'] },
           proof: { type: 'string' },
           shots: { type: 'array', items: { type: 'string' } },
@@ -35,7 +35,7 @@ export const ANSWER = {
     found: { type: 'array', items: { type: 'string' } },
     // What the run used (commands, dev server, widths, stack), and the code that decides the outcomes.
     ran: { type: 'array', items: { type: 'string' } },
-    code: {
+    excerpts: {
       type: 'array',
       items: {
         type: 'object',

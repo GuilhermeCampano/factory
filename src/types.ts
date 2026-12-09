@@ -140,7 +140,7 @@ export interface Answer {
   cases?: unknown[];
   found?: string[];
   ran?: string[];
-  code?: unknown[];
+  excerpts?: unknown[];
   questions?: Question[];
 }
 /** One line of a card's log, .factory/log/<n>.jsonl. */

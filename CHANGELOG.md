@@ -8,6 +8,8 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 ### Added
 
 - `docs/format/`: the reference for every artifact the factory reads or writes (epic, forge brief, PRD, DESIGN, EXPERIENCE, architecture, spec, evidence, retro, deferred work), each with its frontmatter, its sections and a full example. Each format is versioned (`format: factory/<kind>@1`).
+- JSON Schemas for every artifact in `schemas/`, and `src/format.ts`, which checks a file against its schema and names the line and rule of each problem. The Planner now writes the spec's frontmatter (`status`, `baseline`, `review_round`, `impact`), and the board reads the impact from it.
+- **Changed:** `evidence.json` is `factory/evidence@1`: it gains `format`, `code` (the story's code) and `score`, every case needs its `check` and `proof`, and the code excerpts moved from `code` to `excerpts` (the evidence page still reads older files).
 - `owners` in factory.json (default: the repo's owner). Only an owner's reply releases a stop, and a stranger's issue reaches the Inbox only once an owner adds the inbox label.
 - State is written atomically with a version and migrations, and a second server on the same repo exits instead of sharing it.
 - A factory killed mid-stage resumes the agent's saved session on restart, and its GitHub comments are posted once.

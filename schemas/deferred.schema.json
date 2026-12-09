@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/deferred.schema.json",
+  "title": "Deferred-work log frontmatter",
+  "description": "Work found and left for later. See docs/format/deferred.md.",
+  "type": "object",
+  "required": ["format", "next_id", "updated"],
+  "properties": {
+    "format": {
+      "const": "factory/deferred@1"
+    },
+    "next_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "updated": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "additionalProperties": false
+}

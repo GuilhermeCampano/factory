@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/forge.schema.json",
+  "title": "Forge brief frontmatter",
+  "description": "The idea tested before an epic is planned. See docs/format/forge.md.",
+  "type": "object",
+  "required": ["format", "code", "status", "updated"],
+  "properties": {
+    "format": {
+      "const": "factory/forge@1"
+    },
+    "code": {
+      "$ref": "common.schema.json#/$defs/epicCode"
+    },
+    "status": {
+      "enum": ["questioning", "decided"]
+    },
+    "verdict": {
+      "enum": ["go", "smaller", "drop"]
+    },
+    "updated": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "decided"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "required": ["verdict"]
+      }
+    }
+  ]
+}

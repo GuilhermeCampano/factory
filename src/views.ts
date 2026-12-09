@@ -8,6 +8,7 @@ import { auto, live, state, today } from './state.js';
 import { epics, issues } from './github.js';
 import { inboxCards } from './loop.js';
 import { nextAllowed } from './snapshot.js';
+import { readFrontmatter } from './format.js';
 import { specPath } from './pipeline.js';
 
 // ---------- what the page reads ----------
@@ -172,6 +173,7 @@ export function cardView(n: number) {
     lastAgent: c.lastAgent || null,
     ...about,
     specText: readSpec(c),
+    specMeta: readFrontmatter(readSpec(c)).data,
     diff: c.diff || null,
     resume: session ? `cd "${c.worktree}" && claude --resume ${session}` : null,
   };

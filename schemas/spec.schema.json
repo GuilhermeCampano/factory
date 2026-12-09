@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/spec.schema.json",
+  "title": "Spec frontmatter",
+  "description": "One story's contract and history. See docs/format/spec.md.",
+  "type": "object",
+  "required": ["format", "issue", "title", "impact", "impact_reason", "status", "baseline", "review_round", "updated"],
+  "properties": {
+    "format": {
+      "const": "factory/spec@1"
+    },
+    "code": {
+      "$ref": "common.schema.json#/$defs/storyCode"
+    },
+    "issue": {
+      "$ref": "common.schema.json#/$defs/issueRef"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "epic": {
+      "$ref": "common.schema.json#/$defs/epicCode"
+    },
+    "serves": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/requirement"
+      },
+      "uniqueItems": true
+    },
+    "impact": {
+      "$ref": "common.schema.json#/$defs/impact"
+    },
+    "impact_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": ["planned", "building", "in-review", "verifying", "done", "stopped"]
+    },
+    "baseline": {
+      "$ref": "common.schema.json#/$defs/sha"
+    },
+    "review_round": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "updated": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "additionalProperties": false
+}

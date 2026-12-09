@@ -126,21 +126,38 @@ fs.mkdirSync(path.join(proj, '.factory/evidence/8'), { recursive: true });
 fs.writeFileSync(
   path.join(proj, '.factory/evidence/8/evidence.json'),
   JSON.stringify({
+    format: 'factory/evidence@1',
     number: 8,
     title: 'Payout schedule',
+    code: 'PAY-03',
     pr: 13,
     spec: 'docs/specs/issue-8-payout-schedule.md',
     at: new Date().toISOString(),
     round: 1,
     status: 'pass',
     summary: 'Every case passed.',
+    score: '2 / 2 passed',
     cases: [
-      { id: 'H1', kind: 'happy', text: 'the next payout date shows', result: 'pass', proof: 'Seen on the dashboard.' },
-      { id: 'E1', kind: 'edge', text: 'no payouts yet', result: 'pass', proof: 'Empty state copy shows.' },
+      {
+        id: 'H1',
+        kind: 'happy',
+        text: 'the next payout date shows',
+        check: 'screenshot',
+        result: 'pass',
+        proof: 'Seen on the dashboard.',
+      },
+      {
+        id: 'E1',
+        kind: 'edge',
+        text: 'no payouts yet',
+        check: 'screenshot',
+        result: 'pass',
+        proof: 'Empty state copy shows.',
+      },
     ],
     found: [],
     ran: ['npm test'],
-    code: [],
+    excerpts: [],
   }),
 );
 fs.writeFileSync(

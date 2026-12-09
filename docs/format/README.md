@@ -4,6 +4,10 @@ This is the contract for every file the factory's skills write and its agents re
 it lives, who writes and reads it, its frontmatter, its sections and a full example. Schemas (FMT-02) and
 `factory validate` (FMT-03) check files against these pages, so a change here is a change to the format.
 
+The JSON Schemas are in [`schemas/`](../../schemas): one per kind for the frontmatter (and for `evidence.json`), shared
+definitions in `common.schema.json`, and `spec-log.schema.json` for a spec's Review log and Run result. A test checks
+that every example below passes its schema.
+
 | Artifact | Kind | Path | Written by | Page |
 | --- | --- | --- | --- | --- |
 | Epic | `epic` | `docs/epics/<slug>.md` | `factory idea`, every step | [epic.md](epic.md) |
@@ -26,6 +30,9 @@ to one story.
 **Frontmatter.** Every Markdown artifact starts with YAML frontmatter between `---` lines. Its first key is `format`,
 `factory/<kind>@<major>`, such as `format: factory/spec@1`. A file without it is from before v1: `factory migrate`
 (FMT-06) rewrites it. Evidence is JSON, so its `format` is a top-level key.
+
+**Quoting.** Quote a value YAML would read as something else: an issue (`issue: '#21'`, since a bare `#` starts a
+comment) and a commit SHA (`baseline: '4f2c9e1'`, since `1234567` or `4e12` read as numbers). Dates stay bare.
 
 **Versions.** The number after `@` is the major version. A change that an older reader would misread (a renamed or
 removed field, a new required field, a changed meaning) raises it, and `factory migrate` carries files up. Adding an
