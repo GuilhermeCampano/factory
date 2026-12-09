@@ -733,6 +733,20 @@ function planBlock(c) {
     c.tasks.length ? h('p', { class: 'sub' }, `${c.tasks.length} tasks and ${c.qa.length} QA cases are in the spec. Find them under Show the session, plan and evidence, below.`) : null);
 }
 
+// A single check's mark: ok (green ✓) when it passed, plain (✕) when it failed, mid (…) while it runs.
+function checkMark(status) {
+  return ['success', 'neutral', 'skipped'].includes(status) ? ['ok', '✓']
+    : ['failure', 'error', 'cancelled', 'timed_out'].includes(status) ? ['', '✕']
+    : ['mid', '…'];
+}
+// The quality gates on a card's PR (lint, unit, e2e, ...), each a line with its own mark and a link to its run.
+function checksList(checks) {
+  return h('ul', { class: 'stack', style: 'gap: 4px; margin: 4px 0 0 34px' }, checks.map((k) => {
+    const [cls, glyph] = checkMark(k.status);
+    return h('li', { class: 'line' }, h('span', { class: `mark ${cls}`, style: 'width: 16px; height: 16px; font-size: 10px' }, glyph),
+      k.url ? h('a', { class: 'sub', href: k.url, target: '_blank', rel: 'noopener' }, k.name) : h('span', { class: 'sub' }, k.name));
+  }));
+}
 function mergeBox(c) {
   const ci = c.ci === 'passing' ? ['ok', '✓'] : c.ci === 'failing' ? ['', '✕'] : ['mid', '…'];
   const score = h('span', {}, h('strong', {}, 'Verified: '), inline(c.verified || 'passed'));
@@ -756,6 +770,7 @@ function mergeBox(c) {
       c.diff || c.fixRounds ? h('li', { class: 'line' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, '±'), h('span', {},
         h('strong', {}, 'The change: '), [c.diff && `+${c.diff.added} −${c.diff.removed} in ${c.diff.files} file${c.diff.files === 1 ? '' : 's'}`,
           c.fixRounds && `${c.fixRounds} fix round${c.fixRounds > 1 ? 's' : ''} before it passed`].filter(Boolean).join(', '))) : null),
+    c.checks?.length ? checksList(c.checks) : null,
     byHand,
     h('div', { style: 'display: flex; align-items: center; gap: 16px; flex-wrap: wrap' },
       bl(h('a', { class: 'btn', href: prUrl(c), target: '_blank', rel: 'noopener' }, 'Merge on GitHub ↗')),
@@ -1013,12 +1028,17 @@ async function cardSide(n) {
           c.qa.length ? h('div', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, `QA matrix, ${c.qa.length} cases`),
             table(['Case', 'What should happen', 'Checked by'], c.qa.map((q) => [q.id, q.text, q.check]))) : null);
       }
+      if (tab === 'checks') return c.checks?.length ? h('ul', { class: 'stack', style: 'gap: 12px' }, c.checks.map((k) => {
+        const [cls, glyph] = checkMark(k.status);
+        return h('li', { class: 'line' }, h('span', { class: `mark ${cls}`, 'aria-hidden': 'true' }, glyph),
+          k.url ? h('a', { href: k.url, target: '_blank', rel: 'noopener' }, k.name) : h('span', {}, k.name));
+      })) : h('p', { class: 'soft2' }, 'Waiting on the PR’s checks (lint, tests, e2e, ...).');
       if (tab === 'evidence') return c.evidence || c.evidencePage ? evidenceEl(c)
         : h('p', { class: 'soft2' }, 'The Verifier fills this in: each case with its proof, then a score. It goes into the PR description too.');
       return sessionBox(c, k, log);
     };
     const tabBody = h('div', {}, draw());
-    body.append(tabsEl([['session', 'Session'], ['plan', 'Plan'], ['evidence', 'Evidence']], tabBody, draw), tabBody);
+    body.append(tabsEl([['session', 'Session'], ['plan', 'Plan'], c.pr ? ['checks', 'Checks'] : null, ['evidence', 'Evidence']].filter(Boolean), tabBody, draw), tabBody);
   }
   const hue = AGENT[STATION[c.column]]?.k || '';
   return panel(hue, head, body, c.column === 'Done' ? 'D' : hue || 'I');

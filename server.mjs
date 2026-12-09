@@ -489,13 +489,14 @@ async function tick() {
         const reply = comments.findLast((m) => m.createdAt > c.waiting.at && !m.body.startsWith('Factory ·'));
         if (reply) await answerStop(c, reply.body, { post: false });
       }
-      // A PR waiting for the merge: follow CI, and move the card to Done once merged.
-      if (c.stage === 'merge' && c.pr) {
+      // A draft or ready PR: follow its quality gates (lint, unit, e2e, ...) from Build onward, and move the card to Done once merged.
+      if (c.pr && c.stage !== 'done') {
         const pr = JSON.parse(await gh('pr', 'view', String(c.pr), ...repo, '--json', 'state,statusCheckRollup,additions,deletions,changedFiles'));
         c.diff = { added: pr.additions || 0, removed: pr.deletions || 0, files: pr.changedFiles || 0 };
-        const checks = (pr.statusCheckRollup || []).map((k) => k.conclusion || k.state);
-        c.ci = checks.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k)) ? 'failing'
-          : checks.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k)) ? 'passing' : 'pending';
+        c.checks = (pr.statusCheckRollup || []).map((k) => ({ name: k.name || k.context || 'check', status: (k.conclusion || k.state || '').toLowerCase() || 'pending', url: k.detailsUrl || k.targetUrl || '' }));
+        const statuses = c.checks.map((k) => k.status.toUpperCase());
+        c.ci = statuses.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k)) ? 'failing'
+          : statuses.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k)) ? 'passing' : 'pending';
         if (pr.state === 'MERGED') {
           c.stage = 'done';
           c.doneAt = Date.now();
@@ -564,7 +565,7 @@ function summary(i) {
     agent: run?.agent || c?.queuedFor || null, working: !!run, queued: !run && !!c?.queuedFor, last: run?.last || '',
     waiting: c?.waiting || null, paused: !!c?.paused, error: c?.error || null,
     progress: t?.tasks.length ? { done: t.tasks.filter((x) => x.done).length, total: t.tasks.length } : null,
-    pr: c?.pr || null, ci: c?.ci || null, impact: c?.impact || null, cost: c?.cost || 0, fixRounds: c?.fixRounds || 0, doneAt: c?.doneAt || 0,
+    pr: c?.pr || null, ci: c?.ci || null, checks: c?.checks || [], impact: c?.impact || null, cost: c?.cost || 0, fixRounds: c?.fixRounds || 0, doneAt: c?.doneAt || 0,
     reviews: c?.timeline.filter((x) => x.agent === 'reviewer').length || 0,
   };
 }
