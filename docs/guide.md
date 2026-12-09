@@ -17,6 +17,8 @@ On first run it:
 - writes `factory.json`, guessing the setup and verify commands from `package.json`. Check them, then commit the file.
 - adds `.factory/` (state, logs, worktrees) to `.gitignore`.
 
+GitHub is read with one GraphQL query a minute, however many cards are in flight: the open issues with their labels and sub-issues, the replies on stopped cards, and each open PR's state and checks. If GitHub answers with a rate limit, the factory waits (1 minute, doubling up to 15) and the board says when it reads again; with fewer than 50 points left it waits for the reset. Nothing is lost while it waits.
+
 State survives a crash. `.factory/state.json` is written to a temporary file and renamed into place, so a kill never leaves half a file. It carries a schema version that a newer factory migrates, and a file it can't read stops the factory instead of being overwritten. Only one factory runs per repo: a second one exits and names the first one's pid. A lock left behind by a crash is taken over.
 
 A restart carries on where the factory stopped. A card whose agent was cut off resumes that agent's saved session, with Auto on or off. A stop that may not have reached GitHub gets its comment and label. Comments a restart could repeat (a stop, an answer, the hand-off) carry a hidden marker, so each one is posted once.

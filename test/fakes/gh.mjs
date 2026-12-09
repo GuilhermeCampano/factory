@@ -21,10 +21,68 @@ const issue = () => s.issues.find((i) => i.number === Number(id));
 
 if (cmd === 'repo') out(s.repo);
 else if (cmd === 'label') out('');
-else if (cmd === 'api') {
-  // An issue's events (who added which label); every other endpoint answers an empty list.
-  const m = /issues\/(\d+)\/events/.exec(sub);
-  out(m ? (s.issues.find((i) => i.number === Number(m[1]))?.events ?? []) : []);
+else if (cmd === 'api' && sub === 'graphql') {
+  // The loop's one query per tick (src/snapshot.ts): answers the issues page and every c<n>/p<n> alias in the query.
+  if (s.rateLimited > 0) {
+    s.rateLimited--;
+    save();
+    process.stderr.write('gh: API rate limit exceeded for user ID 1. (HTTP 403)\n');
+    process.exit(1);
+  }
+  const q = a.find((x) => x.startsWith('query=')) ?? '';
+  const after = a.find((x) => x.startsWith('after='));
+  const size = s.pageSize ?? 100;
+  const start = after ? Number(after.slice(6)) : 0;
+  const page = s.issues.slice(start, start + size);
+  const repository = {
+    issues: {
+      pageInfo: { hasNextPage: start + size < s.issues.length, endCursor: String(start + size) },
+      nodes: page.map(({ number, title, labels, body, author, events = [], subIssues = [] }) => ({
+        number,
+        title,
+        body,
+        url: `https://github.com/${s.repo}/issues/${number}`,
+        author: { login: author ?? s.repo.split('/')[0] },
+        labels: { nodes: labels.map((name) => ({ name })) },
+        timelineItems: {
+          nodes: events.filter((e) => e.event === 'labeled').map((e) => ({ label: e.label, actor: e.actor })),
+        },
+        subIssues: { nodes: subIssues },
+      })),
+    },
+  };
+  for (const [, n] of q.matchAll(/\bc(\d+): issue\(/g)) {
+    const i = s.issues.find((x) => x.number === Number(n));
+    repository[`c${n}`] = i ? { comments: { nodes: i.comments } } : null;
+  }
+  for (const [, n] of q.matchAll(/\bp(\d+): pullRequest\(/g)) {
+    const pr = (s.prs[n] ||= { state: 'OPEN', body: 'The builder wrote this.', ready: false });
+    repository[`p${n}`] = {
+      state: pr.state,
+      additions: 10,
+      deletions: 2,
+      changedFiles: 3,
+      commits: {
+        nodes: [
+          {
+            commit: {
+              statusCheckRollup: { contexts: { nodes: pr.checks ?? [{ name: 'check', conclusion: 'SUCCESS' }] } },
+            },
+          },
+        ],
+      },
+    };
+  }
+  save();
+  out({
+    data: {
+      rateLimit: {
+        remaining: s.rateRemaining ?? 5000,
+        resetAt: s.resetAt ?? new Date(Date.now() + 3600e3).toISOString(),
+      },
+      repository,
+    },
+  });
 } else if (cmd === 'issue' && sub === 'list')
   out(
     s.issues.map(({ number, title, labels, body, author }) => ({

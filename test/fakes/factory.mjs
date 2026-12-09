@@ -17,7 +17,13 @@ const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).
 // A repo with one open issue per entry of `issues`, the crew scripted by `script`, and the factory serving it.
 export async function factory(
   script,
-  { issues = [{ number: 1, title: 'Sort the list', labels: [] }], maxFixRounds = 2, inboxLabel = '' } = {},
+  {
+    issues = [{ number: 1, title: 'Sort the list', labels: [] }],
+    maxFixRounds = 2,
+    inboxLabel = '',
+    cards,
+    gh = {},
+  } = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-pipe-'));
   const origin = path.join(tmp, 'origin.git'),
@@ -44,8 +50,13 @@ export async function factory(
   fs.symlinkSync(path.join(FAKES, 'gh.mjs'), path.join(bin, 'gh'));
   fs.writeFileSync(
     path.join(ghDir, 'state.json'),
-    JSON.stringify({ repo: 'me/app', issues: issues.map((i) => ({ body: '', comments: [], ...i })), prs: {} }),
+    JSON.stringify({ repo: 'me/app', issues: issues.map((i) => ({ body: '', comments: [], ...i })), prs: {}, ...gh }),
   );
+  // Cards the factory already holds when it starts (its .factory/state.json).
+  if (cards) {
+    fs.mkdirSync(path.join(proj, '.factory'), { recursive: true });
+    fs.writeFileSync(path.join(proj, '.factory/state.json'), JSON.stringify({ cards }));
+  }
   const scriptFile = path.join(tmp, 'script.json'),
     agentLog = path.join(tmp, 'agents.jsonl');
   fs.writeFileSync(scriptFile, JSON.stringify(script));
@@ -141,6 +152,14 @@ export async function factory(
         p.on('exit', (code) => ok({ code, stderr: err }));
       }),
     stateFile: path.join(proj, '.factory/state.json'),
+    // Every gh call so far, as its argument list.
+    ghCalls: () =>
+      fs
+        .readFileSync(path.join(ghDir, 'calls.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l)),
     // Kill the server the hard way (as a crash or a closed laptop would), then start it again on the same repo.
     restart: async () => {
       const gone = new Promise((r) => server.once('exit', r));

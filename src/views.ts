@@ -7,6 +7,7 @@ import { agents, busy, readEvidence, waiting } from './crew.js';
 import { auto, live, state, today } from './state.js';
 import { epics, issues } from './github.js';
 import { inboxCards } from './loop.js';
+import { nextAllowed } from './snapshot.js';
 import { specPath } from './pipeline.js';
 
 // ---------- what the page reads ----------
@@ -104,6 +105,8 @@ export function boardView() {
     auto,
     spentToday: state.spend[today()] || 0,
     budget: cfg.dailyBudgetUsd,
+    // GitHub asked the loop to slow down: when it reads again (null: it reads every tick).
+    githubWaitsUntil: nextAllowed > Date.now() ? nextAllowed : null,
     columns: COLUMNS,
     crew: CREW.map((name) => {
       const n = busy[name];
