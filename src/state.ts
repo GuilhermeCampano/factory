@@ -79,9 +79,18 @@ export function broadcast(msg: object) {
   const line = `data: ${JSON.stringify(msg)}\n\n`;
   for (const res of clients) res.write(line);
 }
+// What a card on the board shows of its log: the last thing an agent said or did, not your messages.
+const SHOWN = new Set<LogEvent['kind']>(['start', 'text', 'tool', 'progress', 'result', 'stop', 'error']);
+const lastLines = new Map<number, LogEvent | null>();
+/** The card's latest log line worth showing on the board, read from the log once, then kept as events arrive. */
+export function lastLine(n: number): LogEvent | null {
+  if (!lastLines.has(n)) lastLines.set(n, readLog(n).findLast((e) => SHOWN.has(e.kind) && !!e.agent) ?? null);
+  return lastLines.get(n) ?? null;
+}
 export function emit(n: number, ev: LogEvent) {
   const e = { at: Date.now(), ...ev };
   fs.appendFileSync(path.join(DATA, 'log', `${n}.jsonl`), JSON.stringify(e) + '\n');
+  if (SHOWN.has(e.kind) && e.agent) lastLines.set(n, e);
   const run = live.get(n);
   if (run && ['text', 'tool', 'progress'].includes(e.kind)) run.last = (e.about || e.text).split('\n')[0] ?? ''; // a command's own description reads better than the command
   broadcast({ type: 'event', n, e });

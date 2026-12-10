@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { factory } from '../test/fakes/factory.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const highImpactPlan = {
@@ -431,6 +432,45 @@ test('Activity lists what happened, and its filters narrow it and live in the ad
     // A row's ticket opens its card.
     await page.locator('.frow a.ticket').click();
     await expect(page).toHaveURL(/#\/card\/1$/);
+  } finally {
+    f.close();
+  }
+});
+
+test('a card shows its last line and newest screenshot, and a screenshot opens full size', async ({ page }) => {
+  const f = await stoppedBoard();
+  try {
+    const dir = path.join(f.proj, '.factory/evidence/1');
+    fs.mkdirSync(dir, { recursive: true });
+    const shots = path.join(import.meta.dirname, '../test/fakes/shots');
+    ['catalogue-phone.png', 'checkout-declined.png'].forEach((name, i) => {
+      fs.copyFileSync(path.join(shots, name), path.join(dir, name));
+      const at = new Date(Date.now() - (2 - i) * 60e3);
+      fs.utimesSync(path.join(dir, name), at, at);
+    });
+    await page.goto(f.url);
+    const card = page.locator('[data-n="1"]');
+    await expect(card.locator('.clog')).toContainText('Planner, last:');
+    await expect(card.locator('.cev')).toContainText('2 proofs');
+    await expect(card.locator('img.mini')).toHaveAttribute('src', /f=checkout-declined\.png/);
+    await card.locator('a').first().click();
+    const side = page.locator('#side');
+    await side.getByRole('button', { name: 'Show the session, plan and evidence' }).click();
+    await expect(side.locator('.strip img')).toHaveCount(2);
+    await expect(side).toContainText('Proof, newest first · 2 screenshots');
+    await expectNoAxeViolations(page);
+    await side.locator('.strip .shotbtn').first().click();
+    const box = page.getByRole('dialog', { name: 'Screenshot' });
+    await expect(box).toBeVisible();
+    await expect(box).toContainText('1 of 2 · checkout-declined.png');
+    await page.keyboard.press('ArrowRight');
+    await expect(box).toContainText('2 of 2 · catalogue-phone.png');
+    await expect(box.locator('img.lbimg')).toHaveAttribute('src', /catalogue-phone\.png/);
+    await expectNoAxeViolations(page);
+    // Esc closes the screenshot and leaves the card open.
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    await expect(side).toBeVisible();
   } finally {
     f.close();
   }
