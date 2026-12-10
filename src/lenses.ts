@@ -1,0 +1,74 @@
+// The Reviewer's lenses (DLV-09): which reviewers run on a PR, as factory.json `review` turns them off or adds the
+// repo's own, and the backstop that keeps a finding an earlier round settled from coming back.
+// Pure: the review stage asks it, and the tests import it without a repo.
+import type { Round } from './speclog.js';
+
+/** The lenses the review skill ships, by id: its file in `reviewers/`, and when it runs. */
+export const LENSES = [
+  { id: 'blind', name: 'blind', file: 'blind.md', when: 'always' },
+  {
+    id: 'edge-cases',
+    name: 'edge cases',
+    file: 'edge-cases.md',
+    when: 'always; it ends with the deletion and claims checks',
+  },
+  { id: 'verification-gap', name: 'verification gap', file: 'verification-gap.md', when: 'always' },
+  { id: 'acceptance', name: 'acceptance', file: 'acceptance.md', when: 'always' },
+  { id: 'structure', name: 'structure', file: 'structure.md', when: 'only on a diff over the solo threshold' },
+] as const;
+export type LensId = (typeof LENSES)[number]['id'];
+
+export interface ReviewConfig {
+  /** Lenses to leave out, by id. */
+  off?: string[];
+  /** The repo's own lenses: a name and a Markdown file in the repo the reviewer follows, like the shipped ones. */
+  add?: { name: string; file: string }[];
+}
+export interface Lens {
+  name: string;
+  /** Under the skill's `reviewers/` for a shipped lens; from the repo root for an added one. */
+  file: string;
+  repo: boolean;
+  when: string;
+}
+
+export function lensesFor(review: ReviewConfig | undefined): Lens[] {
+  const off = new Set(review?.off ?? []);
+  return [
+    ...LENSES.filter((l) => !off.has(l.id)).map((l) => ({ name: l.name, file: l.file, repo: false, when: l.when })),
+    ...(review?.add ?? []).map((a) => ({ name: a.name, file: a.file, repo: true, when: 'always' })),
+  ];
+}
+/** The lens ids factory.json names that the skill doesn't have. */
+export const unknownLenses = (review: ReviewConfig | undefined) =>
+  (review?.off ?? []).filter((id) => !LENSES.some((l) => l.id === id));
+
+/** What the Reviewer is told about its lenses, when factory.json changes them; nothing when it doesn't. */
+export function lensPrompt(review: ReviewConfig | undefined): string {
+  if (!review?.off?.length && !review?.add?.length) return '';
+  const list = lensesFor(review)
+    .map(
+      (l) =>
+        `- ${l.name}: \`${l.repo ? l.file : `reviewers/${l.file}`}\`${l.repo ? ' (from the repo root)' : ''}, ${l.when}`,
+    )
+    .join('\n');
+  const off = (review.off ?? []).filter((id) => LENSES.some((l) => l.id === id));
+  return `\n\nLenses for this repo (factory.json \`review\`), instead of the skill's list:\n${list}${off.length ? `\nTurned off: ${off.join(', ')}.` : ''}`;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim();
+/**
+ * The earlier round that settled a finding: same place and same claim, marked fixed, rejected with a reason, or
+ * logged as deferred work. A finding with no `where` is never matched: the text alone is too weak a key.
+ */
+export function settledIn(
+  rounds: Round[],
+  f: { text: string; where?: string },
+): { round: number; verdict: string } | null {
+  if (!f.where) return null;
+  for (const r of rounds)
+    for (const old of r.findings)
+      if (old.where && norm(old.where) === norm(f.where) && norm(old.text) === norm(f.text) && old.verdict !== 'posted')
+        return { round: r.round, verdict: old.verdict };
+  return null;
+}

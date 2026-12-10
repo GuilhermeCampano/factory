@@ -46,6 +46,8 @@ import {
   withRules,
   type RuleNote,
 } from './buildgate.js';
+import { lensPrompt, settledIn } from './lenses.js';
+import { readSpecLog } from './speclog.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 // ---------- the pipeline ----------
@@ -337,17 +339,29 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const only = c.reviewFrom
       ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`
       : '';
+    const evidence = `\n\nEvidence page, once the Verifier has run: http://localhost:${String(cfg.port)}/evidence?n=${String(c.number)}`;
     const r = await runAgent(
       c,
       'reviewer',
-      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${rulesPrompt(cfg.persistentFacts ?? [])}`,
+      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review)}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
     );
     if (r) c.reviewFrom = undefined;
     if (!r) return;
     c.review = r.summary;
-    const findings = numbered(r.findings || []);
+    // A finding an earlier round settled (fixed, rejected with a reason, logged) is not raised again (src/lenses.ts).
+    const specFile = path.join(c.worktree, specPath(c));
+    const earlier = fs.existsSync(specFile) ? (readSpecLog(fs.readFileSync(specFile, 'utf8')).log.reviewLog ?? []) : [];
+    const settled = (r.findings || []).filter((f) => settledIn(earlier, f));
+    if (settled.length)
+      record(
+        'reviewer',
+        `Left out ${plural(settled.length, 'finding')} an earlier round settled: ${settled.map((f) => f.where ?? '').join(', ')}.`,
+        { card: c.number },
+      );
+    const findings = numbered((r.findings || []).filter((f) => !settled.includes(f)));
     openRound(c, reviewersOf(r), findings);
-    if (r.status === 'clean') {
+    const nothingLeft = r.status === 'blockers' && settled.length > 0 && !toFix(findings).length;
+    if (r.status === 'clean' || nothingLeft) {
       await closeRound(c, 'nothing');
       move(c, 'verify');
     } else if (r.status === 'blockers') {

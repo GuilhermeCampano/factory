@@ -1,13 +1,15 @@
 ---
 name: review
-description: Review one pull request against its factory spec. Four independent reviewers run in parallel (blind, edge cases, verification gaps, acceptance), or you take the four angles yourself on a small, low-risk diff; you then check every finding yourself, sort the real ones into blockers, questions and nits, and write the owner's walkthrough. Use when the factory's Reviewer takes a card, or when the user asks to review a factory PR.
+description: Review one pull request against its factory spec. Independent reviewers run in parallel (blind, edge cases with deletion and claims checks, verification gaps, acceptance, and structure on a larger diff), or you take the angles yourself on a small, low-risk diff; you then check every finding yourself against earlier rounds, sort the real ones into blockers, questions and nits, and write the owner's walkthrough. Use when the factory's Reviewer takes a card, or when the user asks to review a factory PR.
 ---
 
 # Review a pull request
 
 The question is whether the code does what its spec says, and does it safely and cleanly. You change no code. Whether every case is proved is the Verifier's job, which runs after you.
 
-Four reviewers each look at the change from one angle and know nothing of each other. They are meant to over-report. Your job is to keep only what is real.
+Each reviewer looks at the change from one angle and knows nothing of the others. They are meant to over-report. Your job is to keep only what is real.
+
+**The lenses.** By default: blind, edge cases (which ends with a deletion check of removed code and a claims check of what the PR and commits say against the diff), verification gap, acceptance, and structure on a diff over the solo threshold. When the message lists lenses for this repo (factory.json `review`), use that list instead: leave out the ones turned off, and run each added one like the others, giving it its file from the repo root.
 
 ## 1. Gather
 
@@ -22,12 +24,13 @@ du -k "$D/diff.patch"
 ```
 
 - Read the owner's decisions too: the spec's `## Decisions from the owner`, and the issue's comments (`gh issue view <n> --comments`). The factory posts every answer the owner gives there. A decision the owner already made settles the matter: never ask it again, and never count following it as a finding.
+- Read the spec's `## Review log`: the earlier rounds and what became of each finding (fixed, rejected and why, logged as deferred work).
 - If the diff is empty, stop: there is nothing to review.
 - `claims.md` holds what the author says the change does. Only the edge-case reviewer reads it, and only at the end, so it can't steer the tracing.
 
-## 2. Solo or four reviewers
+## 2. Solo or the panel
 
-Four reviewers cost four fresh sessions, each reading the code from scratch. Pay for that only when the change can hurt something. Count the changed lines outside docs and tests:
+The panel costs a fresh session per reviewer, each reading the code from scratch. Pay for that only when the change can hurt something. Count the changed lines outside docs and tests:
 
 ```sh
 git diff --numstat origin/<base>...HEAD \
@@ -40,13 +43,13 @@ git diff --numstat origin/<base>...HEAD \
 - the count is 0: the change is only docs, specs and tests
 - the count is 150 or fewer, and the change touches none of these: sign-in or permissions, stored data (schemas, migrations, writes to a database, `localStorage` or files), an API or contract, money, limits or quotas, secrets, dependencies, build or CI config
 
-Solo, read the four files in `reviewers/` as checklists and take each angle yourself, one after the other, on the same diff: blind first, then edge cases (reading `claims.md` only at the end), verification gaps, then acceptance against the spec. Then carry on from step 3, checking your own findings as hard as a reviewer's. Say in your summary that the review was solo, and why.
+Solo, read the lens files as checklists and take each angle yourself, one after the other, on the same diff: blind first, then edge cases (its deletion check, then `claims.md` only at the end), verification gaps, then acceptance against the spec. Structure is for the panel only. Then carry on from step 3, checking your own findings as hard as a reviewer's. Say in your summary that the review was solo, and why.
 
-Otherwise run the four reviewers in step 2a.
+Otherwise run the panel in step 2a.
 
-## 2a. Run the four reviewers in parallel
+## 2a. Run the panel in parallel
 
-The reviewer instructions are in `reviewers/` in this skill's base directory. Launch all four as subagents (general-purpose) in a single message so they run at the same time. Give each one only this:
+The reviewer instructions are in `reviewers/` in this skill's base directory. Launch every lens as a subagent (general-purpose) in a single message so they run at the same time. Give each one only this:
 
 > Read `<skill dir>/reviewers/<file>` completely and follow it. Diff: `<D>/diff.patch`. <the extra input below> Do not run any skill and do not start subagents of your own: you are the reviewer. Return your findings as text in your final message.
 
@@ -56,12 +59,16 @@ The reviewer instructions are in `reviewers/` in this skill's base directory. La
 | Edge cases | `edge-cases.md` | `Claims: <D>/claims.md` | every branch and boundary the changed lines reach that nothing handles |
 | Verification gaps | `verification-gap.md` | none | changed behaviour that could break with no test failing |
 | Acceptance | `acceptance.md` | `Spec: <spec path>` | criteria missed, boundaries broken, work the spec never asked for |
+| Structure | `structure.md` | none | duplication, misplaced responsibility, coupling, names, leftovers |
+| An added lens | its file in the repo | none | what its file says |
 
-If a reviewer fails or returns nothing, note it and go on with the others. If all four fail, stop with `blocked`.
+If a reviewer fails or returns nothing, note it and go on with the others. If all of them fail, stop with `blocked`.
 
 ## 3. Check every finding yourself
 
-Wait until all four have reported (solo: once you have taken all four angles). Then, for each finding:
+Wait until every reviewer has reported (solo: once you have taken every angle). Then, for each finding:
+
+0. **Settled before?** If an earlier round in the Review log has the same place and the same claim, and the code there still reads as that round describes, keep its outcome: fixed stays fixed, a rejection with a reason stands, a logged item stays logged. Don't raise it again. The factory also leaves out a kept finding whose `where` and text match a settled one. Raise it only when the code changed so the old outcome no longer holds, and say what changed.
 
 1. **Check it.** At the file and line it names, does the bad outcome really happen? Read beyond the changed lines: callers, guards upstream, the tests. A true fact about nearby code doesn't settle this finding.
    - Gap findings from the verification-gap reviewer are already checked: that reviewer had to read the tests and searches it cites. Take them as filed. Its "Other findings" you check like any other.
@@ -99,8 +106,15 @@ A gap in the tests alone, where the code does what the spec says but a test woul
 ## 5. Post
 
 - Post each nit as its own PR comment starting with `Factory · review nit ·`: `gh pr comment <pr> --body …`.
-- If there are no blockers, post one PR comment starting with `Factory · walkthrough for the owner`. It covers:
-  - what changed, in reading order, putting first what the owner must look at: logic, data, decisions, changed screenshots
-  - the deferred and pre-existing items, each with what would settle it
-  - any reviewer that failed, so a clean review isn't taken as complete
-- If all four reviewers came back with nothing real, say so in one line, naming any reviewer that failed.
+- If there are no blockers, post the walkthrough (below) as one PR comment.
+- If every reviewer came back with nothing real, the walkthrough still runs: say so in one line at its top, naming any reviewer that failed.
+
+## 6. The walkthrough for the owner
+
+One PR comment starting with `Factory · walkthrough for the owner`. It takes the owner from what the change is for into the details, so they can review it in a few minutes. Keep each part short; leave out a part with nothing in it, except "How to test it by hand".
+
+1. **What it is for.** Two or three sentences from the spec's Why and What changes: the problem, for whom, and the approach. Then the size: files and lines changed outside tests, and the review rounds so far.
+2. **Walk through it.** The change as two to five concerns (a concern is one thing the change does, which may span files), in the order that makes it easiest to understand: what everything else builds on first. For each: a heading, a sentence on what it does and why, and the `file:line` places to read, with what to notice at each.
+3. **Look closely here.** The two to five spots where being wrong costs the most, highest cost first, each tagged `[auth]`, `[public API]`, `[schema]`, `[billing]`, `[infra]`, `[security]`, `[config]` or a tag of your own (`[concurrency]`, `[privacy]`): `file:line`, what could go wrong, and what to check. If there are none, say "No high-risk spots: the diff speaks for itself."
+4. **How to test it by hand.** Two to five things the owner can see with their own eyes that tests don't show: what to do (the command, the screen and the click, the request), what to expect, and why it matters if that isn't obvious. Don't repeat CI. If the change has nothing a person can observe, say so. Link the evidence page from the message: the Verifier's proof of every case lands there.
+5. **Left for later.** The deferred and pre-existing items, each with what would settle it, and any reviewer that failed, so a clean review isn't taken as complete.

@@ -80,7 +80,7 @@ Every move between stations is in one transition table; [docs/pipeline.md](pipel
 |---|---|---|
 | Plan | Planner (Opus, high) | `factory:plan` writes the spec to `docs/specs/issue-<n>-<slug>.md`: acceptance criteria, tasks, a QA matrix; rates the impact |
 | Build | Builder (Opus, medium) | `factory:build`: routes by the spec's `status` (a stopped build carries on at the first unticked task), one task at a time, a test per unit or component row, then its own review (edge cases with a claims and deletion check, verification gaps) before a draft PR: it patches the plain findings itself and the round goes into the spec's Review log; it also fixes what review and verify send back |
-| Review | Reviewer (Sonnet, high) | `factory:review`: four reviewers in parallel (blind, edge cases, verification gaps, acceptance against the spec); it checks every finding itself and sends back only the real blockers; posts nits and a walkthrough for you |
+| Review | Reviewer (Sonnet, high) | `factory:review`: reviewers in parallel (blind; edge cases, ending with a deletion check and a claims check of what the PR says against the diff; verification gaps; acceptance against the spec; structure on a diff over 150 lines). It checks every finding itself against earlier rounds in the spec's Review log, so a settled finding isn't raised again, and sends back only the real blockers; posts nits, and a walkthrough for you: what the change is for, the concerns in reading order, where to look closely, and how to test it by hand, linking the evidence page. factory.json `review` turns lenses off (`"off": ["structure"]`) or adds the repo's own (`"add": [{ "name": "i18n", "file": "docs/review/i18n.md" }]`) |
 | Verify | Verifier (Sonnet, medium) | `factory:verify`: proves every criterion and QA case with the proof its check names, in a browser at phone and desktop widths when the UI changed; the score goes into the PR, and every case with its proof, screenshots, requests and answers, and the data before and after onto the card's evidence page (`/evidence?n=<n>`), with the code that decides the outcomes |
 | Merge | You | the server has marked the PR ready; you merge on GitHub, and the card moves to Done. The spec stays in `docs/specs/` as the record |
 
@@ -122,7 +122,7 @@ Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effor
 
 Agents load the repo's own `CLAUDE.md` and `.claude/settings.json`, and nothing personal: none of your skills, plugins, hooks, MCP servers or memory. The browser is your installed Chrome.
 
-The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) (MIT): the spec's boundaries and code map, the edge-case matrix, and the review's four reviewers and triage. They are rewritten for this workflow.
+The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) (MIT): the spec's boundaries and code map, the edge-case matrix, and the review's lenses, triage and walkthrough. They are rewritten for this workflow.
 
 ## Checking the artifacts
 
@@ -159,7 +159,7 @@ The factory keeps each spec's history itself: its `status` as the card moves, a 
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `review`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
 
 `verify` and `setup` entries can be scoped to paths, so a change runs only the checks it needs: `{ "run": "cd apps/api && uv run pytest", "paths": ["apps/api/**"] }` runs only when the change touches the API. An entry without `paths` always runs. The Builder sees every command with when it applies; the Verifier and each fix round get only the ones the branch's changed files call for, with the rest named as not run. A scoped `setup` entry runs once per worktree, when the spec's code map or the changed files first touch its paths. On the board's Settings, a scoped entry is one line written `[apps/api/**] uv run pytest`.
 
