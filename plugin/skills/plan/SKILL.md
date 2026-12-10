@@ -12,7 +12,7 @@ You plan; you never implement.
 ## 1. Read before you write
 
 - The issue and every comment: `gh issue view <n> --repo <repo> --comments`. If it links an epic's brief in `docs/epics/` (or `docs/ideas/`), read it too: its decisions are the owner's and settle questions before you ask them.
-- The project's CLAUDE.md or AGENTS.md, and earlier specs in `docs/specs/` that touch the same area.
+- The repo's truth: the sources your prompt lists, in their order of precedence (from `context` in factory.json), or the project's CLAUDE.md or AGENTS.md when it lists none. Then earlier specs in `docs/specs/` that touch the same area.
 - The code that does this job today. Find the files you would change and read them.
 - The open deferred-work items in `docs/deferred/` (`status: open`). Any whose `where` file is in your code map goes in the spec under `## Deferred items`, one line each: `- DW-<n> <what it is>: taken in, <how>` (this story fixes it: add a task for it) or `- DW-<n> <what it is>: left, <why>`. The factory refuses a spec that leaves one out, and marks the ones taken in as resolved when the story is handed off.
 
@@ -23,7 +23,7 @@ You plan; you never implement.
 Answer every open point yourself from the issue, the docs, earlier specs and the code. What is left becomes a question, sorted into one of these:
 
 - **ambiguity:** nothing settles a behaviour, copy or scope point
-- **contradiction:** two sources disagree (quote both)
+- **contradiction:** the issue disagrees with a source, or two sources disagree and the prompt gives no order between them (quote both). Two listed sources that disagree are settled by their order: plan to the higher one and name the other under `## Assumptions`.
 - **risk:** the only way forward knowingly accepts a security, privacy, data-loss, cost or irreversible risk
 - **scope:** it needs more than the issue asks, such as another layer, a new route or a migration
 

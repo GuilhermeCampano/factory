@@ -145,5 +145,5 @@ The factory keeps each spec's history itself: its `status` as the card moves, a 
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop). `context` lists what the Planner reads as the repo's truth, highest precedence first: each entry has a `path`, an optional `for` (what it settles) and `archive: true` for history that never settles a question, such as an old BMAD output folder. Files missing on the branch are left out of the prompt. Without it, the Planner reads CLAUDE.md, AGENTS.md, then the PRD, EXPERIENCE, DESIGN and architecture docs.
 
