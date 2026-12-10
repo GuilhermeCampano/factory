@@ -166,7 +166,11 @@ export function boardView() {
             ]
           : [];
       });
-      return { ...d, body: undefined, stories, features: featuresOf(stories), design };
+      // Once every story is merged the page offers the retro, or links it once it is written.
+      const slug = d.body.match(/docs\/(?:epics|ideas)\/([\w.-]+)\.md/)?.[1] ?? '';
+      const retro =
+        slug && fs.existsSync(path.join(ROOT, `docs/epics/${slug}/retro.md`)) ? `docs/epics/${slug}/retro.md` : null;
+      return { ...d, body: undefined, stories, features: featuresOf(stories), design, slug, retro };
     }),
   };
 }

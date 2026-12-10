@@ -44,7 +44,7 @@ updated: 2026-12-12
 - Epic: docs/epics/payments.md
 - Specs: docs/specs/issue-19-card-charge.md … issue-23-payout-emails.md, with their review logs
 - Evidence: .factory/evidence/19 … 23
-- Deferred-work log: docs/deferred.md (DW-3, DW-7)
+- Deferred-work log: docs/deferred/DW-3.md, docs/deferred/DW-7.md
 
 ## Numbers
 - 5 stories, 5 PRs (#28 to #33), 4 fix rounds in all (spec review logs).

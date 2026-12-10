@@ -22,10 +22,14 @@ This runs in the owner's own session, so you ask them directly.
 | Architecture | `factory:architecture` | the architecture doc, updated in place | nothing changes data, a contract, auth, limits, money or infra |
 | Stories | `factory:stories` | the epic's `## Stories` table | never |
 | Hand-off | `factory:handoff` | the epic and story issues | never |
+| Retro | `factory:retro` | `docs/epics/<slug>/retro.md`, and an issue per approved action item | until every story is merged |
 
 Paths come from `factory.json` (`prd`, `design`, `experience`, `architecture`; defaults under `docs/product/`). Every
 artifact has a format: run `factory format <kind>` to read it before you write one (`epic`, `forge`, `prd`, `design`,
-`experience`, `architecture`).
+`experience`, `architecture`, `retro`).
+
+The retro runs later than the rest: once every story is merged, with `/factory:idea <slug> --step retro` (the epic's
+page offers it). It never makes another step stale.
 
 ## The epic file
 
@@ -43,6 +47,9 @@ commit with `docs(epic-<slug>): <step>`. The work can then stop and resume at an
 - **Only decisions reach the owner.** A decision changes the product: who it is for and the scope; behaviour, copy and
   layout; data, contracts, cost and privacy; the order of the stories. Settle routine checkpoints yourself and say what
   you chose in one line. Record every decision in the epic's `## Decisions` as `D<n>`, with who answered.
+- **Learn from the last epics first.** Before you ask anything about a new epic, run `factory actions` and read the
+  action items earlier retros left whose issues are still open (`gh issue view <n>`): plan with them in mind, and say
+  in one line which ones apply.
 - **Look before you ask.** Before any question, check whether it is settled already: the README, CLAUDE.md or
   AGENTS.md, the product docs, earlier epics in `docs/epics/`, specs in `docs/specs/`, open issues and the code. Say
   what you found, and ask only what is left.
