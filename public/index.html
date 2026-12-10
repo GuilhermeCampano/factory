@@ -1705,6 +1705,323 @@
         }
       }
 
+      /* ---------- Settings: a form per section, a bar for unsaved changes ---------- */
+      .set {
+        display: grid;
+        grid-template-columns: 240px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .snav {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        position: sticky;
+        top: 0;
+      }
+      .snav a {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 46px;
+        padding: 0 16px;
+        border-radius: 999px;
+        font-weight: 700;
+        color: var(--sub2);
+        text-decoration: none;
+      }
+      .snav a:hover {
+        background: var(--well2);
+        color: var(--ink);
+      }
+      .snav a[aria-current] {
+        background: var(--sel);
+        color: var(--onsel);
+        box-shadow: 0 2px 0 var(--shade);
+      }
+      .snav .count,
+      .slist .count {
+        margin-left: auto;
+        min-width: 24px;
+        height: 24px;
+        padding: 0 7px;
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 800;
+        background: var(--P);
+        color: #fff;
+      }
+      :root.dark :is(.snav, .slist) .count {
+        color: #0f2d52;
+      }
+      .sform {
+        flex-direction: column;
+        gap: 22px;
+        padding: 24px 28px 28px;
+        border-radius: 24px;
+      }
+      .sform h3 {
+        font-size: 24px;
+        font-weight: 800;
+      }
+      .lede2 {
+        color: var(--sub2);
+        margin-top: -10px;
+        max-width: 64ch;
+      }
+      .fld {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      .fld > label,
+      .fld > .lbl2 {
+        font-weight: 800;
+        font-size: 15px;
+      }
+      .help {
+        color: var(--sub);
+        font-size: 14px;
+      }
+      .fact {
+        padding: 10px 16px;
+        border-radius: 16px;
+        background: var(--well);
+        overflow-wrap: anywhere;
+      }
+      .inp {
+        width: 100%;
+        min-height: 44px;
+        font: inherit;
+        color: var(--ink);
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 16px;
+        background: var(--well);
+        box-shadow: inset 0 0 0 2px transparent;
+      }
+      .inp.mono {
+        font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+        font-size: 15px;
+      }
+      textarea.inp {
+        resize: vertical;
+      }
+      .inp:focus-visible {
+        outline: none;
+        box-shadow:
+          inset 0 0 0 3px var(--P),
+          0 0 0 4px color-mix(in srgb, var(--P) 22%, transparent);
+      }
+      .inp.changed {
+        box-shadow: inset 0 0 0 2px var(--P);
+        background-color: color-mix(in srgb, var(--P) 8%, var(--card));
+      }
+      .inp.bad {
+        box-shadow: inset 0 0 0 3px var(--red);
+        background-color: var(--redbg);
+      }
+      select.inp {
+        appearance: none;
+        padding-right: 44px;
+        font-weight: 700;
+        background-image:
+          linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+          linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+        background-position:
+          calc(100% - 24px) 50%,
+          calc(100% - 18px) 50%;
+        background-size: 6px 6px;
+        background-repeat: no-repeat;
+      }
+      .ferr {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--red);
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .ferr::before {
+        content: '!';
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--red);
+        color: var(--onred);
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 800;
+        flex: none;
+      }
+      .arow {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px 16px;
+        align-items: start;
+        padding: 14px 0;
+      }
+      .arow + .arow {
+        box-shadow: 0 -2px 0 var(--well);
+      }
+      .arow.ahead {
+        padding: 0 0 4px;
+        color: var(--sub);
+        font-size: 14px;
+      }
+      .aname {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+      }
+      .envrow {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 16px 14px 20px;
+        border-radius: 18px;
+        background: var(--well);
+      }
+      .sw {
+        width: 50px;
+        height: 30px;
+        border-radius: 999px;
+        background: var(--well2);
+        position: relative;
+        flex: none;
+      }
+      .sw::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 2px 0 var(--shade);
+        transition: left 0.2s cubic-bezier(0.3, 1.3, 0.5, 1);
+      }
+      .sw[aria-checked='true'] {
+        background: var(--live);
+      }
+      .sw[aria-checked='true']::after {
+        left: 23px;
+      }
+      .sw:disabled {
+        opacity: 0.5;
+      }
+      .savebar {
+        position: sticky;
+        bottom: -64px;
+        margin: 0 -32px -64px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+        padding: 16px 32px;
+        background: var(--sel);
+        color: var(--onsel);
+        z-index: 2;
+      }
+      .savebar .btn {
+        background: var(--onsel);
+        color: var(--sel);
+      }
+      .savebar .btn.two {
+        background: color-mix(in srgb, var(--onsel) 16%, transparent);
+        color: var(--onsel);
+      }
+      .savebar .btn:disabled {
+        opacity: 0.6;
+      }
+      .savebar .sub {
+        color: inherit;
+        opacity: 0.85;
+      }
+      .savebar.bad {
+        background: var(--red);
+        color: var(--onred);
+      }
+      .savebar.bad .btn {
+        background: var(--onred);
+        color: var(--red);
+      }
+      .slist {
+        display: none;
+        flex-direction: column;
+        overflow: hidden;
+        border-radius: 24px;
+      }
+      .mrow {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px;
+        min-height: 72px;
+        text-decoration: none;
+        color: inherit;
+      }
+      .mrow + .mrow {
+        box-shadow: 0 -2px 0 var(--well);
+      }
+      .mrow b {
+        display: block;
+        font-size: 18px;
+      }
+      .mrow .disc {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        flex: none;
+      }
+      :root.dark .mrow .disc:not(.c-ink) {
+        color: #0f2d52;
+      }
+      @media (max-width: 720px) {
+        .settings.slistpage .slist {
+          display: flex;
+        }
+        .settings.slistpage .set {
+          display: none;
+        }
+        .set {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .snav {
+          display: none;
+        }
+        .sform {
+          padding: 20px;
+        }
+        .arow {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .arow .aname {
+          grid-column: 1 / -1;
+          min-height: 0;
+        }
+        .arow.ahead {
+          display: none;
+        }
+        .savebar {
+          bottom: -48px;
+          margin: 0 -16px -48px;
+          padding: 14px 16px;
+        }
+        .settings.slistpage .phead .lede {
+          display: none;
+        }
+      }
+
       /* ---------- The navigation shell: icon track, Your turn, the Auto switch and the Menu ---------- */
       .ic {
         flex: none;
@@ -3136,13 +3453,15 @@
               ? [k('N', 'New issue'), k('M', 'Menu')]
               : pageKey?.startsWith('#/epic/')
                 ? [k('←→', 'Tabs'), k('Esc', 'All epics'), k('M', 'Menu')]
-                : [
-                    k('←↑↓→', 'Move'),
-                    k('Enter', 'Open'),
-                    pageKey ? k('Esc', 'Back') : null,
-                    k('M', 'Menu'),
-                    k('?', 'Keys'),
-                  ]
+                : pageKey?.startsWith('#/settings')
+                  ? [k('Tab', 'Next field'), k('Esc', 'Back'), k('M', 'Menu')]
+                  : [
+                      k('←↑↓→', 'Move'),
+                      k('Enter', 'Open'),
+                      pageKey ? k('Esc', 'Back') : null,
+                      k('M', 'Menu'),
+                      k('?', 'Keys'),
+                    ]
           ).filter(Boolean),
         );
       }
@@ -3154,6 +3473,7 @@
         if (st === 'wait') return `GitHub asked Factory to wait until ${clock(board.githubWaitsUntil)}.`;
         if (st === 'empty') return 'Waiting for issues. The board checks every minute.';
         if (pageKey?.startsWith('#/activity')) return 'Everything the crew and you did, newest first.';
+        if (pageKey?.startsWith('#/settings')) return 'Saved to factory.json. The next step uses a change.';
         return ' ';
       }
 
@@ -3295,11 +3615,16 @@
       const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
       document.addEventListener('keydown', (e) => {
         if ($('side').open || $('confirm').open || $('launcher').open || e.altKey || e.metaKey || e.ctrlKey) return;
-        if (e.target.closest('textarea,input')) return;
+        if (e.target.closest('textarea,input,select')) return;
         if (e.key === 'Escape' && pageKey) {
-          location.hash = pageKey.startsWith('#/epic/') ? '#/epics' : '#/';
+          location.hash = pageKey.startsWith('#/epic/')
+            ? '#/epics'
+            : /^#\/settings\/\w/.test(pageKey) && matchMedia('(max-width: 720px)').matches
+              ? '#/settings'
+              : '#/';
           return;
         }
+        if (pageKey?.startsWith('#/settings')) return; // Tab moves through the form
         if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pageKey?.startsWith('#/epic/')) return; // they switch tabs
         const here = $(`nav-${cur}`),
           dir = DIRS[e.key];
@@ -5172,14 +5497,20 @@
             badge: n,
           },
           { k: 'activity', label: 'Activity', c: 'c-V', sub: 'Everything, in order', href: '#/activity' },
-          { k: 'crew', label: 'Crew', c: 'c-R', sub: `${board.crew.length} agents, ${busy} busy`, href: '#/settings' },
+          {
+            k: 'crew',
+            label: 'Crew',
+            c: 'c-R',
+            sub: `${board.crew.length} agents, ${busy} busy`,
+            href: '#/settings/crew',
+          },
           { k: 'settings', label: 'Settings', c: 'c-s', sub: 'factory.json', href: '#/settings' },
           {
             k: 'coins',
             label: 'Usage',
             c: 'c-B',
             sub: board.budget != null ? `${spent} of $${board.budget} today` : `${spent} today`,
-            href: '#/settings',
+            href: '#/settings/limits',
           },
           {
             k: 'bell',
@@ -5210,7 +5541,7 @@
         you: 'Plans to approve, questions and PRs to merge.',
         activity: 'Everything the crew and you did, newest first.',
         crew: 'Which model each agent uses, and how hard it thinks.',
-        settings: 'Checks, limits and the crew, from factory.json.',
+        settings: 'The repo, the crew, checks and limits, saved to factory.json.',
         coins: 'What the crew spent today, and the daily budget.',
         bell: 'A desktop notice when something lands on your desk.',
         moon: 'Switch to the dark theme.',
@@ -5351,76 +5682,501 @@
           window.open(newIssueUrl(), '_blank', 'noopener');
       });
 
-      // ---------- settings: what factory.json and agents/*.md set ----------
-      async function settingsSide() {
-        const s = await api('/api/settings');
-        const row = (k, v, why) => [
-          k,
-          v == null || v === '' ? 'not set' : Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : String(v),
-          why,
-        ];
-        const head = h(
-          'div',
-          { style: 'display: flex; align-items: flex-start; gap: 16px' },
-          h(
-            'div',
-            { class: 'grow' },
-            h('h2', { id: 'side-title' }, 'Settings'),
-            h(
-              'p',
-              { class: 'sub' },
-              `${s.repo}. Read from factory.json and agents/*.md: edit those files and restart the board to change them.`,
-            ),
-          ),
-          closeBtn(),
-        );
-        const block = (title, rows) =>
-          h(
-            'div',
-            { class: 'stack', style: 'gap: 8px' },
-            h('h4', {}, title),
-            table(['Setting', 'Value', 'What it does'], rows),
+      // ---------- Settings: editable, checked against the schema, saved to factory.json ----------
+      // Each section is its own address (#/settings/crew). On a phone, #/settings lists the sections first.
+      const SECTIONS = [
+        { k: 'repo', icon: 'repo', label: 'Repository', c: 'c-ink' },
+        { k: 'crew', icon: 'crew', label: 'Crew', c: 'c-R' },
+        { k: 'checks', icon: 'check', label: 'Checks', c: 'c-V' },
+        { k: 'limits', icon: 'coins', label: 'Budget and limits', c: 'c-B' },
+        { k: 'device', icon: 'bell', label: 'This device', c: 'c-s' },
+      ];
+      const SEC_OF = {
+        base: 'repo',
+        inboxLabel: 'repo',
+        setup: 'checks',
+        verify: 'checks',
+        devServer: 'checks',
+        dailyBudgetUsd: 'limits',
+        cardBudgetUsd: 'limits',
+        maxFixRounds: 'limits',
+        permissionMode: 'limits',
+        highImpact: 'limits',
+      };
+      const MODELS = [
+        ['opus', 'Opus'],
+        ['sonnet', 'Sonnet'],
+        ['haiku', 'Haiku'],
+      ];
+      const EFFORTS = [
+        ['low', 'Low'],
+        ['medium', 'Medium'],
+        ['high', 'High'],
+        ['xhigh', 'Extra high'],
+        ['max', 'Max'],
+      ];
+      const MODES = [
+        ['auto', 'Auto: safe actions, ask about risky ones'],
+        ['acceptEdits', 'Accept edits: file changes without asking'],
+        ['bypassPermissions', 'Everything, without asking'],
+      ];
+      const label = (list, v) => list.find(([k]) => k === v)?.[1] || v;
+      let setBase = null,
+        setDraft = {},
+        setErrors = {},
+        setSaving = false;
+      // A field's saved value: `crew.builder.model` reads the crew list.
+      function savedS(k) {
+        if (!k.startsWith('crew.')) return setBase[k];
+        const [, n, f] = k.split('.');
+        return setBase.crew.find((a) => a.name === n)?.[f];
+      }
+      const getS = (k) => (k in setDraft ? setDraft[k] : savedS(k));
+      const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      const sChanged = () => Object.keys(setDraft).filter((k) => !same(setDraft[k], savedS(k)));
+      addEventListener('beforeunload', (e) => {
+        if (setBase && sChanged().length) e.preventDefault(); // the browser asks before unsaved settings are lost
+      });
+
+      function setField(k, v) {
+        setDraft[k] = v;
+        delete setErrors[k];
+        const el = document.querySelector(`[data-s="${k}"]`);
+        if (el) {
+          el.classList.toggle('changed', !same(v, savedS(k)));
+          el.classList.remove('bad');
+          el.removeAttribute('aria-invalid');
+          const msg = $(`e-${k}`);
+          if (msg) msg.replaceWith(hintFor(k));
+        }
+        paintSnav();
+        paintSetBar();
+      }
+      // The help line under a field, or what to fix in it.
+      const HELP = {};
+      const hintFor = (k) =>
+        setErrors[k]
+          ? h('span', { class: 'ferr', id: `e-${k}` }, setErrors[k])
+          : h('span', { class: 'help', id: `e-${k}` }, (typeof HELP[k] === 'function' ? HELP[k]() : HELP[k]) || '');
+      function control(k, kind = 'text', o = {}) {
+        const v = getS(k);
+        const attrs = {
+          id: `s-${k}`,
+          'data-s': k,
+          class: `inp ${o.mono ? 'mono' : ''} ${same(v, savedS(k)) ? '' : 'changed'} ${setErrors[k] ? 'bad' : ''}`,
+          'aria-describedby': `e-${k}`,
+          'aria-invalid': setErrors[k] ? 'true' : null,
+        };
+        if (o.label) attrs['aria-label'] = o.label;
+        if (kind === 'select')
+          return h(
+            'select',
+            { ...attrs, onchange: (e) => setField(k, e.target.value) },
+            o.options.map(([val, l]) => h('option', { value: val, selected: v === val }, l)),
           );
-        const body = h(
+        if (kind === 'lines' || kind === 'area') {
+          const t = h('textarea', {
+            ...attrs,
+            rows: kind === 'lines' ? Math.max(2, (v || []).length + 1) : 3,
+            spellcheck: kind === 'area' ? 'true' : 'false',
+            oninput: (e) =>
+              setField(
+                k,
+                kind === 'lines'
+                  ? e.target.value
+                      .split('\n')
+                      .map((x) => x.trim())
+                      .filter(Boolean)
+                  : e.target.value,
+              ),
+          });
+          t.value = kind === 'lines' ? (v || []).join('\n') : v || '';
+          return t;
+        }
+        return h('input', {
+          ...attrs,
+          value: v ?? '',
+          placeholder: o.ph || '',
+          inputmode: o.num ? 'decimal' : null,
+          autocomplete: 'off',
+          spellcheck: 'false',
+          oninput: (e) => {
+            const s = e.target.value;
+            setField(k, o.num ? (s.trim() === '' ? (o.empty ?? '') : Number.isNaN(Number(s)) ? s : Number(s)) : s);
+          },
+        });
+      }
+      function field(k, name, ctl, help) {
+        HELP[k] = help;
+        return h('div', { class: 'fld' }, h('label', { for: `s-${k}` }, name), ctl, hintFor(k));
+      }
+      const fact = (name, value, help) =>
+        h(
           'div',
-          SBODY(),
+          { class: 'fld' },
+          h('span', { class: 'lbl2' }, name),
+          h('span', { class: 'fact mono' }, value),
+          help ? h('span', { class: 'help' }, help) : null,
+        );
+      const money = (v) => `$${(Math.round(v * 100) / 100).toFixed(2)}`;
+
+      const FORMS = {
+        repo: (s) => [
+          fact(
+            'Repository',
+            s.repo,
+            'Set in factory.json. To serve another repo, run Factory in its clone: one board per repo.',
+          ),
+          field(
+            'base',
+            'Base branch',
+            control('base', 'text', { mono: true }),
+            'Every story starts from it and merges into it.',
+          ),
+          field(
+            'inboxLabel',
+            'Inbox label',
+            control('inboxLabel', 'text', { ph: 'Every open issue', mono: true }),
+            'Only issues with this label reach the Inbox. Empty: every open issue.',
+          ),
+          fact(
+            'Who can answer a stop',
+            s.owners.join(', ') || s.repo.split('/')[0],
+            'Their comments on GitHub count as your answer. Set owners in factory.json.',
+          ),
+          fact('Port', String(s.port), 'Where this board runs. Set port in factory.json and restart.'),
+        ],
+        crew: (s) => [
           h(
-            'section',
-            { class: 'stack', style: 'gap: 32px' },
-            block('The repo', [
-              row('repo', s.repo, 'Where the issues and PRs live'),
-              row('base', s.base, 'The branch every story starts from and merges into'),
-              row('port', s.port, 'Where this board runs'),
-              row('inboxLabel', s.inboxLabel, 'Only issues with this label reach the Inbox'),
-            ]),
-            block('Checks', [
-              row('setup', s.setup, 'Runs in each new worktree'),
-              row('verify', s.verify, 'Every one must pass before a PR moves on'),
-              row('devServer', s.devServer, 'The Verifier starts it to check screens'),
-            ]),
-            block('Limits', [
-              row('maxFixRounds', s.maxFixRounds, 'Fix rounds before a card stops for you'),
-              row('dailyBudgetUsd', s.dailyBudgetUsd, 'Auto stops taking cards past this'),
-              row('permissionMode', s.permissionMode, 'What agents may do without asking'),
-              row('highImpact', s.highImpact, 'Plans touching these wait for your approval'),
-            ]),
+            'p',
+            { class: 'lede2' },
+            'Which model each agent uses, and how hard it thinks. A bigger model or more effort costs more per story. The next session an agent starts uses the change.',
+          ),
+          h(
+            'div',
+            { class: 'crewtab', role: 'table', 'aria-label': 'The crew' },
             h(
               'div',
-              { class: 'stack', style: 'gap: 8px' },
-              h('h4', {}, 'The crew'),
-              table(
-                ['Agent', 'Model', 'Effort', 'Can use'],
-                s.crew.map((a) => [
-                  AGENT[a.name]?.name || a.name,
-                  a.model,
-                  a.effort,
-                  [...a.tools.filter((t) => t !== 'Skill'), ...a.skills, ...a.mcp].join(', '),
-                ]),
+              { class: 'arow ahead', role: 'row' },
+              ['Agent', 'Model', 'Effort'].map((t) => h('span', { role: 'columnheader' }, t)),
+            ),
+            s.crew.map((a) => {
+              const def = a.defaults;
+              const off = (f, list) => () =>
+                getS(`crew.${a.name}.${f}`) !== def[f]
+                  ? `${label(list, def[f])} in agents/${a.name}.md`
+                  : 'From its own file';
+              HELP[`crew.${a.name}.model`] = off('model', MODELS);
+              HELP[`crew.${a.name}.effort`] = off('effort', EFFORTS);
+              return h(
+                'div',
+                { class: 'arow', role: 'row' },
+                h('div', { class: 'aname', role: 'rowheader' }, av(a.name), h('b', {}, AGENT[a.name]?.name || a.name)),
+                h(
+                  'div',
+                  { role: 'cell', class: 'fld' },
+                  control(`crew.${a.name}.model`, 'select', {
+                    options: MODELS,
+                    label: `${AGENT[a.name]?.name} model`,
+                  }),
+                  hintFor(`crew.${a.name}.model`),
+                ),
+                h(
+                  'div',
+                  { role: 'cell', class: 'fld' },
+                  control(`crew.${a.name}.effort`, 'select', {
+                    options: EFFORTS,
+                    label: `${AGENT[a.name]?.name} effort`,
+                  }),
+                  hintFor(`crew.${a.name}.effort`),
+                ),
+              );
+            }),
+          ),
+        ],
+        checks: () => [
+          field(
+            'setup',
+            'Setup',
+            control('setup', 'text', { mono: true, ph: 'npm ci' }),
+            'Runs in each new worktree. Empty: nothing to install.',
+          ),
+          field(
+            'verify',
+            'Verify commands',
+            control('verify', 'lines', { mono: true }),
+            'One per line. Every one must pass before a PR moves on.',
+          ),
+          field(
+            'devServer',
+            'Dev server',
+            control('devServer', 'text', { mono: true, ph: 'npm run dev' }),
+            'The Verifier starts it to check screens. Empty: no screens to check.',
+          ),
+        ],
+        limits: () => [
+          field(
+            'dailyBudgetUsd',
+            'Daily budget, in dollars',
+            control('dailyBudgetUsd', 'text', { num: true, empty: null, ph: 'No cap' }),
+            `Past it, Auto takes no new cards and running agents stop. Spent today: ${money(board.spentToday || 0)}.`,
+          ),
+          field(
+            'cardBudgetUsd',
+            'Card budget, in dollars',
+            control('cardBudgetUsd', 'text', { num: true, empty: null, ph: 'No cap' }),
+            'The most one card may spend, all its agents together.',
+          ),
+          field(
+            'maxFixRounds',
+            'Fix rounds',
+            control('maxFixRounds', 'text', { num: true }),
+            'How often review and verify can send a card back before it stops for you.',
+          ),
+          field(
+            'permissionMode',
+            'What agents may do without asking',
+            control('permissionMode', 'select', {
+              options: MODES.some(([k]) => k === getS('permissionMode'))
+                ? MODES
+                : [...MODES, [getS('permissionMode'), getS('permissionMode')]],
+            }),
+            'Agents run unattended, so a question waits on the card until you answer it.',
+          ),
+          field(
+            'highImpact',
+            'High impact means',
+            control('highImpact', 'area'),
+            'Plans that touch these wait for your approval.',
+          ),
+        ],
+        device: () => {
+          const perm = 'Notification' in window ? Notification.permission : 'denied',
+            on = perm === 'granted' && localStorage.getItem('factory-notify') !== 'off',
+            dark = document.documentElement.classList.contains('dark');
+          const sw = (name, help, checked, act, disabled) =>
+            h(
+              'div',
+              { class: 'envrow' },
+              h(
+                'div',
+                { class: 'grow' },
+                h('b', { id: `sw-${name.replace(/\W+/g, '-')}` }, name),
+                h('span', { class: 'help', style: 'display: block' }, help),
               ),
+              h('button', {
+                class: 'sw',
+                type: 'button',
+                role: 'switch',
+                'aria-checked': String(checked),
+                'aria-labelledby': `sw-${name.replace(/\W+/g, '-')}`,
+                disabled,
+                onclick: async () => {
+                  await act();
+                  pageKey = null;
+                  render();
+                },
+              }),
+            );
+          return [
+            h('p', { class: 'lede2' }, 'Kept in this browser, not in factory.json.'),
+            sw(
+              'Notifications',
+              perm === 'denied'
+                ? 'Blocked: allow them in the browser’s site settings.'
+                : 'A desktop notice when something lands on your desk.',
+              on,
+              toggleNotify,
+              perm === 'denied',
+            ),
+            sw('Dark theme', 'Or press T anywhere.', dark, toggleTheme, false),
+          ];
+        },
+      };
+      // What a section's row says on the phone list.
+      function sectionSays(k, s) {
+        if (k === 'repo') return `${s.repo}, base ${getS('base')}`;
+        if (k === 'crew') return 'Models and effort';
+        if (k === 'checks') return getS('verify').length ? getS('verify').join(', ') : 'No verify commands';
+        if (k === 'limits') return getS('dailyBudgetUsd') != null ? `$${getS('dailyBudgetUsd')} a day` : 'No daily cap';
+        const perm = 'Notification' in window ? Notification.permission : 'denied';
+        return perm === 'granted' && localStorage.getItem('factory-notify') !== 'off'
+          ? 'Notifications on'
+          : 'Notifications off';
+      }
+      const unsavedIn = (k) =>
+        sChanged().filter((x) => (k === 'crew' ? x.startsWith('crew.') : SEC_OF[x] === k)).length;
+      function paintSnav() {
+        document.querySelectorAll('[data-sec]').forEach((a) => {
+          const n = unsavedIn(a.dataset.sec);
+          a.querySelector('.count')?.remove();
+          if (n) a.append(h('span', { class: 'count', title: `${plural(n, 'unsaved change')}` }, n));
+        });
+      }
+
+      async function settingsPage(section) {
+        if (!setBase) setBase = await api('/api/settings');
+        const s = setBase;
+        const sec = SECTIONS.find((x) => x.k === section);
+        const at = sec || SECTIONS[0];
+        const nav = h(
+          'nav',
+          { class: 'snav', 'aria-label': 'Settings sections' },
+          SECTIONS.map((x) =>
+            h(
+              'a',
+              { href: `#/settings/${x.k}`, 'data-sec': x.k, 'aria-current': x === at ? 'page' : null },
+              ic(x.icon, 20),
+              x.label,
             ),
           ),
         );
-        return panel('', head, body, 'S');
+        // The phone's first screen: every section, with what it holds now.
+        const list = h(
+          'nav',
+          { class: 'slist plate lift', 'aria-label': 'Settings sections' },
+          SECTIONS.map((x) =>
+            h(
+              'a',
+              { href: `#/settings/${x.k}`, 'data-sec': x.k, class: 'mrow' },
+              h('span', { class: `disc ${x.c}` }, ic(x.icon, 22)),
+              h('span', { class: 'grow' }, h('b', {}, x.label), h('span', { class: 'sub cut' }, sectionSays(x.k, s))),
+              chev(),
+            ),
+          ),
+        );
+        const form = h(
+          'section',
+          { class: 'plate sform lift', 'aria-labelledby': 'sec-title' },
+          h('h3', { id: 'sec-title' }, at.label),
+          ...FORMS[at.k](s),
+        );
+        const page = h(
+          'div',
+          { class: `pagein settings ${sec ? 'insec' : 'slistpage'}` },
+          h(
+            'div',
+            { class: 'phead' },
+            backLink(sec ? '#/settings' : '#/', sec ? 'Settings' : 'Board'),
+            h('h2', {}, 'Settings'),
+            h(
+              'p',
+              { class: 'lede' },
+              `Saved to factory.json in ${s.repo}, so the whole team gets them once you commit it. Each change is checked before it is saved.`,
+            ),
+          ),
+          list,
+          h('div', { class: 'set' }, nav, form),
+          h('div', { class: 'savebar', id: 'setbar', role: 'region', 'aria-label': 'Unsaved settings', hidden: true }),
+        );
+        return page;
+      }
+
+      // The bar at the bottom: what is unsaved, Discard and Save. Red while a field needs fixing.
+      function describeChange(k) {
+        const v = getS(k);
+        if (k.startsWith('crew.')) {
+          const [, n, f] = k.split('.');
+          return `${AGENT[n]?.name || n} uses ${f === 'model' ? label(MODELS, v) : `${label(EFFORTS, v).toLowerCase()} effort`}`;
+        }
+        if (k === 'dailyBudgetUsd') return v == null || v === '' ? 'no daily cap' : `daily budget $${v}`;
+        if (k === 'cardBudgetUsd') return v == null || v === '' ? 'no card cap' : `card budget $${v}`;
+        if (k === 'maxFixRounds') return `${v} fix rounds`;
+        const names = {
+          base: 'base branch',
+          inboxLabel: 'Inbox label',
+          setup: 'setup',
+          verify: 'verify commands',
+          devServer: 'dev server',
+          permissionMode: 'permissions',
+          highImpact: 'high impact areas',
+        };
+        return `new ${names[k] || k}`;
+      }
+      const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+      function paintSetBar() {
+        const bar = $('setbar');
+        if (!bar) return;
+        const ch = sChanged(),
+          bad = Object.keys(setErrors).length;
+        bar.hidden = !ch.length && !bad;
+        bar.classList.toggle('bad', !!bad);
+        bar.replaceChildren(
+          ...[
+            h(
+              'b',
+              { role: 'status' },
+              bad
+                ? `Fix ${plural(bad, 'field')} to save`
+                : ch.length === 1
+                  ? `1 unsaved change: ${cap(describeChange(ch[0]))}`
+                  : `${ch.length} unsaved changes`,
+            ),
+            !bad && ch.length > 1 ? h('span', { class: 'sub' }, cap(ch.map(describeChange).join(', '))) : null,
+            bad && setErrors.file ? h('span', { class: 'sub' }, setErrors.file) : null,
+            h('span', { class: 'grow' }),
+            h('button', { class: 'btn two', type: 'button', onclick: discardSettings }, 'Discard changes'),
+            h(
+              'button',
+              { class: 'btn', type: 'button', disabled: !ch.length || setSaving, onclick: saveSettings },
+              setSaving ? 'Saving…' : 'Save changes',
+            ),
+          ].filter(Boolean),
+        );
+      }
+      function discardSettings() {
+        setDraft = {};
+        setErrors = {};
+        pageKey = null;
+        render();
+        flash('Changes discarded.');
+      }
+      async function saveSettings() {
+        const ch = sChanged(),
+          body = {};
+        for (const k of ch) if (!k.startsWith('crew.')) body[k] = setDraft[k];
+        if (ch.some((k) => k.startsWith('crew.')))
+          body.crew = Object.fromEntries(
+            setBase.crew.map((a) => [
+              a.name,
+              { model: getS(`crew.${a.name}.model`), effort: getS(`crew.${a.name}.effort`) },
+            ]),
+          );
+        setSaving = true;
+        paintSetBar();
+        let r, data;
+        try {
+          r = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          data = await r.json();
+        } catch {
+          data = { error: 'The board didn’t answer: nothing was saved.' };
+        }
+        setSaving = false;
+        if (!r?.ok) {
+          setErrors = data.errors || {};
+          flash(data.error);
+          pageKey = null;
+          await render();
+          // Take the keyboard to the first field to fix, in this section or the section that holds it.
+          const first = Object.keys(setErrors).find((k) => $(`s-${k}`));
+          if (first) $(`s-${first}`).focus();
+          else {
+            const k = Object.keys(setErrors)[0],
+              sec = k?.startsWith('crew.') ? 'crew' : SEC_OF[k];
+            if (sec && !location.hash.endsWith(`/${sec}`)) location.hash = `#/settings/${sec}`;
+          }
+          return;
+        }
+        setBase = data;
+        setDraft = {};
+        setErrors = {};
+        flash(data.changed.length ? 'Saved. The next step uses the new settings.' : 'Nothing changed.');
+        pageKey = null;
+        render();
       }
 
       // What each tool lets an agent do, in a few words.
@@ -5576,8 +6332,8 @@
         const side = $('side');
         // Epics are pages of their own, in place of the board. A card or agent opened from one slides over it, and closing goes back to it.
         if (/^#\/ideas?\b/.test(location.hash)) return location.replace(location.hash.replace(/^#\/idea/, '#/epic')); // old links
-        const pg = location.hash.match(/^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)$/);
-        const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(settings|turn|keys)$/);
+        const pg = location.hash.match(/^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)$|^#\/(settings)(?:\/(\w+))?$/);
+        const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys)$/);
         if (pg) {
           if (side.open) {
             openKey = null;
@@ -5587,11 +6343,24 @@
           const page = $('page'),
             same = pg[0] === pageKey,
             had = document.activeElement?.id;
+          if (same && pg[3]) return; // Settings keeps what you typed: only its own actions repaint it
           pageKey = pg[0];
           document.body.classList.add('paged');
           page.hidden = false;
           if (!same) {
-            page.replaceChildren(pg[1] ? await epicPage(Number(pg[1])) : pg[2] ? activityPage() : epicsPage());
+            page.replaceChildren(
+              pg[1]
+                ? await epicPage(Number(pg[1]))
+                : pg[2]
+                  ? activityPage()
+                  : pg[3]
+                    ? await settingsPage(pg[4])
+                    : epicsPage(),
+            );
+            if (pg[3]) {
+              paintSnav();
+              paintSetBar();
+            }
             page.scrollTop = 0;
             page.focus({ preventScroll: true });
           } else if (pg[1]) {
@@ -5622,9 +6391,7 @@
             ? await agentSide(r[2])
             : r[3] === 'turn'
               ? turnSide()
-              : r[3] === 'keys'
-                ? keysSide()
-                : await settingsSide();
+              : keysSide();
         openKey = r[0];
         side.classList.toggle('fresh', !same);
         side.replaceChildren(el);
@@ -5638,7 +6405,7 @@
       }
 
       $('side').addEventListener('close', () => {
-        if (/^#\/(card|agent|settings|turn|keys)/.test(location.hash)) location.hash = pageKey || '#/';
+        if (/^#\/(card|agent|turn|keys)/.test(location.hash)) location.hash = pageKey || '#/';
         $(`nav-${cur}`)?.focus({ preventScroll: true });
       });
       $('side').addEventListener('click', (e) => {
@@ -5665,13 +6432,15 @@
         const hsh = location.hash,
           menu = document.querySelector('.menu');
         const at =
-          /^#\/(settings|turn|keys)/.test(hsh) && !pageKey
+          /^#\/(turn|keys)/.test(hsh) && !pageKey
             ? ''
-            : /^#\/epic/.test(hsh) || pageKey?.startsWith('#/epic')
-              ? 'epics'
-              : /^#\/activity/.test(hsh) || pageKey?.startsWith('#/activity')
-                ? 'activity'
-                : 'board';
+            : /^#\/settings/.test(hsh) || pageKey?.startsWith('#/settings')
+              ? ''
+              : /^#\/epic/.test(hsh) || pageKey?.startsWith('#/epic')
+                ? 'epics'
+                : /^#\/activity/.test(hsh) || pageKey?.startsWith('#/activity')
+                  ? 'activity'
+                  : 'board';
         const on = menu.querySelector(`[data-nav="${at}"]`);
         menu
           .querySelectorAll('a')

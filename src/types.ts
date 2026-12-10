@@ -22,6 +22,8 @@ export interface Config {
   agentEnv: string[];
   /** GitHub logins whose comments may answer a stop. Default: the repo's owner. */
   owners: string[];
+  /** Each agent's model and effort, where they differ from agents/<name>.md (the board's Settings → Crew). */
+  crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel }>>;
 }
 /** An open issue as `gh issue list --json` gives it. */
 export interface GhIssue {
@@ -170,6 +172,8 @@ export interface LogEvent {
 export interface AgentDef {
   model: string;
   effort: EffortLevel;
+  /** What agents/<name>.md sets; `model` and `effort` are these with factory.json's `crew` choices on top. */
+  defaults: { model: string; effort: EffortLevel };
   tools: string[];
   skills: string[];
   mcp: string[];

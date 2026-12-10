@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { EffortLevel, McpServerConfig } from '@anthropic-ai/claude-agent-sdk';
 import { CREW, type AgentDef, type AgentName, type Card } from './types.js';
-import { DATA, HERE, PLAYWRIGHT, readJson } from './config.js';
+import { DATA, HERE, PLAYWRIGHT, cfg, readJson } from './config.js';
 import { broadcast } from './state.js';
 
 // ---------- the crew ----------
@@ -25,11 +25,12 @@ export const agents = Object.fromEntries(
       if (m?.[1]) meta[m[1]] = m[2];
     }
     const skills = list(meta.skills);
+    const defaults = { model: meta.model ?? '', effort: meta.effort as EffortLevel };
     return [
       name,
       {
-        model: meta.model ?? '',
-        effort: meta.effort as EffortLevel,
+        ...defaults,
+        defaults,
         tools: [...list(meta.tools), ...(skills.length ? ['Skill'] : [])],
         skills,
         mcp: list(meta.mcp),
@@ -39,6 +40,11 @@ export const agents = Object.fromEntries(
     ];
   }),
 ) as Record<AgentName, AgentDef>;
+/** Puts factory.json's `crew` choices over each agent's own file; the next session an agent starts uses them. */
+export function applyCrew() {
+  for (const name of CREW) Object.assign(agents[name], agents[name].defaults, cfg.crew?.[name] ?? {});
+}
+applyCrew();
 /** The agents that may not change the code, git history, the PR or the issue. */
 export const readOnlyAgents = () => CREW.filter((n) => agents[n].readOnly);
 export const MCP: Record<string, (c: Card) => McpServerConfig> = {
