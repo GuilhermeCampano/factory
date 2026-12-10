@@ -253,6 +253,8 @@ export async function runAgent(
         end: Date.now(),
         cost: run.cost,
         tokens: run.tokens,
+        model: a.model,
+        effort: a.effort,
       });
     }
     save();

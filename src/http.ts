@@ -15,6 +15,7 @@ import { runAgent } from './runner.js';
 import { drive, driving } from './pipeline.js';
 import { epics, issues } from './github.js';
 import { epicDoc } from './epicdoc.js';
+import { estimate, sayEstimate, spendBySetting, type Setting } from './costs.js';
 import { loadError, read, tick } from './loop.js';
 
 // A setting as the Activity page says it: `crew.builder.model` is "the Builder's model".
@@ -143,6 +144,29 @@ export const routes: Record<string, Handler> = {
       broadcast({ type: 'board' });
     }
     json(res, 200, { ...settingsView(), changed });
+  },
+  // What an unsaved change to the crew's models and effort would cost per story, from the stage logs of past stories.
+  'POST /api/estimate': async (req, res) => {
+    const body = await readBody(req);
+    const current = Object.fromEntries(
+      CREW.map((n) => [n, { model: agents[n].model, effort: agents[n].effort }]),
+    ) as Record<string, Setting>;
+    const draft: Record<string, Setting> = {};
+    const crew = (body.crew ?? {}) as Record<string, Partial<Setting>>;
+    for (const n of CREW) {
+      const d = crew[n];
+      if (d && typeof d === 'object')
+        draft[n] = {
+          model: typeof d.model === 'string' ? d.model : agents[n].model,
+          effort: typeof d.effort === 'string' ? d.effort : agents[n].effort,
+        };
+    }
+    const spend = spendBySetting(
+      Object.values(state.cards).map((c) => c.timeline),
+      current,
+    );
+    const lines = estimate(spend, current, draft);
+    json(res, 200, { lines, text: sayEstimate(lines) });
   },
   'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
   // Activity, newest first: ?card=<n>, ?who=<agent|you|factory> and ?kind=<decision|deploy|error|stop|work> narrow it.

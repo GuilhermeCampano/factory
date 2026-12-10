@@ -108,7 +108,24 @@ const cards = {
       tokens,
     })),
   }),
-  6: card(6, 'Card charge', 'PAY-01', 'done', { cost: 5.2, pr: 11, doneAt: Date.now() - 3600e3 }),
+  6: card(6, 'Card charge', 'PAY-01', 'done', {
+    cost: 5.2,
+    pr: 11,
+    doneAt: Date.now() - 3600e3,
+    timeline: [
+      ['plan', 'planner', 11, 0.7, 450_000],
+      ['build', 'builder', 41, 2.42, 2_100_000],
+      ['review', 'reviewer', 14, 1.12, 900_000],
+      ['verify', 'verifier', 18, 0.96, 700_000],
+    ].map(([stage, agent, min, cost, tokens], k) => ({
+      stage,
+      agent,
+      start: Date.now() - (30 - k) * 3600e3,
+      end: Date.now() - (30 - k) * 3600e3 + min * 60e3,
+      cost,
+      tokens,
+    })),
+  }),
 };
 fs.writeFileSync(
   path.join(proj, '.factory/state.json'),

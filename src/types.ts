@@ -98,7 +98,17 @@ export interface Card {
   stage: Stage;
   sessions: Partial<Record<AgentName, string>>;
   /** One entry per agent session: its stage, when it ran, and what it cost (tokens: input, output and cache). */
-  timeline: { stage: Stage; agent: AgentName; start: number; end: number; cost?: number; tokens?: number }[];
+  timeline: {
+    stage: Stage;
+    agent: AgentName;
+    start: number;
+    end: number;
+    cost?: number;
+    tokens?: number;
+    /** The model and effort the session ran on, for the cost estimate of a settings change. */
+    model?: string;
+    effort?: string;
+  }[];
   /** A review or fix round under way: written to the spec's Review log when the Builder's fix ends (src/history.ts). */
   openRound?: OpenRound;
   /** The latest running total each agent session reported (the SDK's total is cumulative), so each dollar counts once. */
