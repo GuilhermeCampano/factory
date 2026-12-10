@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import type { Config } from './types.js';
+import { configProblems } from './settings.js';
 
 export const exec = promisify(execFile);
 // The package root: agents/, plugin/ and public/ sit beside dist/, where this file is compiled to.
@@ -55,7 +56,9 @@ export async function setUp() {
 }
 await setUp();
 
-export const cfg: Config = {
+export const CONFIG_FILE = path.join(ROOT, 'factory.json');
+/** What each field is when factory.json leaves it out. */
+export const CONFIG_DEFAULTS: Config = {
   repo: '',
   base: 'main',
   setup: '',
@@ -70,8 +73,16 @@ export const cfg: Config = {
   port: 4400,
   agentEnv: [],
   owners: [],
-  ...readJson<Partial<Config>>(path.join(ROOT, 'factory.json'), {}),
 };
+export const cfg: Config = { ...CONFIG_DEFAULTS, ...readJson<Partial<Config>>(CONFIG_FILE, {}) };
+// A field the schema refuses is named at start; the board's Settings won't save until it is fixed.
+for (const p of configProblems(readJson<unknown>(CONFIG_FILE, {}))) console.warn(p);
+/** Writes factory.json whole: a temporary file renamed into place, so a crash never leaves half a file. */
+export function writeConfig(file: Record<string, unknown>) {
+  const tmp = `${CONFIG_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(file, null, 2) + '\n');
+  fs.renameSync(tmp, CONFIG_FILE);
+}
 /** Reads the budgets again from factory.json, so a raised cap counts without a restart (answering a budget stop). */
 export function reloadBudgets() {
   const f = readJson<Partial<Config>>(path.join(ROOT, 'factory.json'), {});
