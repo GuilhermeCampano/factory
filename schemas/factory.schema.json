@@ -6,7 +6,9 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
     "repo": {
       "type": "string",
       "pattern": "^[\\w.-]+/[\\w.-]+$",
@@ -18,13 +20,22 @@
       "pattern": "^(?!-)(?!.*\\.\\.)(?!.*//)(?!.*@\\{)[^\\s~^:?*\\[\\\\]+(?<![./])$",
       "description": "the branch every story starts from and merges into"
     },
-    "setup": { "type": "string", "description": "runs in each new worktree; empty for none" },
+    "setup": {
+      "type": "string",
+      "description": "runs in each new worktree; empty for none"
+    },
     "verify": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
       "description": "commands that must all pass before a PR moves on"
     },
-    "devServer": { "type": "string", "description": "the Verifier starts it to check screens; empty for none" },
+    "devServer": {
+      "type": "string",
+      "description": "the Verifier starts it to check screens; empty for none"
+    },
     "inboxLabel": {
       "type": "string",
       "description": "only issues with this label reach the Inbox; empty for every open issue"
@@ -54,26 +65,77 @@
       "minLength": 1,
       "description": "plans that touch these areas wait for the owner's approval"
     },
-    "port": { "type": "integer", "minimum": 1024, "maximum": 65535, "description": "where the board runs" },
+    "port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "description": "where the board runs"
+    },
     "agentEnv": {
       "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
       "description": "environment variable names agents get on top of the factory's allowlist"
     },
     "owners": {
       "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9-]+$"
+      },
       "description": "GitHub logins whose comments may answer a stop; empty for the repo's owner"
+    },
+    "prd": {
+      "type": "string",
+      "minLength": 1,
+      "default": "docs/product/PRD.md",
+      "description": "the product's living PRD, which each epic's PRD step updates (path from the repo root)"
+    },
+    "design": {
+      "type": "string",
+      "minLength": 1,
+      "default": "docs/product/DESIGN.md",
+      "description": "how the product looks, updated by the UX step (path from the repo root)"
+    },
+    "experience": {
+      "type": "string",
+      "minLength": 1,
+      "default": "docs/product/EXPERIENCE.md",
+      "description": "how the product behaves, updated by the UX step (path from the repo root)"
+    },
+    "architecture": {
+      "type": "string",
+      "minLength": 1,
+      "default": "docs/product/architecture.md",
+      "description": "the architecture decisions, updated by the architecture step (path from the repo root)"
+    },
+    "designReferences": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "design references the UX and mockup steps build from: paths or links, such as a design-system route or a mockup page"
     },
     "crew": {
       "type": "object",
       "additionalProperties": false,
       "description": "each agent's model and effort, where they differ from agents/<name>.md",
       "properties": {
-        "planner": { "$ref": "#/$defs/agent" },
-        "builder": { "$ref": "#/$defs/agent" },
-        "reviewer": { "$ref": "#/$defs/agent" },
-        "verifier": { "$ref": "#/$defs/agent" }
+        "planner": {
+          "$ref": "#/$defs/agent"
+        },
+        "builder": {
+          "$ref": "#/$defs/agent"
+        },
+        "reviewer": {
+          "$ref": "#/$defs/agent"
+        },
+        "verifier": {
+          "$ref": "#/$defs/agent"
+        }
       }
     }
   },
@@ -82,8 +144,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "model": { "enum": ["opus", "sonnet", "haiku"], "description": "which Claude model the agent runs on" },
-        "effort": { "enum": ["low", "medium", "high", "xhigh", "max"], "description": "how hard it thinks" }
+        "model": {
+          "enum": ["opus", "sonnet", "haiku"],
+          "description": "which Claude model the agent runs on"
+        },
+        "effort": {
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "description": "how hard it thinks"
+        }
       }
     }
   }

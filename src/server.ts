@@ -4,6 +4,7 @@
 //        factory --version
 //        factory idea [what]   opens your own Claude Code session on /factory:idea
 //        factory validate [path ...]   checks the repo's artifacts against their formats (docs/format/)
+//        factory format <kind>   prints an artifact's format (docs/format/<kind>.md), for the idea skills
 //        factory ready <slug>   checks an epic is ready for its hand-off (every requirement has a story, ...)
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
 import path from 'node:path';
@@ -35,6 +36,21 @@ if (process.argv[2] === 'validate') {
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
   process.exit(r.code);
+}
+
+// The formats ship with the package, so the idea skills can read the one they write without a checkout.
+if (process.argv[2] === 'format') {
+  const kinds = fs
+    .readdirSync(path.join(here, 'docs/format'))
+    .filter((f) => f.endsWith('.md') && f !== 'README.md')
+    .map((f) => f.slice(0, -3));
+  const kind = process.argv[3];
+  if (!kind || !kinds.includes(kind)) {
+    console.error(`Usage: factory format <${kinds.join('|')}>`);
+    process.exit(2);
+  }
+  process.stdout.write(fs.readFileSync(path.join(here, 'docs/format', `${kind}.md`), 'utf8'));
+  process.exit(0);
 }
 
 if (process.argv[2] === 'ready') {
