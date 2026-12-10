@@ -37,6 +37,8 @@ export interface Config {
   /** Each agent's model and effort, where they differ from agents/<name>.md, and how many cards it works on at once
    * (`limit`, default 1). The board's Settings → Crew. */
   crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel; limit?: number }>>;
+  /** Phone pushes (OPS-01, src/notify.ts): an ntfy topic URL (FACTORY_NTFY_URL wins) and the board's URL for a phone. */
+  notify?: { ntfy?: string; boardUrl?: string };
   /** A live run (EVD-05): the journey against real providers, started only by the owner, within `maxUsd`. */
   live?: { devServer: DevServer; maxUsd: number; env?: string[] };
   /** Where evidence goes besides evidence.json (src/publish.ts): `board` (default), `pr`. */
@@ -245,6 +247,8 @@ export interface State {
   auto?: boolean;
   /** The next deferred-work id the factory gives out (DW-<n>), so two branches never get the same one. */
   deferredNext?: number;
+  /** The phone pushes already sent (src/push.ts), newest last. */
+  pushed?: string[];
   /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
   triaged?: number[];
 }

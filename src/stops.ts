@@ -8,6 +8,8 @@ import { reloadBudgets } from './config.js';
 import { record } from './activity.js';
 import { splitCard } from './slices.js';
 import { answerChange } from './change.js';
+import { stopPush } from './notify.js';
+import { push } from './push.js';
 
 /** The command that resumes an epic's planning at the step a design question belongs to. */
 export const resumeCommand = (e: { slug: string; step: string }) => `/factory:idea ${e.slug} --step ${e.step}`;
@@ -37,6 +39,7 @@ export async function stop(
     { card: c.number, kind: 'stop' },
   );
   await postStop(c);
+  void push(stopPush(c, c.waiting));
   emit(c.number, { kind: 'stop', text: title });
 }
 
