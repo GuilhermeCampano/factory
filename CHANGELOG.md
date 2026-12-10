@@ -6,6 +6,8 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 ## [Unreleased]
 
 ### Fixed
+
+- Board: the card under the cursor shows its agent's last line readably (it was navy on navy, 1.7:1). The arrow keys keep ↑↓ in one station and stop at its end, pair each agent with its own station, and keep ←→ within the crew or the stations. The Menu no longer grows and shrinks by a line as the cursor moves between tiles, the help line no longer folds while it retypes, and 1–4, Y, ? and T work with the Menu open. A Merge card lists the CI checks under CI and names the agent that worked last. The Shortcuts list shows every key.
 - A tick asked for while another runs (Auto turned on, a refresh) now runs once that one ends. Before it was dropped, so a change GitHub showed after the running tick's read (an issue reopened, say) waited for the next interval. This was the cause of the flaky "issue closed while its card is in flight" test.
 - A handed-over PR is yours to merge only once CI passed on its latest commit. Before, a PR with no check run yet read "CI passing", and the card showed as Your turn, Ready to merge and with a Merge button while CI was still pending. Now CI passes only when at least one check reported, every check finished green and each `requiredChecks` entry is among them; until then the card stays in the Merge column as "waiting for CI" (or "CI failing", or "conflicts with the base") with a link to the PR and no Merge button, and the phone's "ready to merge" push goes out when it turns green, not at hand-off.
 

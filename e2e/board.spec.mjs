@@ -629,3 +629,108 @@ test('a phone shows one station at a time, picked from the track or by swiping',
     f.close();
   }
 });
+
+test('every line of the card under the cursor stays readable', async ({ page }) => {
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    await expect(page.locator('[data-n="1"] .clog')).toBeVisible();
+    for (const n of await page.locator('#cols .row a[id^="nav-c"]').evaluateAll((as) => as.map((a) => a.id))) {
+      // The cursor is drawn by class, so it shows on a phone too, where nothing has focus.
+      await page.evaluate((id) => {
+        globalThis.document.querySelectorAll('.row.on').forEach((r) => r.classList.remove('on'));
+        globalThis.document.getElementById(id).closest('.row').classList.add('on');
+      }, n);
+      const { violations } = await new AxeBuilder({ page }).include(`#${n}`).withRules(['color-contrast']).analyze();
+      expect(violations.flatMap((v) => v.nodes.map((x) => `${n}: ${x.failureSummary}`))).toEqual([]);
+    }
+  } finally {
+    f.close();
+  }
+});
+
+test('↑↓ stay in a station and pair an agent with its own, ←→ go to the next station', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'keyboard journeys are for desktop');
+  // Two cards in the Inbox, one in Plan beside the first: ↓ from Plan used to slip down-left into the Inbox.
+  const f = await factory(
+    { planner: [highImpactPlan], ...rest },
+    { issues: [...issues, { number: 3, title: 'PAY-03: Payout schedule', labels: [] }] },
+  );
+  await f.run();
+  await f.stopped('approve the plan');
+  try {
+    await page.goto(f.url);
+    const at = () => page.evaluate(() => globalThis.document.activeElement?.id);
+    const inbox = await page
+      .locator('#cols > section[aria-label="Inbox"] a[id^="nav-c"]')
+      .evaluateAll((as) => as.map((a) => a.id));
+    expect(inbox).toHaveLength(2);
+    await page.locator(`#${inbox[0]}`).focus();
+    await page.keyboard.press('ArrowDown');
+    expect(await at()).toBe(inbox[1]);
+    await page.keyboard.press('ArrowDown'); // the Inbox ends here: the cursor stays, not off into Plan
+    expect(await at()).toBe(inbox[1]);
+    await page.keyboard.press('ArrowLeft'); // nothing left of the Inbox
+    expect(await at()).toBe(inbox[1]);
+    await page.keyboard.press('ArrowRight');
+    expect(await at()).toBe('nav-c1');
+    await page.keyboard.press('ArrowDown'); // Plan has one card: ↓ stays in Plan
+    expect(await at()).toBe('nav-c1');
+    await page.keyboard.press('ArrowUp'); // a Plan card goes up to the Planner
+    expect(await at()).toBe('nav-a-planner');
+    await page.keyboard.press('ArrowDown'); // and the Planner comes back down to Plan
+    expect(await at()).toBe('nav-c1');
+    await expect(page.locator('.row.on a[id^="nav-"]')).toHaveAttribute('id', 'nav-c1');
+  } finally {
+    f.close();
+  }
+});
+
+test('the Menu keeps its size from tile to tile, and the page keys work in it', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'keyboard journeys are for desktop');
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    await expect(page.locator('#cols .row').first()).toBeVisible();
+    await page.keyboard.press('m');
+    const menu = page.locator('#launcher');
+    await expect(menu).toBeVisible();
+    const boxes = new Set();
+    for (let i = 0; i < 12; i++) {
+      const b = await menu.boundingBox();
+      boxes.add([b.x, b.y, b.width, b.height].map(Math.round).join());
+      await page.keyboard.press('ArrowRight');
+    }
+    expect([...boxes]).toHaveLength(1);
+    await page.keyboard.press('3');
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL(/#\/activity$/);
+    await page.keyboard.press('?');
+    await expect(page.locator('#side .shortcuts')).toContainText('Move an Inbox card up or down the queue');
+  } finally {
+    f.close();
+  }
+});
+
+test('the help line keeps its height while it is blank between two sentences', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'the key bar is for wider screens');
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    await page.locator('#nav-c2').focus();
+    const help = page.locator('#help');
+    await expect(help).not.toHaveText(/^\s*$/);
+    const full = (await help.boundingBox()).height;
+    // Retyping starts from a blank line (a lone space), which used to fold the line to nothing and jump the bar.
+    const blank = await help.evaluate((el) => {
+      const was = el.textContent;
+      el.textContent = ' ';
+      const hgt = el.getBoundingClientRect().height;
+      el.textContent = was;
+      return hgt;
+    });
+    expect(blank).toBe(full);
+  } finally {
+    f.close();
+  }
+});

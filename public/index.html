@@ -260,7 +260,8 @@
         color: var(--onsel);
         transition: none;
       }
-      :is(.plate.sel, .row.on > .lift > .plate) :is(.sub, .note) {
+      /* Every quiet line on the cursor's ink, the agent's last line too (it kept its navy on navy) */
+      :is(.plate.sel, .row.on > .lift > .plate) :is(.sub, .note, .clog) {
         color: var(--onselsub);
       }
       .row {
@@ -805,8 +806,11 @@
         color: var(--onbar);
         font-size: 14px;
       }
+      /* One line tall even while it is blank between two sentences, so the bar never folds */
       .helpline {
         color: #fff;
+        line-height: 20px;
+        min-height: 20px;
       }
       kbd {
         min-width: 26px;
@@ -2645,6 +2649,15 @@
         border-top: 2px dashed var(--well2);
         color: var(--sub);
         font-size: 14px;
+      }
+      /* What the tile says has a line of its own, always one line: a long one must not wrap and grow the Menu */
+      #tilesays {
+        flex-basis: 100%;
+        min-height: 20px;
+        line-height: 20px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .lfoot kbd,
       .shortcuts kbd,
@@ -5167,6 +5180,55 @@
         if (a) setCur(a.id.slice(4));
       });
 
+      // The item an arrow key goes to. ↑↓ stay in line (the same station, list or row of the crew) and stop at its end
+      // rather than slip into the next station; ←→ go to the nearest station or tile that way, at the closest height.
+      function nextItem(from, all, [dx, dy]) {
+        const box = (el) => (el.closest('.row') || el).getBoundingClientRect();
+        const f = box(from);
+        const ahead = (b) =>
+          dx > 0
+            ? b.left >= f.right - 4
+            : dx < 0
+              ? b.right <= f.left + 4
+              : dy > 0
+                ? b.top >= f.bottom - 4
+                : b.bottom <= f.top + 4;
+        const gap = (b) =>
+          dx > 0 ? b.left - f.right : dx < 0 ? f.left - b.right : dy > 0 ? b.top - f.bottom : f.top - b.bottom;
+        const overlap = (b) =>
+          dx
+            ? Math.min(b.bottom, f.bottom) - Math.max(b.top, f.top)
+            : Math.min(b.right, f.right) - Math.max(b.left, f.left);
+        const off = (b) =>
+          dx
+            ? Math.abs(b.top + b.height / 2 - (f.top + f.height / 2))
+            : Math.abs(b.left + b.width / 2 - (f.left + f.width / 2));
+        let c = all
+          .filter((el) => el !== from)
+          .map((el) => ({ el, b: box(el) }))
+          .filter(({ b }) => ahead(b));
+        if (dy) c = c.filter(({ b }) => overlap(b) > 0);
+        // ←→ never leave the crew for the stations or the other way, where the crew wraps onto two lines
+        const zone = (el) => el.closest('#crew, #cols, #page, .side');
+        if (dx) c = c.filter(({ el }) => zone(el) === zone(from));
+        if (!c.length) return null;
+        const near = Math.min(...c.map(({ b }) => gap(b)));
+        c = c.filter(({ b }) => gap(b) <= near + 8);
+        const to = c.reduce((p, q) => (off(q.b) < off(p.b) ? q : p)).el;
+        // Between the crew and the stations, ↑↓ pair each agent with its own station, whatever the widths.
+        const agent = from.id.match(/^nav-a-(\w+)/)?.[1];
+        const sec = (to.closest('#crew') ? from : to).closest('#cols > section');
+        if (dy < 0 && !agent && to.closest('#crew') && STATION[sec?.getAttribute('aria-label')]) {
+          const twin = $(`nav-a-${STATION[sec.getAttribute('aria-label')]}`);
+          if (all.includes(twin)) return twin;
+        }
+        if (dy > 0 && agent) {
+          const own = [...$('cols').children].find((x) => STATION[x.getAttribute('aria-label')] === agent);
+          const first = own && all.find((el) => own.contains(el));
+          if (first) return first;
+        }
+        return to;
+      }
       // Arrow keys move the cursor to the nearest item that way; Enter opens it.
       const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
       document.addEventListener('keydown', (e) => {
@@ -5190,27 +5252,7 @@
           const from = all.includes(document.activeElement) ? document.activeElement : here;
           if (!from) return all[0]?.focus();
           if (from !== document.activeElement) return from.focus();
-          const mid = (el) => {
-            const b = el.getBoundingClientRect();
-            return [b.left + b.width / 2, b.top + b.height / 2];
-          };
-          const [x, y] = mid(from);
-          let best = null,
-            bestScore = Infinity;
-          for (const el of all) {
-            if (el === from) continue;
-            const [ex, ey] = mid(el),
-              dx = ex - x,
-              dy = ey - y;
-            const along = dx * dir[0] + dy * dir[1],
-              across = Math.abs(dx * dir[1]) + Math.abs(dy * dir[0]);
-            if (along <= 4) continue;
-            const score = along + across * 2.5;
-            if (score < bestScore) {
-              bestScore = score;
-              best = el;
-            }
-          }
+          const best = nextItem(from, all, dir);
           if (best) {
             best.focus();
             best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -5611,17 +5653,6 @@
               h('span', {}, h('strong', {}, 'Reviewed: '), inline(c.review || 'clean')),
             ),
             h('li', { class: 'line' }, h('span', { class: 'mark ok', 'aria-hidden': 'true' }, '✓'), score),
-            h(
-              'li',
-              { class: 'line' },
-              h('span', { class: `mark ${ci[0]}`, 'aria-hidden': 'true' }, ci[1]),
-              h(
-                'span',
-                {},
-                h('strong', {}, 'CI: '),
-                c.ci === 'pending' && !c.checks?.length ? 'no check has reported yet' : c.ci || 'checking',
-              ),
-            ),
             c.diff || c.fixRounds
               ? h(
                   'li',
@@ -5641,6 +5672,17 @@
                   ),
                 )
               : null,
+            h(
+              'li',
+              { class: 'line' },
+              h('span', { class: `mark ${ci[0]}`, 'aria-hidden': 'true' }, ci[1]),
+              h(
+                'span',
+                {},
+                h('strong', {}, 'CI: '),
+                c.ci === 'pending' && !c.checks?.length ? 'no check has reported yet' : c.ci || 'checking',
+              ),
+            ),
           ),
           c.checks?.length ? checksList(c.checks) : null,
           byHand,
@@ -6503,7 +6545,7 @@
         const spent = (agent) => runs(agent).reduce((s, t) => s + (t.end - t.start), 0);
         const dollars = (agent) => runs(agent).reduce((s, t) => s + (t.cost || 0), 0);
         const tokens = (agent) => runs(agent).reduce((s, t) => s + (t.tokens || 0), 0);
-        const k = c.agent || c.lastAgent || 'planner';
+        const k = c.agent || c.lastAgent || c.line?.agent || 'planner';
         const head = [
           h(
             'div',
@@ -9160,6 +9202,11 @@
           ['1 – 4', 'Board, Epics, Activity, Deploy'],
           ['T', 'Switch between light and dark'],
           ['?', 'This list'],
+          ['Alt + ↑↓', 'Move an Inbox card up or down the queue'],
+          ['←→', 'On an epic, switch tabs; on a screenshot, go to the next one'],
+          ['Ctrl + Enter', 'Send what you typed to the agent'],
+          ['+ − 0', 'Zoom an enlarged diagram in or out, or fit it'],
+          ['R', 'Try again when GitHub could not be read'],
         ];
         const head = h(
           'div',
@@ -9334,7 +9381,6 @@
             'Open',
             h('kbd', {}, 'M'),
             'Opens this from any page',
-            h('span', { class: 'grow' }),
             h('span', { id: 'tilesays', 'aria-live': 'polite' }, `${sel.label}: ${SAYS[sel.k]}`),
           ),
         ]);
@@ -9361,11 +9407,22 @@
       $('launcher').addEventListener('click', (e) => {
         if (e.target === $('launcher')) $('launcher').close();
       });
+      // The keys that go to a page, from anywhere: from the Menu too, which they close.
+      const GO = { 1: '#/', 2: '#/epics', 3: '#/activity', 4: '#/deploy', y: '#/turn', '?': '#/keys' };
       $('launcher').addEventListener('keydown', (e) => {
-        if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const plain = !e.metaKey && !e.ctrlKey && !e.altKey,
+          k = e.key.toLowerCase();
+        if (plain && k === 'm') {
           e.preventDefault();
           return $('launcher').close();
         }
+        if (plain && GO[k]) {
+          e.preventDefault();
+          $('launcher').close();
+          location.hash = GO[k];
+          return;
+        }
+        if (plain && k === 't') return toggleTheme();
         const dir = DIRS[e.key];
         if (!dir) return;
         e.preventDefault();
@@ -9383,7 +9440,7 @@
         if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.ctrlKey) return;
         if (e.target.closest('textarea,input,select,[contenteditable]')) return;
         const k = e.key.toLowerCase();
-        const go = { 1: '#/', 2: '#/epics', 3: '#/activity', 4: '#/deploy', y: '#/turn', '?': '#/keys' }[k];
+        const go = GO[k];
         if (go) {
           e.preventDefault();
           location.hash = go;
