@@ -14,6 +14,7 @@ import { allMerged } from './journey.js';
 import { triage, triaging } from './triage.js';
 import { changeStop, pendingChange } from './change.js';
 import { untriaged } from './rating.js';
+import { prClosed } from './sync.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
 // ---------- the loop ----------
@@ -207,6 +208,11 @@ export async function tick() {
         ) {
           c.ciSent = ciKey(pr, problems);
           void ciFix(c, problems, pr.head ?? '');
+        }
+        // Closed without merging: the card stops until the owner says what to do (src/sync.ts).
+        if (await prClosed(c, pr)) {
+          save();
+          continue;
         }
         if (pr.state === 'MERGED') {
           move(c, 'done');
