@@ -153,8 +153,14 @@ export function journeysDue(open: Set<number>) {
   }
 }
 export let ticking = false;
-export async function tick() {
-  if (ticking) return;
+// A tick asked for while one runs (Auto turned on, a webhook) reads GitHub again once that one ends: the running one may
+// have read before the change, and dropping the ask left it unseen until the next interval.
+let again = false;
+export async function tick(): Promise<void> {
+  if (ticking) {
+    again = true;
+    return;
+  }
   ticking = true;
   try {
     const snap = await read();
@@ -245,5 +251,9 @@ export async function tick() {
     console.error('tick:', errText(e));
   } finally {
     ticking = false;
+    if (again) {
+      again = false;
+      void tick();
+    }
   }
 }
