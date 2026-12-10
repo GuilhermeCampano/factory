@@ -4772,7 +4772,12 @@
           `  classDef you fill:${v('--redbg')},stroke:${v('--red')},color:${v('--ink')}`,
           `  classDef todo fill:${v('--card')},stroke:${v('--well2')},color:${v('--ink')}`,
         );
-        return h('pre', { class: 'mermaid', 'aria-label': 'The stories and what each needs first' }, lines.join('\n'));
+        const src = lines.join('\n');
+        return h(
+          'pre',
+          { class: 'mermaid', 'data-graph': src, 'aria-label': 'The stories and what each needs first' },
+          src,
+        );
       }
       // A table row of the epic doc's Stories table, by code: what it serves.
       function servesOf(table, code) {

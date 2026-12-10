@@ -280,7 +280,7 @@ test('an epic opens on its product brief, and its tabs show the UX, the architec
     await expect(rows.nth(1)).toContainText('PAY-02');
     await expect(rows.nth(1)).toContainText('FR-15, FR-16');
     await expect(rows.nth(1).locator('td').nth(2)).toContainText('PAY-01');
-    await expect(doc.locator('pre.mermaid')).toContainText('s19 --> s20');
+    await expect(doc.locator('pre.mermaid')).toHaveAttribute('data-graph', /s19 --> s20/);
     await open(/Decisions/);
     await expect(doc).toContainText('D2 How often?');
   } finally {
