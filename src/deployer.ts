@@ -561,6 +561,7 @@ export function stopDeploy(id: string): boolean {
   const d = [...running.values()].find((x) => x.id === id);
   if (!d) return false;
   d.status = 'stopped';
+  d.reason = 'You stopped it.'; // set now: the deploy reads as stopped at once, before its step ends
   const child = children.get(id);
   if (child?.pid)
     try {
