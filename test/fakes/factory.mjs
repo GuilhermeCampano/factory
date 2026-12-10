@@ -151,8 +151,9 @@ export async function factory(
       );
       return c;
     },
-    eventually: async (ok) => {
-      for (let i = 0; i < 100 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 50));
+    // Waits up to `ms` (5 s) for a condition, checking every 50 ms.
+    eventually: async (ok, ms = 5000) => {
+      for (let i = 0; i < ms / 50 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 50));
       assert.ok(await ok());
     },
     comments: (n = 1) =>
