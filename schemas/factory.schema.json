@@ -120,13 +120,32 @@
         "publish": {
           "type": "array",
           "minItems": 1,
-          "items": { "enum": ["board", "pr", "artifact"] },
+          "items": {
+            "enum": ["board", "pr", "artifact"]
+          },
           "description": "where a card's evidence goes: board (the page on the factory board, default), pr (a case table in the PR, no images) and artifact (the owner publishes the page to `artifact` from their own Claude Code session, ADR 0005)"
         },
         "artifact": {
           "type": "string",
           "pattern": "^https://claude\\.ai/",
           "description": "the Claude artifact that holds the evidence pages, one page per card or feature"
+        }
+      }
+    },
+    "notify": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "phone pushes (OPS-01): one ntfy message per stop and hand-off",
+      "properties": {
+        "ntfy": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "the ntfy topic URL; the topic name is its password, so prefer FACTORY_NTFY_URL in the environment (it wins)"
+        },
+        "boardUrl": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "the board as your phone reaches it (a tunnel or LAN address): the push gets an Open the board action"
         }
       }
     },
@@ -147,7 +166,10 @@
         },
         "env": {
           "type": "array",
-          "items": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$" },
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z_][A-Z0-9_]*$"
+          },
           "description": "environment variable names the live stack gets on top of the agents' allowlist (an AWS profile, a provider key)"
         }
       }
@@ -159,7 +181,9 @@
       "properties": {
         "off": {
           "type": "array",
-          "items": { "enum": ["blind", "edge-cases", "verification-gap", "acceptance", "structure"] },
+          "items": {
+            "enum": ["blind", "edge-cases", "verification-gap", "acceptance", "structure"]
+          },
           "description": "shipped lenses to leave out"
         },
         "add": {
@@ -169,7 +193,11 @@
             "additionalProperties": false,
             "required": ["name", "file"],
             "properties": {
-              "name": { "type": "string", "minLength": 1, "pattern": "^[^,]+$" },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^,]+$"
+              },
               "file": {
                 "type": "string",
                 "minLength": 1,
@@ -183,7 +211,10 @@
     },
     "persistentFacts": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
       "description": "standing rules every build follows and its PR reports on, such as a visual check at set widths or a localisation rule"
     },
     "maxTasks": {
