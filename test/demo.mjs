@@ -2,7 +2,7 @@
 // without a GitHub repo or Claude. Two epics (BOOK, PAY), a card in every station, a stop waiting on you.
 // Usage: npm run demo [-- port]   (default 4410). Nothing runs an agent unless you press Run.
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeEpicExamples } from './fakes/examples.mjs';
@@ -25,6 +25,13 @@ fs.writeFileSync(
     dailyBudgetUsd: 30,
     // Saolora's set-up: the owner publishes each evidence page to an artifact (ADR 0005).
     evidence: { publish: ['artifact', 'pr', 'board'], artifact: 'https://claude.ai/artifact/demo-feature-evidence' },
+    // Two targets: an API with staging then production, and a web app that ships after it, production only.
+    deploy: {
+      targets: [
+        { name: 'API', command: 'npm ci\nnpm run deploy -- --env {env}', envs: ['staging', 'production'] },
+        { name: 'Web', kind: 'workflow', workflow: 'web-deploy.yml', envs: ['production'], after: 'api' },
+      ],
+    },
   }),
 );
 fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
@@ -163,9 +170,93 @@ const cards = {
     })),
   }),
 };
+// A real repo with a bare origin, so the Deploy page reads what each environment has waiting from git. Fixed names
+// and dates give the same commit ids on every run, so the screenshots match.
+const origin = path.join(root, 'origin.git');
+const gitEnv = (date) => ({
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Demo',
+  GIT_AUTHOR_EMAIL: 'demo@example.com',
+  GIT_COMMITTER_NAME: 'Demo',
+  GIT_COMMITTER_EMAIL: 'demo@example.com',
+  GIT_AUTHOR_DATE: date,
+  GIT_COMMITTER_DATE: date,
+});
+const git = (date, ...args) =>
+  execFileSync('git', args, { cwd: proj, env: gitEnv(date), stdio: 'pipe' })
+    .toString()
+    .trim();
+execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+git('2026-11-20T09:00:00Z', 'init', '-q', '-b', 'main');
+git('2026-11-20T09:00:00Z', 'remote', 'add', 'origin', origin);
+fs.writeFileSync(path.join(proj, 'README.md'), '# app\n');
+git('2026-11-20T09:00:00Z', 'add', 'README.md');
+git('2026-11-20T09:00:00Z', 'commit', '-q', '-m', 'init');
+const merged = {};
+for (const [pr, title, file, date] of [
+  [9, 'Catalogue search box', 'web/search.js', '2026-11-24T10:00:00Z'],
+  [10, 'Add the payouts table', 'api/migrations/003_payouts.sql', '2026-12-01T10:00:00Z'],
+  [11, 'Card charge', 'api/charge.js', '2026-12-02T10:00:00Z'],
+  [15, 'Fix a typo on the receipt', 'web/receipt.js', '2026-12-03T10:00:00Z'],
+]) {
+  git(date, 'checkout', '-q', '-b', `pr-${pr}`);
+  fs.mkdirSync(path.dirname(path.join(proj, file)), { recursive: true });
+  fs.writeFileSync(path.join(proj, file), `// ${title}\n`);
+  git(date, 'add', file);
+  git(date, 'commit', '-q', '-m', title);
+  git(date, 'checkout', '-q', 'main');
+  git(date, 'merge', '-q', '--no-ff', `pr-${pr}`, '-m', `Merge pull request #${pr} from me/pr-${pr}`, '-m', title);
+  merged[pr] = git(date, 'rev-parse', 'HEAD');
+}
+git('2026-12-03T10:00:00Z', 'push', '-q', 'origin', 'main');
+// API staging runs #11, API production and Web still #9; the Web deploy of #15 failed its workflow run.
+const hours = (n) => Date.now() - n * 3600e3;
+const deployRec = (id, target, targetName, env, sha, prevSha, start, min, status, extra = {}) => ({
+  id,
+  target,
+  targetName,
+  env,
+  sha,
+  prevSha,
+  by: 'you',
+  at: start,
+  end: start + min * 60e3,
+  status,
+  reason: '',
+  steps: [],
+  ships: [],
+  migrations: [],
+  ...extra,
+});
+const deploys = [
+  deployRec('d4', 'web', 'Web', 'production', merged[15], merged[9], hours(1), 3, 'failed', {
+    reason: 'The workflow run ended: failure.',
+    runUrl: 'https://github.com/me/app/actions/runs/88',
+    steps: [
+      { name: 'Start web-deploy.yml', status: 'ok', ms: 2000 },
+      { name: 'Wait for the workflow run', status: 'no', ms: 170000 },
+    ],
+    jobs: [
+      { name: 'Build release', status: 'ok' },
+      { name: 'Publish', status: 'no' },
+    ],
+  }),
+  deployRec('d3', 'api', 'API', 'staging', merged[11], merged[9], hours(5), 4, 'ok'),
+  deployRec('d2', 'web', 'Web', 'production', merged[9], null, hours(50), 3, 'ok'),
+  deployRec('d1', 'api', 'API', 'production', merged[9], null, hours(52), 5, 'ok'),
+];
+const envs = {
+  'api/staging': { sha: merged[11], at: deploys[1].end, deployId: 'd3' },
+  'api/production': { sha: merged[9], at: deploys[3].end, deployId: 'd1' },
+  'web/production': { sha: merged[9], at: deploys[2].end, deployId: 'd2' },
+};
 fs.writeFileSync(
   path.join(proj, '.factory/state.json'),
-  JSON.stringify({ cards, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } }, null, 2),
+  JSON.stringify(
+    { cards, deploys, envs, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } },
+    null,
+    2,
+  ),
 );
 // The Activity page's log, oldest first, as the factory writes it: what the crew and you did today and yesterday.
 const ago = (min) => Date.now() - min * 60e3;

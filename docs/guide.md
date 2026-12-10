@@ -167,7 +167,7 @@ The factory keeps each spec's history itself: its `status` as the card moves, a 
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `review`, `evidence`, `live`, `notify`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `review`, `evidence`, `live`, `notify`, `deploy`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
 
 `verify` and `setup` entries can be scoped to paths, so a change runs only the checks it needs: `{ "run": "cd apps/api && uv run pytest", "paths": ["apps/api/**"] }` runs only when the change touches the API. An entry without `paths` always runs. The Builder sees every command with when it applies; the Verifier and each fix round get only the ones the branch's changed files call for, with the rest named as not run. A scoped `setup` entry runs once per worktree, when the spec's code map or the changed files first touch its paths. On the board's Settings, a scoped entry is one line written `[apps/api/**] uv run pytest`.
 
@@ -180,4 +180,28 @@ See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inb
 Once a PR is handed over, the factory keeps watching it. While Auto is on, a failing check (only those in `requiredChecks`, when it is set) or a conflict with the base sends the card back: the Builder gets a fix round, which counts toward `maxFixRounds`, the Reviewer reviews only the commits since the red head, and the card is verified and handed over again. Each red head starts one round; when the rounds run out, the card stops for you.
 
 `branch` names each card's branch. The default is `feature/{change}` (`feature/issue-12-payout-list`). Its placeholders are `{type}` (`feature`, `bugfix` for a `type:bug` issue, `task` for a chore or docs), `{code}` (the story code in lower case, or `issue-<n>` when the issue has none), `{slug}` (the title), `{n}` and `{change}`. Saolora's convention is `{type}/{code}-{slug}`, which gives `feature/pay-01-payout-list`. A template must use `{n}`, `{code}` or `{change}` so no two cards share a branch; one that doesn't is named when the factory starts, and the default is used. `context` lists what the Planner reads as the repo's truth, highest precedence first: each entry has a `path`, an optional `for` (what it settles) and `archive: true` for history that never settles a question, such as an old BMAD output folder. Files missing on the branch are left out of the prompt. Without it, the Planner reads CLAUDE.md, AGENTS.md, then the PRD, EXPERIENCE, DESIGN and architecture docs.
+
+## Deploys
+
+The Deploy page (`#/deploy`, key 4) ships merged work. Nothing deploys by itself: each environment waits for you to press **Deploy**, then a box lists what ships (the merged PRs, with their cards, since the environment's last deploy by the factory) and calls out database changes before you confirm. The box reads the base branch again, and the deploy runs only on the commit it showed.
+
+Targets live in `factory.json` under `deploy.targets`. Each one runs a command or starts a GitHub Actions workflow, once per environment:
+
+```json
+{
+  "deploy": {
+    "targets": [
+      { "name": "API", "kind": "workflow", "workflow": "api-deploy.yml", "envs": ["production"] },
+      { "name": "Web", "kind": "workflow", "workflow": "web-deploy.yml", "envs": ["production"], "after": "api" }
+    ]
+  }
+}
+```
+
+- `envs` is the order they deploy in. One is fine (production only). The first gets the base branch's head; each later one gets what the one before runs.
+- A `command` target runs one step per line in a clean copy of the commit, with `{env}` and `{sha}` filled in and `FACTORY_ENV`, `FACTORY_SHA` set. It runs with your environment, since you started it.
+- A `workflow` target is started with `workflow_dispatch` on the base branch, with its `inputs` (`{env}`, `{sha}` filled in), and followed job by job until it ends. With more than one environment it needs an input carrying `{sha}`.
+- `paths` limits what counts as shipping to the target; `after` names a target that ships first (the box warns while it has work waiting); `deploy.migrations` lists the globs of database changes (default: `migrations/`, `migrate/`, `*.sql`, `schema.prisma`).
+
+Each deploy's log is in `.factory/deploys/<id>.log` and on the board.
 

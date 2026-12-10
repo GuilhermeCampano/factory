@@ -22,6 +22,8 @@ import { epicDoc } from './epicdoc.js';
 import { estimate, sayEstimate, spendBySetting, type Setting } from './costs.js';
 import { inboxCards, loadError, read, tick } from './loop.js';
 import { triage } from './triage.js';
+import { deployLog, deployTargets, deployView, isDeploying, nextFor, startDeploy } from './deployer.js';
+import { refusal } from './deploy.js';
 import { untriaged } from './rating.js';
 
 // A setting as the Activity page says it: `crew.builder.model` is "the Builder's model".
@@ -347,6 +349,42 @@ export const routes: Record<string, Handler> = {
     });
     void liveRun(c);
     json(res, 200, { ok: true });
+  },
+  // OPS-02: the Deploy page. Reading it fetches the base branch at most every 30 seconds.
+  'GET /api/deploy': async (req, res) => json(res, 200, await deployView()),
+  'GET /api/deploy/log': (req, res, n, url) => {
+    const d = deployLog(url.searchParams.get('id') ?? '');
+    if (d) json(res, 200, d);
+    else json(res, 404, { error: 'No such deploy.' });
+  },
+  // What one environment would ship now, fetched fresh: the confirm box shows this.
+  'GET /api/deploy/plan': async (req, res, n, url) => {
+    const t = deployTargets().targets.find((x) => x.id === url.searchParams.get('target'));
+    const env = url.searchParams.get('env') ?? '';
+    if (!t?.envs.includes(env)) return json(res, 404, { error: 'No such target or environment.' });
+    json(res, 200, await nextFor(t, env));
+  },
+  // A deploy starts only from the confirm box: `confirm: true`, and the commit the box showed must still be what ships.
+  'POST /api/deploy': async (req, res) => {
+    const body = await readBody(req);
+    const t = deployTargets().targets.find((x) => x.id === body.target);
+    const env = typeof body.env === 'string' ? body.env : '';
+    // Checked twice: what needs no git first, then what ships once the base branch is fetched again.
+    const sha = typeof body.sha === 'string' ? body.sha : '';
+    const early = refusal({
+      confirm: body.confirm,
+      target: t,
+      env,
+      busy: !!t && isDeploying(t.id),
+      sha,
+      next: sha || '-',
+    });
+    if (early || !t) return json(res, 409, { error: early ?? 'No such target.' });
+    const plan = await nextFor(t, env);
+    const why = refusal({ confirm: body.confirm, target: t, env, busy: isDeploying(t.id), sha, next: plan.source });
+    if (why) return json(res, 409, { error: why });
+    const d = startDeploy(t, env, { sha: plan.source, ships: plan.pending ?? [], migrations: plan.migrations });
+    json(res, 200, { ok: true, id: d.id });
   },
   'POST /api/answer': async (req, res, n) => {
     const { text } = await readBody(req);

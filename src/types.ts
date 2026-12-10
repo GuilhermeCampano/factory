@@ -4,6 +4,7 @@ import type { Finding } from './speclog.js';
 import type { CheckEntry } from './checks.js';
 import type { DevServer } from './devstack.js';
 import type { HandoffWorkflow, WorkflowResult } from './handoffs.js';
+import type { Deploy, DeployConfig } from './deploy.js';
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
@@ -39,6 +40,8 @@ export interface Config {
   crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel; limit?: number }>>;
   /** Phone pushes (OPS-01, src/notify.ts): an ntfy topic URL (FACTORY_NTFY_URL wins) and the board's URL for a phone. */
   notify?: { ntfy?: string; boardUrl?: string };
+  /** Deploy targets (OPS-02, src/deploy.ts): checked when read; every deploy waits for the owner's click. */
+  deploy?: DeployConfig;
   /** A live run (EVD-05): the journey against real providers, started only by the owner, within `maxUsd`. */
   live?: { devServer: DevServer; maxUsd: number; env?: string[] };
   /** Where evidence goes besides evidence.json (src/publish.ts): `board` (default), `pr`. */
@@ -249,6 +252,9 @@ export interface State {
   deferredNext?: number;
   /** The phone pushes already sent (src/push.ts), newest last. */
   pushed?: string[];
+  /** Deploys, newest first (src/deployer.ts), and what each environment runs: "target/env" -> its last good deploy. */
+  deploys?: Deploy[];
+  envs?: Record<string, { sha: string; at: number; deployId: string }>;
   /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
   triaged?: number[];
 }
