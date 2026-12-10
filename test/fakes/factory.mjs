@@ -118,10 +118,26 @@ export async function factory(
     url: `http://127.0.0.1:${port}`,
     api,
     ghState,
+    // Holds the fake gh's lock (gh.mjs) while it changes the state, so a call the factory makes meanwhile keeps its write.
     setGh: (fn) => {
-      const s = ghState();
-      fn(s);
-      fs.writeFileSync(path.join(ghDir, 'state.json'), JSON.stringify(s));
+      const lock = path.join(ghDir, 'state.lock');
+      for (let i = 0; ; i++) {
+        try {
+          fs.mkdirSync(lock);
+          break;
+        } catch (e) {
+          if (e.code !== 'EEXIST' || i > 2000) throw e;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+        }
+      }
+      try {
+        const s = ghState();
+        fn(s);
+        fs.writeFileSync(path.join(ghDir, 'state.json.t'), JSON.stringify(s));
+        fs.renameSync(path.join(ghDir, 'state.json.t'), path.join(ghDir, 'state.json'));
+      } finally {
+        fs.rmSync(lock, { recursive: true, force: true });
+      }
     },
     sessions: () =>
       fs
