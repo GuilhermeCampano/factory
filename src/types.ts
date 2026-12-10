@@ -37,6 +37,10 @@ export interface Config {
   /** Each agent's model and effort, where they differ from agents/<name>.md, and how many cards it works on at once
    * (`limit`, default 1). The board's Settings → Crew. */
   crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel; limit?: number }>>;
+  /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */
+  persistentFacts?: string[];
+  /** The most tasks a spec may have before the Builder sends it back for slicing (default 12). */
+  maxTasks?: number;
   /** The most cards in flight (plan to merge, waiting ones too) before Auto takes another from the Inbox. Null: no cap. */
   maxInFlight?: number | null;
   /** What the Planner reads as the repo's truth, highest precedence first (src/context.ts). Unset: the defaults. */
@@ -177,6 +181,9 @@ export interface Card {
   changeSeen?: string;
   /** The plan changed after the branch had a PR: the next build brings that work to the new spec. */
   rebuild?: boolean;
+  /** The Builder sent the spec back (too big, or wrong): what the Planner is told, and how often it happened. */
+  respec?: string;
+  respecs?: number;
   /** After a CI fix: the head before it, so the Reviewer reviews only the commits since. */
   reviewFrom?: string;
   /** The PR head and problems last sent back to the Builder (src/cifix.ts), so one failing head starts one round. */
@@ -231,6 +238,8 @@ export interface Answer {
   /** The Reviewer's lenses (`solo`, or their names) and its findings, sorted into buckets. */
   reviewers?: string[];
   findings?: { bucket: string; text: string; where?: string; settle?: string }[];
+  /** The Builder: how the change follows each repo rule (factory.json `persistentFacts`). */
+  rules?: { rule: string; how: string }[];
   /** The Builder's fix: the items it did not fix, by id, and why. */
   rejected?: { id: string; why: string }[];
   questions?: Question[];

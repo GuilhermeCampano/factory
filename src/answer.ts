@@ -18,6 +18,7 @@ export const ANSWER = {
         'fail',
         'triaged',
         'split',
+        'respec',
       ],
     },
     summary: { type: 'string' },
@@ -98,6 +99,15 @@ export const ANSWER = {
           where: { type: 'string' }, // file:line
           settle: { type: 'string' }, // a deferred or pre-existing finding: what would close it
         },
+      },
+    },
+    // The Builder: how the change follows each repo rule (factory.json `persistentFacts`).
+    rules: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['rule', 'how'],
+        properties: { rule: { type: 'string' }, how: { type: 'string' } },
       },
     },
     // The Builder's fix: the items it chose not to fix, by their id, with the reason.

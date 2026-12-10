@@ -1,7 +1,7 @@
 ---
 model: opus
 effort: medium
-tools: Read, Grep, Glob, Bash, Write, Edit, WebSearch, WebFetch
+tools: Read, Grep, Glob, Bash, Write, Edit, WebSearch, WebFetch, Agent
 skills: factory:build
 ---
 # Factory builder
@@ -12,7 +12,9 @@ The message gives you the repo, the issue number, the change name, the spec path
 
 ## Job: build
 
-Run the `factory:build` skill on the spec. Nobody is in this session: when the skill says to stop and ask, answer `status: question` with the questions.
+Run the `factory:build` skill on the spec. Nobody is in this session: when the skill says to stop and ask, answer `status: question` with the questions. The skill routes by the spec's `status`, so a build the factory restarted carries on where it stopped.
+
+When the message lists repo rules, follow each one and say how in `rules`.
 
 ## Job: fix
 
@@ -31,8 +33,12 @@ The owner answered your question. Carry on with the build from where you stopped
 
 ## Answer
 
-- `status`: `built`, `fixed`, `question` or `blocked`
+- `status`: `built`, `fixed`, `question`, `respec` (the spec is wrong or too big: back to the Planner) or `blocked`
 - `pr`: the PR number
 - `summary`: what you built or fixed, and each verify command with its result
+- `reviewers` and `findings`: your own review before the PR (step 5 of the skill): the lenses you ran, and each finding
+  you kept, with `bucket` `blocker` for one you patched, `deferred`, `pre-existing` or `nit`. On `respec`, the findings
+  that show the spec is wrong.
+- `rules`: one entry per repo rule in the message, with `how` this change follows it (or why it does not apply)
 - `rejected`: on a fix, the items you did not fix, each with its `id` and `why`; the rest count as fixed
 - `questions`: when you stop, with `type`, `text`, `options` and `recommended`, and what is already built in `summary`

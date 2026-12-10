@@ -24,6 +24,16 @@ spec's `## Decisions from the owner`.
 
 The factory checks the spec with `factory validate` when you answer `ready`. If it fails, you get the errors once to fix them; a second failure stops the card for the owner.
 
+## Job: respec
+
+The Builder sent the spec back without building it: it is too big to build whole, or the Builder found that it is wrong
+(two parts disagree, a task can't be done as written, the code map misses what the change needs). The message says why.
+
+- Too big: answer `status: split` with slices, as the skill's splitting part says.
+- Wrong: fix the spec where the Builder's finding points, keep what still holds, and add a line to the spec's
+  `## Spec change log` naming the finding and what you changed. Then answer `ready` as for a plan.
+- If fixing it needs the owner (the intent itself is unclear), answer `questions`.
+
 ## Job: triage
 
 The message lists Inbox issues. Rate each one, reading the code it touches where that helps you judge:

@@ -79,7 +79,7 @@ Every move between stations is in one transition table; [docs/pipeline.md](pipel
 | Station | Agent | Does |
 |---|---|---|
 | Plan | Planner (Opus, high) | `factory:plan` writes the spec to `docs/specs/issue-<n>-<slug>.md`: acceptance criteria, tasks, a QA matrix; rates the impact |
-| Build | Builder (Opus, medium) | `factory:build`: one task at a time, a test per unit or component row, draft PR; it also fixes what review and verify send back |
+| Build | Builder (Opus, medium) | `factory:build`: routes by the spec's `status` (a stopped build carries on at the first unticked task), one task at a time, a test per unit or component row, then its own review (edge cases with a claims and deletion check, verification gaps) before a draft PR: it patches the plain findings itself and the round goes into the spec's Review log; it also fixes what review and verify send back |
 | Review | Reviewer (Sonnet, high) | `factory:review`: four reviewers in parallel (blind, edge cases, verification gaps, acceptance against the spec); it checks every finding itself and sends back only the real blockers; posts nits and a walkthrough for you |
 | Verify | Verifier (Sonnet, medium) | `factory:verify`: proves every criterion and QA case with the proof its check names, in a browser at phone and desktop widths when the UI changed; the score goes into the PR, and every case with its proof, screenshots, requests and answers, and the data before and after onto the card's evidence page (`/evidence?n=<n>`), with the code that decides the outcomes |
 | Merge | You | the server has marked the PR ready; you merge on GitHub, and the card moves to Done. The spec stays in `docs/specs/` as the record |
@@ -88,8 +88,11 @@ Every move between stations is in one transition table; [docs/pipeline.md](pipel
 - plan questions
 - approval of a high-impact plan
 - a builder question
+- the Builder sent the spec back more than twice
 - review questions
 - anything still failing after `maxFixRounds`
+
+**When the Builder refuses a spec.** A spec with more tasks than `maxTasks` (default 12), or one the Builder can see is well over 400 lines or crosses layers, goes back to the Planner to slice. So does a spec the Builder finds wrong (two parts disagree, a task can't work as written): it never patches around it. The Planner fixes the spec in its own session and notes it under `## Spec change log`; an unclear intent stops for you instead. Repo rules in `persistentFacts` (Saolora's visual check at 390x844 and 1280x800, its localisation rule) go to the Builder and the Reviewer, and the PR gets a `## Repo rules` section saying how the change follows each one.
 
 **Who can give the factory work.** Only an issue an owner opened, or one an owner gave `inboxLabel`, reaches the Inbox and so an agent. For someone else's issue, the factory checks who added the label on the issue's events, so the issue's author cannot label their own issue in. Without `inboxLabel`, other people's issues never reach the Inbox.
 
@@ -156,7 +159,7 @@ The factory keeps each spec's history itself: its `status` as the card moves, a 
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
 
 `verify` and `setup` entries can be scoped to paths, so a change runs only the checks it needs: `{ "run": "cd apps/api && uv run pytest", "paths": ["apps/api/**"] }` runs only when the change touches the API. An entry without `paths` always runs. The Builder sees every command with when it applies; the Verifier and each fix round get only the ones the branch's changed files call for, with the rest named as not run. A scoped `setup` entry runs once per worktree, when the spec's code map or the changed files first touch its paths. On the board's Settings, a scoped entry is one line written `[apps/api/**] uv run pytest`.
 
