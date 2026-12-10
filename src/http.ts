@@ -34,6 +34,7 @@ import {
   startRollback,
   stopDeploy,
 } from './deployer.js';
+import { keepRelease } from './watcher.js';
 import { putTarget, refusal, type DeployConfig } from './deploy.js';
 import { untriaged } from './rating.js';
 
@@ -426,6 +427,11 @@ export const routes: Record<string, Handler> = {
     json(res, 200, { ok: true });
   },
   // The owner read a failed deploy: it leaves Your turn.
+  // OPS-12: the owner keeps the release a watch finding stopped the line for; Auto takes cards again.
+  'POST /api/watch/keep': (req, res) => {
+    if (!keepRelease()) return json(res, 409, { error: 'The line isn’t stopped.' });
+    json(res, 200, { ok: true });
+  },
   'POST /api/deploy/handled': async (req, res) => {
     const body = await readBody(req);
     if (!handled(typeof body.id === 'string' ? body.id : ''))

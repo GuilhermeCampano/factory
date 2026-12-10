@@ -333,6 +333,8 @@ const watches = [
   watchRec(24, {
     status: 'done',
     result: 'problem',
+    filed: true, // its finding is issue #21 (OPS-12)
+    issues: { 'api/production/aws/Lambda errors': 21 },
     at: d1.end + 24 * 3600e3,
     summary:
       'Lambda errors went from 3 to 41 in the day after the release, nearly all on POST /v1/charges, which #9 changed.',
@@ -373,7 +375,30 @@ const envs = {
 fs.writeFileSync(
   path.join(proj, '.factory/state.json'),
   JSON.stringify(
-    { cards, deploys, envs, watches, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } },
+    {
+      cards,
+      deploys,
+      envs,
+      watches,
+      // OPS-12 screens only: FACTORY_DEMO_LINESTOP=1 shows the line stopped by the 24 h watch's finding.
+      ...(process.env.FACTORY_DEMO_LINESTOP
+        ? {
+            lineStop: {
+              at: Date.now(),
+              watchId: 'd1-w24',
+              deployId: 'd1',
+              target: 'api',
+              targetName: 'API',
+              env: 'production',
+              sha: merged[9],
+              text: 'AWS · Lambda errors went from 3 to 41 in the 24 h after the release.',
+              issue: 21,
+            },
+          }
+        : {}),
+      order: [2, 4],
+      spend: { [new Date().toISOString().slice(0, 10)]: 11.2 },
+    },
     null,
     2,
   ),

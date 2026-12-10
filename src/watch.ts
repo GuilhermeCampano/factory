@@ -11,8 +11,12 @@ export interface WatchConfig {
   envs?: unknown;
   /** Read-only adapters, each with its own credentials (OPS-11 adds kinds). */
   sources?: unknown;
+  /** OPS-12: a finding this many times what it was before stops the line (default 10; false: never). */
+  stopAt?: unknown;
 }
 export const DEFAULT_WINDOWS = [1, 24, 72];
+/** OPS-12: a finding ten times what it was before (or ten from nothing) stops the line. */
+export const DEFAULT_STOP_AT = 10;
 /** The longest window: a month. Longer, and the release has long been replaced. */
 const MAX_HOURS = 24 * 30;
 
@@ -91,6 +95,9 @@ export interface Watch {
   cardLines?: Record<string, string>;
   findings?: Finding[];
   agentError?: string;
+  /** OPS-12: whether its findings were filed, and the issue each one went to. */
+  filed?: boolean;
+  issues?: Record<string, number>;
   cost?: number;
   at?: number;
 }
@@ -111,11 +118,13 @@ export function checkWatch(raw: unknown): {
   windows: number[];
   envs: string[] | null;
   sources: Source[];
+  stopAt: number | null;
 } {
   const errors: Record<string, string> = {};
-  if (raw === undefined || raw === null) return { on: false, errors, windows: [], envs: null, sources: [] };
+  const off = { on: false, windows: [], envs: null, sources: [], stopAt: null };
+  if (raw === undefined || raw === null) return { ...off, errors };
   if (typeof raw !== 'object' || Array.isArray(raw))
-    return { on: false, errors: { '': 'An object with windows and sources.' }, windows: [], envs: null, sources: [] };
+    return { ...off, errors: { '': 'An object with windows and sources.' } };
   const w = raw as WatchConfig;
   let windows = DEFAULT_WINDOWS;
   if (w.windows !== undefined) {
@@ -159,7 +168,17 @@ export function checkWatch(raw: unknown): {
       options,
     });
   });
-  return { on: true, errors, windows, envs: envs?.filter(Boolean) ?? null, sources };
+  let stopAt: number | null = DEFAULT_STOP_AT;
+  if (w.stopAt === false) stopAt = null;
+  else if (w.stopAt !== undefined) {
+    stopAt = Number(w.stopAt);
+    if (!(stopAt >= 1.5)) {
+      errors.stopAt =
+        'How many times its number before a finding must be to stop the line, 1.5 or more (false: never).';
+      stopAt = DEFAULT_STOP_AT;
+    }
+  }
+  return { on: true, errors, windows, envs: envs?.filter(Boolean) ?? null, sources, stopAt };
 }
 
 /** Whether a deploy to this environment is watched: a good deploy, not a rollback, to a watched environment. */

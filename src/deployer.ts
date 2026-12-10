@@ -158,6 +158,8 @@ async function envView(t: Target, i: number) {
     failed: deployStops(state.deploys ?? []).find((d) => d.target === t.id && d.env === name) ?? null,
     kept: '',
     rollback: running.has(t.id) ? null : rollbackPlan(t, name),
+    // OPS-12: a watch finding on this environment stopped the line.
+    lineStop: state.lineStop?.target === t.id && state.lineStop.env === name ? state.lineStop : null,
     // OPS-04: what the watcher read of the release it runs now, and when it reads next.
     watch: now
       ? watchesOf(now.deployId).map((w) => ({
