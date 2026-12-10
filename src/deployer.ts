@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { record } from './activity.js';
 import { explain } from './explain.js';
+import { scheduleWatches, watchesOf } from './watcher.js';
 import { DATA, cfg, sh } from './config.js';
 import {
   DEFAULT_MIGRATIONS,
@@ -157,6 +158,16 @@ async function envView(t: Target, i: number) {
     failed: deployStops(state.deploys ?? []).find((d) => d.target === t.id && d.env === name) ?? null,
     kept: '',
     rollback: running.has(t.id) ? null : rollbackPlan(t, name),
+    // OPS-04: what the watcher read of the release it runs now, and when it reads next.
+    watch: now
+      ? watchesOf(now.deployId).map((w) => ({
+          deployId: w.deployId,
+          hours: w.hours,
+          status: w.status,
+          result: w.result,
+          to: w.to,
+        }))
+      : [],
   };
   out.kept = out.failed ? keptOf(out.failed) : '';
   return out;
@@ -195,7 +206,7 @@ export function deployLog(id: string) {
       d,
     );
   const log = fs.existsSync(logFile(id)) ? fs.readFileSync(logFile(id), 'utf8').slice(-200_000) : '';
-  return { ...d, log };
+  return { ...d, log, watches: watchesOf(id) };
 }
 
 /** What would ship to this environment if the owner pressed Deploy now. */
@@ -469,6 +480,7 @@ async function runDeploy(t: Target, d: Deploy) {
     );
     // An owner's rollback of a good deploy takes its cards back; a failed deploy shipped nothing.
     const takenBack = undone?.status === 'ok' ? unship(undone) : [];
+    scheduleWatches(t, d); // OPS-04: read the release again at each window
     running.delete(t.id); // done: the next deploy needn't wait for the GitHub writes below
     save();
     broadcast({ type: 'deploy' });
