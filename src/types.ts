@@ -13,6 +13,8 @@ export interface Config {
   /** Commands that must all pass; an entry with `paths` runs only when the change touches them (src/checks.ts). */
   verify: CheckEntry[];
   devServer: string;
+  /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
+  branch?: string;
   inboxLabel: string;
   permissionMode: PermissionMode;
   maxFixRounds: number;
