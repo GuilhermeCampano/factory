@@ -178,8 +178,11 @@ test('a finding is filed once in the Inbox, seen again on its issue, and a big o
     f.comments(filed.number).find((b) => b.includes('seen again')),
     /Likely from #7\. The errors are in api\/orders\.py\./,
   );
-  const acts = (await f.api('GET', '/api/activity')).map((a) => a.text);
-  assert.ok(acts.some((a) => a.startsWith(`Watch filed #${filed.number}: errors · Errors after API production.`)));
-  assert.ok(acts.some((a) => a.startsWith('Kept API production')));
-  assert.ok(acts.some((a) => a.startsWith(`Watch saw #${filed.number} again`)));
+  // The watcher records "saw again" after the comment lands, so wait for it rather than read once.
+  const acts = async () => (await f.api('GET', '/api/activity')).map((a) => a.text);
+  await f.eventually(async () => (await acts()).some((a) => a.startsWith(`Watch saw #${filed.number} again`)));
+  assert.ok(
+    (await acts()).some((a) => a.startsWith(`Watch filed #${filed.number}: errors · Errors after API production.`)),
+  );
+  assert.ok((await acts()).some((a) => a.startsWith('Kept API production')));
 });
