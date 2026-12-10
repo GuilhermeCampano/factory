@@ -19,6 +19,7 @@ stateDiagram-v2
   handoff --> merge: PR marked ready for the owner
   merge --> done: the owner merged the PR
   plan --> split: the owner approved a split: one issue per slice
+  merge --> review: CI failed or the base conflicts: fix pushed
   build --> plan: the plan changed: plan it again
   review --> plan: the plan changed: plan it again
   verify --> plan: the plan changed: plan it again
@@ -47,6 +48,7 @@ it is not a transition. Fix rounds are capped by `maxFixRounds` in factory.json.
 | review | done | the owner merged the PR early |
 | verify | done | the owner merged the PR early |
 | handoff | done | the owner merged the PR early |
+| merge | review | CI failed or the base conflicts: fix pushed |
 | build | plan | the plan changed: plan it again |
 | review | plan | the plan changed: plan it again |
 | verify | plan | the plan changed: plan it again |

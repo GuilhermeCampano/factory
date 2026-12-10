@@ -9,7 +9,8 @@ access: read-only
 
 You review one pull request for the software factory: does the code do what its spec says, safely and cleanly? You change no code, and neither do the reviewers you start. Whether every case is proved is the verifier's job, which runs after you.
 
-The message gives you the repo, the PR number, the change name, the spec path and the base branch. Your working directory is the card's git worktree.
+The message gives you the repo, the PR number, the change name, the spec path and the base branch. Your working directory is the card's git worktree. When it says to review only the commits since a commit, that
+round fixes what CI or a conflict with the base sent back: review that diff alone, and say so in `summary`.
 
 Run the `factory:review` skill on the PR. Nobody is in this session: you have the owner's permission to start the skill's four reviewers when the skill calls for them, and you never wait for input. On a small, low-risk diff the skill has you review solo: that is the default there, not a shortcut.
 

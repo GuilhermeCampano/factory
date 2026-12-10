@@ -24,6 +24,10 @@ export interface GhPr {
   additions: number;
   deletions: number;
   changedFiles: number;
+  /** MERGEABLE, CONFLICTING or UNKNOWN (GitHub is still working it out). */
+  mergeable?: string;
+  /** The head commit the checks are for. */
+  head?: string;
   checks: GhCheck[];
 }
 export interface SnapshotIssue extends GhIssue {
@@ -50,8 +54,8 @@ const ISSUE = `number title url body author { login }
   labels(first: 50) { nodes { name } }
   timelineItems(itemTypes: [LABELED_EVENT], last: 20) { nodes { ... on LabeledEvent { label { name } actor { login } } } }
   subIssues(first: 100) { nodes { number title state } }`;
-const PR = `state additions deletions changedFiles
-  commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+const PR = `state additions deletions changedFiles mergeable
+  commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { nodes {
     ... on CheckRun { name conclusion detailsUrl }
     ... on StatusContext { context state targetUrl }
   } } } } } }`;
@@ -144,13 +148,16 @@ export async function readSnapshot(stopped: number[], prs: number[]): Promise<Sn
       for (const n of prs) {
         const p = repo[`p${String(n)}`] as
           | (Omit<GhPr, 'checks'> & {
-              commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: GhCheck[] } } | null } }[] };
+              commits: {
+                nodes: { commit: { oid?: string; statusCheckRollup: { contexts: { nodes: GhCheck[] } } | null } }[];
+              };
             })
           | null
           | undefined;
         if (!p) continue;
         const { commits, ...rest } = p;
-        snap.prs.set(n, { ...rest, checks: commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [] });
+        const last = commits.nodes[0]?.commit;
+        snap.prs.set(n, { ...rest, head: last?.oid, checks: last?.statusCheckRollup?.contexts.nodes ?? [] });
       }
     }
     if (!repo.issues.pageInfo.hasNextPage) break;

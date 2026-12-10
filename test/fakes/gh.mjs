@@ -68,10 +68,12 @@ else if (cmd === 'api' && sub === 'graphql') {
       additions: 10,
       deletions: 2,
       changedFiles: 3,
+      mergeable: pr.mergeable ?? 'MERGEABLE',
       commits: {
         nodes: [
           {
             commit: {
+              oid: pr.head ?? 'head1',
               statusCheckRollup: { contexts: { nodes: pr.checks ?? [{ name: 'check', conclusion: 'SUCCESS' }] } },
             },
           },
