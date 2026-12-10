@@ -125,6 +125,7 @@ export async function factory(
             .map((l) => JSON.parse(l))
         : [],
     origin,
+    proj,
     left: () => JSON.parse(fs.readFileSync(scriptFile, 'utf8')),
     card: (n = 1) => api('GET', `/api/card?n=${n}`),
     run: (n = 1) => api('POST', `/api/run?n=${n}`, {}),

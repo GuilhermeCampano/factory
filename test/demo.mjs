@@ -145,6 +145,35 @@ log(3, [
   { kind: 'text', agent: 'builder', text: 'Two of three tasks done. Writing receipts next.' },
   { kind: 'tool', agent: 'builder', text: 'Bash · npm test', about: 'Run the unit tests', detail: 'npm test' },
 ]);
+log(9, [
+  { kind: 'start', agent: 'planner', text: 'plan' },
+  { kind: 'text', agent: 'planner', text: 'Rated it high impact: money moves between accounts. Asking you first.' },
+]);
+log(7, [
+  { kind: 'start', agent: 'reviewer', text: 'review' },
+  { kind: 'tool', agent: 'reviewer', text: 'Bash · npm run e2e', about: 'Run the refund journey in the browser' },
+  {
+    kind: 'text',
+    agent: 'reviewer',
+    text: 'Checked the declined card and the partial refund; reading the ledger write next.',
+  },
+]);
+log(8, [{ kind: 'result', agent: 'verifier', text: 'Proved every case: 3 of 3 pass.' }]);
+// Screenshots the agents took, as Playwright writes them to each card's evidence folder (newest last).
+const shots = path.join(import.meta.dirname, 'fakes/shots');
+for (const [n, files] of [
+  [3, ['catalogue-phone.png', 'checkout-declined.png']],
+  [7, ['checkout-declined.png']],
+  [8, ['catalogue-phone.png', 'checkout-declined.png', 'payouts-split.png']],
+]) {
+  const dir = path.join(proj, `.factory/evidence/${n}`);
+  fs.mkdirSync(dir, { recursive: true });
+  files.forEach((f, i) => {
+    fs.copyFileSync(path.join(shots, f), path.join(dir, f));
+    const t = new Date(Date.now() - (files.length - i) * 120e3);
+    fs.utimesSync(path.join(dir, f), t, t);
+  });
+}
 fs.mkdirSync(path.join(proj, '.factory/evidence/8'), { recursive: true });
 fs.writeFileSync(
   path.join(proj, '.factory/evidence/8/evidence.json'),

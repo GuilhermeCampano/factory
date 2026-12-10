@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CREW, type Card, type Item, type Stage } from './types.js';
 import { ROOT, cfg } from './config.js';
-import { agents, busy, readEvidence, waiting } from './crew.js';
-import { auto, live, state, today } from './state.js';
+import { agents, busy, evidenceDir, readEvidence, waiting } from './crew.js';
+import { auto, lastLine, live, state, today } from './state.js';
 import { epics, issues } from './github.js';
 import { inboxCards, loadError, loaded } from './loop.js';
 import { nextAllowed } from './snapshot.js';
@@ -35,6 +35,33 @@ export const readTasks = (c: Card): { tasks: Task[]; qa: QaCase[] } => {
   return { tasks, qa };
 };
 
+function proofOf(n: number) {
+  const shots = shotsOf(n);
+  return shots.length ? { count: shots.length, latest: shots[0]?.f ?? '' } : null;
+}
+const SHOT = /\.(png|jpe?g|webp)$/i;
+/** The screenshots an agent took for the card, newest first: Playwright writes them to its evidence folder. */
+export function shotsOf(n: number): { f: string; at: number }[] {
+  const dir = evidenceDir(n);
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir).filter((f) => SHOT.test(f));
+  } catch {
+    return [];
+  }
+  return names
+    .map((f) => ({ f, at: fs.statSync(path.join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.at - a.at || a.f.localeCompare(b.f));
+}
+
+/** The line a card shows of its log: who, what, and when. */
+function lineOf(n: number) {
+  const e = lastLine(n);
+  if (!e?.agent) return null;
+  const text = (e.about || e.text).split('\n')[0]?.trim() ?? '';
+  return text ? { agent: e.agent, kind: e.kind, text, at: e.at ?? 0 } : null;
+}
+
 export function summary(i: Item) {
   const c = state.cards[i.number];
   const run = live.get(i.number);
@@ -52,6 +79,9 @@ export function summary(i: Item) {
     working: !!run,
     queued: !run && !!c?.queuedFor,
     last: run?.last || '',
+    // Proof on the card: the newest log line and screenshot, for a card the crew has started.
+    line: c ? lineOf(i.number) : null,
+    proof: c ? proofOf(i.number) : null,
     waiting: c?.waiting || null,
     paused: !!c?.paused,
     error: c?.error || null,
@@ -142,6 +172,7 @@ export function cardView(n: number) {
     spec: specPath(c),
     branch: c.branch,
     proposal: spec.why || c.summary || '',
+    shots: shotsOf(n),
     timeline: c.timeline,
     evidence: c.evidence || '',
     evidencePage: !!readEvidence(n),
