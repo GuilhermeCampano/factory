@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/factory.schema.json",
+  "title": "factory.json",
+  "description": "The factory's settings for one repo. The board's Settings page checks every change against this schema before saving it. See docs/guide.md, 'Settings'.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "repo": {
+      "type": "string",
+      "pattern": "^[\\w.-]+/[\\w.-]+$",
+      "description": "owner/name of the GitHub repo the issues and PRs live in"
+    },
+    "base": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!-)(?!.*\\.\\.)(?!.*//)(?!.*@\\{)[^\\s~^:?*\\[\\\\]+(?<![./])$",
+      "description": "the branch every story starts from and merges into"
+    },
+    "setup": { "type": "string", "description": "runs in each new worktree; empty for none" },
+    "verify": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "commands that must all pass before a PR moves on"
+    },
+    "devServer": { "type": "string", "description": "the Verifier starts it to check screens; empty for none" },
+    "inboxLabel": {
+      "type": "string",
+      "description": "only issues with this label reach the Inbox; empty for every open issue"
+    },
+    "permissionMode": {
+      "enum": ["auto", "acceptEdits", "bypassPermissions", "dontAsk", "default"],
+      "description": "what agents may do without asking"
+    },
+    "maxFixRounds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9,
+      "description": "how often review and verify can send a card back before it stops for you"
+    },
+    "dailyBudgetUsd": {
+      "type": ["number", "null"],
+      "exclusiveMinimum": 0,
+      "description": "Auto stops taking cards, and running agents stop, past this many dollars a day (UTC); null for no cap"
+    },
+    "cardBudgetUsd": {
+      "type": ["number", "null"],
+      "exclusiveMinimum": 0,
+      "description": "the most one card may spend, all its agents together; null for no cap"
+    },
+    "highImpact": {
+      "type": "string",
+      "minLength": 1,
+      "description": "plans that touch these areas wait for the owner's approval"
+    },
+    "port": { "type": "integer", "minimum": 1024, "maximum": 65535, "description": "where the board runs" },
+    "agentEnv": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+      "description": "environment variable names agents get on top of the factory's allowlist"
+    },
+    "owners": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+      "description": "GitHub logins whose comments may answer a stop; empty for the repo's owner"
+    },
+    "crew": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "each agent's model and effort, where they differ from agents/<name>.md",
+      "properties": {
+        "planner": { "$ref": "#/$defs/agent" },
+        "builder": { "$ref": "#/$defs/agent" },
+        "reviewer": { "$ref": "#/$defs/agent" },
+        "verifier": { "$ref": "#/$defs/agent" }
+      }
+    }
+  },
+  "$defs": {
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "enum": ["opus", "sonnet", "haiku"], "description": "which Claude model the agent runs on" },
+        "effort": { "enum": ["low", "medium", "high", "xhigh", "max"], "description": "how hard it thinks" }
+      }
+    }
+  }
+}

@@ -99,6 +99,10 @@ test('every page passes an axe scan', async ({ page }) => {
       ['epics', '/#/epics'],
       ['an epic', '/#/epic/5'],
       ['settings', '/#/settings'],
+      ['settings: crew', '/#/settings/crew'],
+      ['settings: checks', '/#/settings/checks'],
+      ['settings: limits', '/#/settings/limits'],
+      ['settings: this device', '/#/settings/device'],
       ['activity', '/#/activity'],
       ['your turn', '/#/turn'],
       ['shortcuts', '/#/keys'],
@@ -283,6 +287,56 @@ test('an epic opens on its product brief, and its tabs show the UX, the architec
     await expect(doc.locator('pre.mermaid')).toHaveAttribute('data-graph', /s19 --> s20/);
     await open(/Decisions/);
     await expect(doc).toContainText('D2 How often?');
+  } finally {
+    f.close();
+  }
+});
+
+test('Settings checks a change before saving it, and saves the crew’s model and effort to factory.json', async ({
+  page,
+}, info) => {
+  const phone = info.project.name === 'phone';
+  const f = await factory({}, { issues });
+  try {
+    await page.goto(f.url + '/#/settings');
+    if (phone) {
+      // The phone lists the sections first.
+      await expect(page.locator('.slist')).toBeVisible();
+      await page.locator('.slist a', { hasText: 'Budget and limits' }).click();
+    } else await page.locator('.snav a', { hasText: 'Budget and limits' }).click();
+    await expect(page.locator('#sec-title')).toHaveText('Budget and limits');
+    const bar = page.locator('#setbar');
+    await expect(bar).toBeHidden();
+    // A value the schema refuses: the field and the bar say what to fix, and nothing is written.
+    await page.getByLabel('Fix rounds').fill('12');
+    await expect(bar).toContainText('1 unsaved change: 12 fix rounds');
+    await bar.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByLabel('Fix rounds')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('[id="e-maxFixRounds"]')).toHaveText('A whole number from 0 to 9.');
+    await expect(bar).toContainText('Fix 1 field to save');
+    expect(f.config().maxFixRounds).toBe(2);
+    await page.getByLabel('Fix rounds').fill('3');
+    await expect(bar).toContainText('1 unsaved change: 3 fix rounds');
+    // The crew: change the Builder's model and effort; the draft survives moving between sections.
+    await page.goto(f.url + '/#/settings/crew');
+    await page.getByLabel('Builder model').selectOption('sonnet');
+    await page.getByLabel('Builder effort').selectOption('high');
+    await expect(page.locator('[id="e-crew.builder.model"]')).toHaveText('Opus in agents/builder.md');
+    await expect(bar).toContainText('3 unsaved changes');
+    await expect(bar).toContainText('3 fix rounds, Builder uses Sonnet, Builder uses high effort');
+    await expectNoAxeViolations(page);
+    await bar.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('#toast')).toContainText('Saved.');
+    await expect(bar).toBeHidden();
+    expect(f.config()).toMatchObject({ maxFixRounds: 3, crew: { builder: { model: 'sonnet', effort: 'high' } } });
+    // Reloaded, the page reads what was saved.
+    await page.reload();
+    await expect(page.getByLabel('Builder model')).toHaveValue('sonnet');
+    // Discard drops a draft without writing anything.
+    await page.getByLabel('Planner effort').selectOption('low');
+    await bar.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(page.getByLabel('Planner effort')).toHaveValue('high');
+    expect(f.config().crew.planner).toBeUndefined();
   } finally {
     f.close();
   }

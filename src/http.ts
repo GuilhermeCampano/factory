@@ -2,9 +2,10 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CREW, errText, isAgent } from './types.js';
-import { HERE, ROOT, cfg, sh } from './config.js';
-import { agents, evidenceDir, readEvidence } from './crew.js';
+import { CREW, errText, isAgent, type AgentName } from './types.js';
+import { CONFIG_DEFAULTS, CONFIG_FILE, HERE, ROOT, cfg, readJson, sh, writeConfig } from './config.js';
+import { agents, applyCrew, evidenceDir, readEvidence } from './crew.js';
+import { EDITABLE, checkSettings } from './settings.js';
 import { answerStop } from './stops.js';
 import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, state } from './state.js';
 import { boardView, cardView } from './views.js';
@@ -14,17 +15,49 @@ import { epics } from './github.js';
 import { epicDoc } from './epicdoc.js';
 import { loadError, read, tick } from './loop.js';
 
+const defaultsOf = () =>
+  Object.fromEntries(CREW.map((n) => [n, agents[n].defaults])) as Record<AgentName, { model: string; effort: string }>;
+// What a field falls back to when the file leaves it out (config.ts's defaults).
+const DEFAULTS: Record<string, unknown> = { ...CONFIG_DEFAULTS };
+const settingsView = () => ({
+  ...cfg,
+  editable: EDITABLE,
+  crew: CREW.map((name) => ({
+    name,
+    model: agents[name].model,
+    effort: agents[name].effort,
+    defaults: agents[name].defaults,
+    tools: agents[name].tools,
+    skills: agents[name].skills,
+    mcp: agents[name].mcp,
+  })),
+});
 export const HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`]);
 export const json = (res: http.ServerResponse, code: number, body: unknown) => {
   res.writeHead(code, { 'content-type': 'application/json' });
   res.end(JSON.stringify(body));
 };
-// The page posts small JSON bodies; each route reads only the fields it needs.
+// The page posts small JSON bodies; each route reads only the fields it needs. A body that isn't a JSON object, or
+// is over 256 kB, is refused (the route answers 500 with the reason) instead of throwing outside the route.
 export const readBody = (req: http.IncomingMessage) =>
-  new Promise<Record<string, unknown>>((ok) => {
+  new Promise<Record<string, unknown>>((ok, fail) => {
     let s = '';
-    req.on('data', (d: Buffer) => (s += String(d)));
-    req.on('end', () => ok(s ? (JSON.parse(s) as Record<string, unknown>) : {}));
+    req.on('data', (d: Buffer) => {
+      s += String(d);
+      if (s.length > 256 << 10) {
+        fail(new Error('The request is too large.'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        const v: unknown = s ? JSON.parse(s) : {};
+        if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error('Send a JSON object.');
+        ok(v as Record<string, unknown>);
+      } catch (e) {
+        fail(e instanceof Error ? e : new Error(String(e)));
+      }
+    });
   });
 export const STATIC: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
@@ -37,19 +70,26 @@ export const STATIC: Record<string, [string, string]> = {
 export type Handler = (req: http.IncomingMessage, res: http.ServerResponse, n: number, url: URL) => unknown;
 export const routes: Record<string, Handler> = {
   'GET /api/board': (req, res) => json(res, 200, boardView()),
-  // What factory.json and agents/*.md set, for the board's settings panel. Read-only: the files are the source.
-  'GET /api/settings': (req, res) =>
-    json(res, 200, {
-      ...cfg,
-      crew: CREW.map((name) => ({
-        name,
-        model: agents[name].model,
-        effort: agents[name].effort,
-        tools: agents[name].tools,
-        skills: agents[name].skills,
-        mcp: agents[name].mcp,
-      })),
-    }),
+  // What factory.json and agents/*.md set, for the board's Settings page.
+  'GET /api/settings': (req, res) => json(res, 200, settingsView()),
+  // A change from Settings: checked against schemas/factory.schema.json with the rest of the file, then written to
+  // factory.json and used from the next step on (the next session an agent starts, the next card Auto takes).
+  'POST /api/settings': async (req, res) => {
+    const file = readJson<Record<string, unknown>>(CONFIG_FILE, {});
+    const { errors, next, changed } = checkSettings(file, await readBody(req), defaultsOf());
+    if (!next) {
+      const n = Object.keys(errors).length;
+      return json(res, 400, { error: `Fix ${n === 1 ? '1 field' : `${n} fields`} to save.`, errors });
+    }
+    if (changed.length) {
+      writeConfig(next);
+      for (const k of EDITABLE) (cfg as unknown as Record<string, unknown>)[k] = next[k] ?? DEFAULTS[k];
+      cfg.crew = next.crew as typeof cfg.crew;
+      applyCrew();
+      broadcast({ type: 'board' });
+    }
+    json(res, 200, { ...settingsView(), changed });
+  },
   'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
   'GET /api/log': (req, res, n) => json(res, 200, readLog(n)),
   // What an agent follows: its prompt and everything it can use, for the board's agent panel.

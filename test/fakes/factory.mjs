@@ -167,6 +167,8 @@ export async function factory(
         p.on('exit', (code) => ok({ code, stderr: err }));
       }),
     stateFile: path.join(proj, '.factory/state.json'),
+    // factory.json as it is on disk now.
+    config: () => JSON.parse(fs.readFileSync(path.join(proj, 'factory.json'), 'utf8')),
     // Changes factory.json on disk, as the owner would by hand.
     setConfig: (fn) => {
       const file = path.join(proj, 'factory.json');
