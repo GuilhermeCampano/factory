@@ -3,6 +3,7 @@ import type { EffortLevel, PermissionMode, Query, SDKUserMessage } from '@anthro
 import type { Finding } from './speclog.js';
 import type { CheckEntry } from './checks.js';
 import type { DevServer } from './devstack.js';
+import type { HandoffWorkflow, WorkflowResult } from './handoffs.js';
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
@@ -15,6 +16,8 @@ export interface Config {
   verify: CheckEntry[];
   /** A command the Verifier starts, or a stack the factory runs for it (src/devstack.ts). */
   devServer: DevServer;
+  /** What runs on the branch before the PR is handed over (src/workflows.ts). */
+  handoff?: { workflows?: HandoffWorkflow[] };
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;
@@ -169,6 +172,8 @@ export interface Card {
   changeSeen?: string;
   /** The plan changed after the branch had a PR: the next build brings that work to the new spec. */
   rebuild?: boolean;
+  /** The hand-off workflows run for this card, the last run of each. */
+  handoffRuns?: WorkflowResult[];
   /** The dev stack failed to start: a "retry" answer starts it again instead of going to the Builder. */
   stackFailed?: boolean;
   /** Scoped setup commands already run in this card's worktree. */

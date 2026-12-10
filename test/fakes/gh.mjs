@@ -3,6 +3,7 @@
 // and each PR's state and body. Every call is appended to $FAKE_GH/calls.jsonl.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 
 const dir = process.env.FAKE_GH;
 const file = path.join(dir, 'state.json');
@@ -145,6 +146,51 @@ else if (cmd === 'pr') {
   parent.subIssues = [...(parent.subIssues ?? []), { number: child.number, title: child.title, state: 'OPEN' }];
   save();
   out('{}');
+} else if (cmd === 'api' && a.some((x) => /\/actions\/workflows\/[^/]+\/dispatches$/.test(x))) {
+  // A workflow_dispatch: `workflows[<file>]` scripts it ({ conclusion, run, polls }): `run` is a shell command the fake
+  // runs at once with $REF (to commit to the branch, as a baselines refresh does); the run reads `in_progress` for
+  // `polls` reads, then `completed`.
+  const file = decodeURIComponent(
+    a
+      .find((x) => x.endsWith('/dispatches'))
+      .split('/')
+      .at(-2),
+  );
+  const ref = a.find((x) => x.startsWith('ref='))?.slice(4) ?? '';
+  const w = s.workflows?.[file];
+  if (!w) {
+    process.stderr.write(`HTTP 404: workflow ${file} not found\n`);
+    process.exit(1);
+  }
+  if (w.run) execSync(w.run, { env: { ...process.env, REF: ref }, stdio: 'ignore', shell: '/bin/sh' });
+  s.runs = [
+    ...(s.runs ?? []),
+    {
+      id: (s.runs?.length ?? 0) + 1,
+      workflow: file,
+      branch: ref,
+      polls: w.polls ?? 0,
+      conclusion: w.conclusion ?? 'success',
+      created_at: new Date().toISOString(),
+      html_url: `https://github.com/${s.repo}/actions/runs/${(s.runs?.length ?? 0) + 1}`,
+    },
+  ];
+  save();
+  out('');
+} else if (cmd === 'api' && /\/actions\/workflows\/[^/]+\/runs\?/.test(sub)) {
+  const file = decodeURIComponent(sub.split('/actions/workflows/')[1].split('/')[0]);
+  const branch = decodeURIComponent(/branch=([^&]+)/.exec(sub)?.[1] ?? '');
+  const runs = (s.runs ?? []).filter((r) => r.workflow === file && r.branch === branch);
+  const seen = runs.map((r) => ({
+    id: r.id,
+    status: r.polls > 0 ? 'in_progress' : 'completed',
+    conclusion: r.polls > 0 ? null : r.conclusion,
+    created_at: r.created_at,
+    html_url: r.html_url,
+  }));
+  for (const r of runs) if (r.polls > 0) r.polls--;
+  save();
+  out({ workflow_runs: seen });
 } else {
   process.stderr.write(`fake gh: no answer for ${a.join(' ')}\n`);
   process.exit(1);
