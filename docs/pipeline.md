@@ -18,8 +18,10 @@ stateDiagram-v2
   plan --> build: plan ready, or the owner approved it
   handoff --> merge: PR marked ready for the owner
   merge --> done: the owner merged the PR
+  plan --> split: the owner approved a split: one issue per slice
   box0 --> done: the owner merged the PR early
   done --> [*]
+  split --> [*]
 ```
 
 A stop (a question for you, a plan to approve, a stuck fix loop) keeps the card in its stage until you answer;
@@ -35,6 +37,7 @@ it is not a transition. Fix rounds are capped by `maxFixRounds` in factory.json.
 | verify | handoff | every case passed |
 | handoff | merge | PR marked ready for the owner |
 | merge | done | the owner merged the PR |
+| plan | split | the owner approved a split: one issue per slice |
 | build | done | the owner merged the PR early |
 | review | done | the owner merged the PR early |
 | verify | done | the owner merged the PR early |

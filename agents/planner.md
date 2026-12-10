@@ -33,8 +33,8 @@ Where the owner already set one, keep theirs. Change nothing in the repo. Answer
 
 ## Answer
 
-- `status`: `ready`, `questions`, or `blocked` (the value check says it may not be needed)
+- `status`: `ready`, `questions`, `split`, or `blocked` (the value check says it may not be needed)
 - `summary`: five lines at most: what changes, the data or contract touched, the risks
 - `impact` and `impactReason`
 - `questions`: each with `type`, `text`, `options` and `recommended` (the option's index)
-- `items`: the slices, if you propose a split
+- `slices`, with `status: split`, when the story is too big for one pull request (more than about 400 changed lines, or it crosses layers that could ship apart): two or more, in the order they build, each with a `title`, a one-line `value`, its `criteria` (`Given …, when …, then …`) and `after` (the places, from 0, of the slices it needs first). Write no spec for a split: once the owner approves it, each slice becomes an issue of its own and is planned on its own

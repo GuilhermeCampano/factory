@@ -17,6 +17,7 @@ export const ANSWER = {
         'pass',
         'fail',
         'triaged',
+        'split',
       ],
     },
     summary: { type: 'string' },
@@ -45,6 +46,20 @@ export const ANSWER = {
       },
     },
     found: { type: 'array', items: { type: 'string' } },
+    // The Planner's split: one story per slice, in the order they build; `after` names the slices each needs first.
+    slices: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['title', 'value', 'criteria'],
+        properties: {
+          title: { type: 'string' },
+          value: { type: 'string' },
+          criteria: { type: 'array', items: { type: 'string' } },
+          after: { type: 'array', items: { type: 'integer' } },
+        },
+      },
+    },
     // The Planner's triage: priority, size and type for each issue it was given, with why in one line.
     triage: {
       type: 'array',

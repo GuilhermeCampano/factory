@@ -6,6 +6,7 @@ import { emit, save } from './state.js';
 import { move } from './transitions.js';
 import { reloadBudgets } from './config.js';
 import { record } from './activity.js';
+import { splitCard } from './slices.js';
 
 // ---------- stops: what lands on the owner's desk ----------
 export async function stop(c: Card, title: string, questions: Question[] = [], kind: Waiting['kind'] = 'questions') {
@@ -47,6 +48,40 @@ export async function answerStop(c: Card, text: string, { post = true } = {}) {
   await label(c.number, false);
   if (c.waiting.kind === 'budget') reloadBudgets();
   const approved = c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text);
+  // A split: `a` (or "approve", "split") makes the issues and parks the card; `b` (or "whole") plans it as one story.
+  if (c.waiting.kind === 'split') {
+    const split = /^\s*(1?a\b|approve|split)/i.test(text);
+    const whole = /^\s*(1?b\b|whole|one story)/i.test(text);
+    record(
+      'you',
+      split
+        ? 'You approved the split.'
+        : whole
+          ? 'You asked for it as one story.'
+          : `You answered: ${text.split('\n')[0] ?? ''}`,
+      {
+        card: c.number,
+        kind: 'decision',
+      },
+    );
+    c.waiting = null;
+    if (split) {
+      save();
+      emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
+      return splitCard(c).catch((e: unknown) => {
+        c.error = `split: ${e instanceof Error ? e.message : String(e)}`;
+        save();
+      });
+    }
+    c.slices = undefined;
+    c.answer = whole
+      ? 'The owner wants this planned as one story, not split. Plan it whole: status `ready`, with a spec.'
+      : text;
+    save();
+    emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
+    void drive(c.number);
+    return;
+  }
   record(
     'you',
     approved

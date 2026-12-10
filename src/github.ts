@@ -38,6 +38,17 @@ export async function ensureLabels() {
     '--description',
     'A parent issue: its sub-issues are the stories',
   ).catch(() => {});
+  // A story the owner approved splitting: its slices are its sub-issues, and the factory never builds it itself.
+  await gh(
+    'label',
+    'create',
+    'factory:split',
+    ...repo,
+    '--color',
+    'C5DEF5',
+    '--description',
+    'Split into smaller stories: its sub-issues',
+  ).catch(() => {});
   // A feature groups stories that only make sense together; like an epic, it is never a card.
   await gh(
     'label',
@@ -109,17 +120,24 @@ export function refreshIssues(snap: Snapshot) {
   });
   // An epic (factory:idea's parent issue) is not a card: its stories, its sub-issues, are.
   const subs = new Map(list.map((i) => [i.number, i.subIssues]));
+  const labelsOf = new Map(list.map((i) => [i.number, i.labels.map((l) => l.name)]));
   epics = issues.filter(isEpic).map((i) => ({
     number: i.number,
     title: i.title,
     code: i.code,
     url: i.url,
     body: i.body ?? '',
-    stories: (subs.get(i.number) ?? []).map((x) => ({
-      number: x.number,
-      ...splitCode(x.title),
-      closed: x.state.toLowerCase() === 'closed',
-    })),
+    // A story split into slices stands for its slices, in their place.
+    stories: (subs.get(i.number) ?? [])
+      .flatMap((x) => {
+        const slices = labelsOf.get(x.number)?.includes('factory:split') ? (subs.get(x.number) ?? []) : [];
+        return slices.length ? slices : [x];
+      })
+      .map((x) => ({
+        number: x.number,
+        ...splitCode(x.title),
+        closed: x.state.toLowerCase() === 'closed',
+      })),
   }));
   features = issues.filter(isFeature).map((i) => ({
     number: i.number,

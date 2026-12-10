@@ -87,7 +87,7 @@ export interface Question {
 }
 export interface Waiting {
   title: string;
-  kind: 'questions' | 'approve' | 'budget';
+  kind: 'questions' | 'approve' | 'budget' | 'split';
   from: AgentName | undefined;
   questions: Question[];
   at: string;
@@ -96,7 +96,15 @@ export interface Waiting {
   /** Comments from people not in `owners` that were seen and ignored (createdAt + login), so each is logged once. */
   ignored?: string[];
 }
-export type Stage = 'plan' | 'build' | 'review' | 'verify' | 'handoff' | 'merge' | 'done';
+export type Stage = 'plan' | 'build' | 'review' | 'verify' | 'handoff' | 'merge' | 'done' | 'split';
+/** One slice of a split the Planner proposes: a story of its own, in the order they build. */
+export interface Slice {
+  title: string;
+  value: string;
+  criteria: string[];
+  /** The slices it needs first, by their place in the list (0 is the first). */
+  after?: number[];
+}
 export interface Check {
   name: string;
   status: string;
@@ -139,6 +147,10 @@ export interface Card {
   waiting?: Waiting | null;
   answer?: string | null;
   approved?: boolean;
+  /** The Planner's split, while it waits for the owner, and the issues made from it (in the slices' order). */
+  slices?: Slice[];
+  sliceIssues?: number[];
+  sliceCodes?: string[];
   paused?: boolean;
   error?: string | null;
   impact?: string;
@@ -187,6 +199,7 @@ export interface Answer {
   /** The Builder's fix: the items it did not fix, by id, and why. */
   rejected?: { id: string; why: string }[];
   questions?: Question[];
+  slices?: Slice[];
   /** The Planner's triage: one row per issue. */
   triage?: { number: number; priority: string; size: string; type: string; why: string }[];
 }

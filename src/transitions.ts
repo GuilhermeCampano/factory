@@ -19,6 +19,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'verify', to: 'handoff', when: 'every case passed' },
   { from: 'handoff', to: 'merge', when: 'PR marked ready for the owner' },
   { from: 'merge', to: 'done', when: 'the owner merged the PR' },
+  { from: 'plan', to: 'split', when: 'the owner approved a split: one issue per slice' },
   // The owner can merge the PR at any time; the card follows.
   { from: 'build', to: 'done', when: 'the owner merged the PR early' },
   { from: 'review', to: 'done', when: 'the owner merged the PR early' },
@@ -74,6 +75,6 @@ export function mermaid(): string {
     const [t] = g;
     if (t) lines.push(`  box${String(i)} --> ${t.to}: ${t.when}`);
   });
-  lines.push('  done --> [*]');
+  lines.push('  done --> [*]', '  split --> [*]');
   return lines.join('\n');
 }

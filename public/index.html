@@ -3834,11 +3834,13 @@
                             inboxOrder().find((x) => !board.cards.find((y) => y.number === x)?.waitsFor?.length)
                           ? 'Next up'
                           : ''
-                      : c.column === 'Done'
-                        ? c.pr
-                          ? `PR #${c.pr} merged`
-                          : 'Merged'
-                        : '';
+                      : c.stage === 'split'
+                        ? `Split into ${(c.sliceIssues || []).map((d) => `#${d}`).join(', ')}`
+                        : c.column === 'Done'
+                          ? c.pr
+                            ? `PR #${c.pr} merged`
+                            : 'Merged'
+                          : '';
       }
       // How the run went, once it took more than one pass: the review loops and the fix rounds.
       function trailOf(c) {

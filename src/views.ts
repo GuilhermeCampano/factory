@@ -23,6 +23,7 @@ export const COLUMN: Record<Stage, string> = {
   handoff: 'Merge',
   merge: 'Merge',
   done: 'Done',
+  split: 'Done',
 };
 
 // The spec on the card's branch; once merged and its worktree is gone, the copy kept in the repo.
@@ -91,6 +92,7 @@ export function summary(i: Item) {
     error: c?.error || null,
     progress: t && t.tasks.length ? { done: t.tasks.filter((x) => x.done).length, total: t.tasks.length } : null,
     pr: c?.pr || null,
+    sliceIssues: c?.sliceIssues || [],
     ci: c?.ci || null,
     checks: c?.checks || [],
     impact: c?.impact || null,
