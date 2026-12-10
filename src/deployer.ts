@@ -115,8 +115,8 @@ async function envView(t: Target, i: number) {
 
 /** The Deploy page: each target, its environments in order, and the recent deploys. */
 export async function deployView() {
-  await fetchBase();
   const { errors, targets } = deployTargets();
+  if (targets.length) await fetchBase(); // waits behind worktree changes: skip it when there is nothing to show
   const views: (Omit<Target, 'envs'> & { envs: Awaited<ReturnType<typeof envView>>[]; busy: boolean })[] = [];
   for (const t of targets) {
     const envs = [];
