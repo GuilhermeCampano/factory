@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { record } from './activity.js';
 import { loadAgent } from './crew.js';
 import { PLUGIN, ROOT, cfg, sh } from './config.js';
+import { readBuiltin } from './sourcerun.js';
 import { short, type Deploy, type Target } from './deploy.js';
 import { commentOnce } from './github.js';
 import { agentEnv, readOnlyHooks } from './limits.js';
@@ -67,6 +68,7 @@ export const watchesOf = (deployId: string) =>
 
 /** One source, read for the watch's windows. Never throws: a failure is the source's unchecked answer. */
 export function readSource(s: Source, w: Watch, files: string[]): Promise<SourceResult> {
+  if (s.kind !== 'command') return readBuiltin(s, w, files); // OPS-11: PostHog, AWS, the Anthropic Console
   const iso = (t: number) => new Date(t).toISOString();
   const env = {
     ...process.env,

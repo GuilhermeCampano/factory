@@ -2,6 +2,7 @@
 // source answers, how a number is judged against the same window before the release, and what each card is told.
 // Watch only reads: it never rolls back, deploys or changes code.
 import { short } from './deploy.js';
+import { checkOptions, type Options } from './sources.js';
 
 export interface WatchConfig {
   /** Hours after a deploy ends at which the watcher reads the sources. Default 1, 24 and 72. */
@@ -18,12 +19,16 @@ const MAX_HOURS = 24 * 30;
 export interface Source {
   id: string;
   name: string;
-  kind: 'command';
-  /** A shell command that prints the source's answer as JSON (see parseSourceOut). */
+  /** command: any script; posthog, aws, anthropic: built in (src/sources.ts), with their own credentials. */
+  kind: 'command' | 'posthog' | 'aws' | 'anthropic';
+  /** A command source's shell command, which prints the answer as JSON (see parseSourceOut). */
   run: string;
   /** Seconds before it counts as not answering. */
   timeout: number;
+  /** A built-in source's settings, checked. */
+  options: Options;
 }
+const KINDS: Source['kind'][] = ['command', 'posthog', 'aws', 'anthropic'];
 export type Verdict = 'ok' | 'problem' | 'unchecked';
 /** One number a source read, for the window after the release and the same length before it. */
 export interface Check {
@@ -38,6 +43,10 @@ export interface Check {
   /** A problem when after > before × rise (default 1.5) and the change is over `noise` (default 0). */
   rise?: number;
   noise?: number;
+  /** Which way is bad: up (default), down (pageviews, a funnel), or both. */
+  way?: 'up' | 'down' | 'both';
+  /** For a fall: a problem when after < before × drop (default 0.5) and the change is over `noise`. */
+  drop?: number;
   link?: string;
   note?: string;
 }
@@ -132,13 +141,23 @@ export function checkWatch(raw: unknown): {
     while (ids.has(id)) id += '-2';
     ids.add(id);
     const kind = s.kind === undefined ? 'command' : s.kind;
-    if (kind !== 'command') errors[`sources.${i}.kind`] = 'A source is a command for now.';
+    if (!KINDS.includes(kind as Source['kind']))
+      errors[`sources.${i}.kind`] = 'A source is a command, posthog, aws or anthropic.';
     const run = str(s.run);
-    if (!run) errors[`sources.${i}.run`] = 'The command that prints this source’s answer as JSON.';
+    if (kind === 'command' && !run)
+      errors[`sources.${i}.run`] = 'The command that prints this source’s answer as JSON.';
+    const options = checkOptions(typeof kind === 'string' ? kind : '', s, (f, m) => (errors[`sources.${i}.${f}`] = m));
     const timeout = s.timeout === undefined ? 60 : Number(s.timeout);
     if (!Number.isInteger(timeout) || timeout < 5 || timeout > 600)
       errors[`sources.${i}.timeout`] = 'From 5 to 600 seconds.';
-    sources.push({ id, name, kind: 'command', run, timeout: Math.min(600, Math.max(5, timeout || 60)) });
+    sources.push({
+      id,
+      name,
+      kind: KINDS.includes(kind as Source['kind']) ? (kind as Source['kind']) : 'command',
+      run,
+      timeout: Math.min(600, Math.max(5, timeout || 60)),
+      options,
+    });
   });
   return { on: true, errors, windows, envs: envs?.filter(Boolean) ?? null, sources };
 }
@@ -186,9 +205,11 @@ export function judge(c: Check): Verdict {
   if (c.after === null) return 'unchecked';
   if (c.max !== undefined && c.after > c.max) return 'problem';
   if (c.before === null) return 'ok';
-  const rise = c.rise ?? 1.5,
+  const way = c.way ?? 'up',
     noise = c.noise ?? 0;
-  return c.after > c.before * rise && c.after - c.before > noise ? 'problem' : 'ok';
+  const up = c.after > c.before * (c.rise ?? 1.5) && c.after - c.before > noise;
+  const down = c.after < c.before * (c.drop ?? 0.5) && c.before - c.after > noise;
+  return (way !== 'down' && up) || (way !== 'up' && down) ? 'problem' : 'ok';
 }
 
 /**
@@ -215,7 +236,8 @@ export function parseSourceOut(s: Source, out: string): SourceResult {
     const check: Check = { name: name.slice(0, 120), before: num(c.before), after: num(c.after) };
     if (typeof c.unit === 'string') check.unit = c.unit.slice(0, 20);
     if (status) check.status = status;
-    for (const k of ['max', 'rise', 'noise'] as const) {
+    if (c.way === 'up' || c.way === 'down' || c.way === 'both') check.way = c.way;
+    for (const k of ['max', 'rise', 'noise', 'drop'] as const) {
       const v = num(c[k]);
       if (v !== null) check[k] = v;
     }

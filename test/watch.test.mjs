@@ -16,7 +16,9 @@ test('watch is off without config; windows default to 1, 24 and 72 hours; a bad 
   assert.deepEqual(ok.errors, {});
   assert.deepEqual(ok.windows, [1, 24, 72]);
   assert.equal(ok.envs, null);
-  assert.deepEqual(ok.sources, [{ id: 'errors', name: 'Errors', kind: 'command', run: 'errors.sh', timeout: 60 }]);
+  assert.deepEqual(ok.sources, [
+    { id: 'errors', name: 'Errors', kind: 'command', run: 'errors.sh', timeout: 60, options: {} },
+  ]);
   assert.deepEqual(checkWatch({ windows: [0, 900], envs: [], sources: [{ name: '', run: '', timeout: 1 }] }).errors, {
     'windows.0': 'Hours after the deploy, up to 720.',
     'windows.1': 'Hours after the deploy, up to 720.',
