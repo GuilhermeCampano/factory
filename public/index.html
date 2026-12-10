@@ -8924,17 +8924,19 @@
           document.body.classList.add('paged');
           page.hidden = false;
           if (!same) {
-            page.replaceChildren(
-              pg[1]
-                ? await epicPage(Number(pg[1]))
-                : pg[2]
-                  ? await activityPage()
-                  : pg[3]
-                    ? await settingsPage(pg[4])
-                    : pg[5]
-                      ? await deployPage(pg[6])
-                      : epicsPage(),
-            );
+            const want = location.hash;
+            const el = pg[1]
+              ? await epicPage(Number(pg[1]))
+              : pg[2]
+                ? await activityPage()
+                : pg[3]
+                  ? await settingsPage(pg[4])
+                  : pg[5]
+                    ? await deployPage(pg[6])
+                    : epicsPage();
+            // A page that took a while to load (Deploy fetches git) must not land over the one you went to since.
+            if (location.hash !== want) return;
+            page.replaceChildren(el);
             if (pg[3]) {
               paintSnav();
               paintSetBar();
@@ -8949,7 +8951,10 @@
             if (d) $('epicprogress')?.replaceWith(epicProgress(d));
           } else if (pg[2] || pg[5]) {
             const top = page.scrollTop;
-            page.replaceChildren(pg[2] ? await activityPage() : await deployPage(pg[6])); // keep the reader where they were
+            const want = location.hash,
+              el = pg[2] ? await activityPage() : await deployPage(pg[6]);
+            if (location.hash !== want) return;
+            page.replaceChildren(el); // keep the reader where they were
             page.scrollTop = top;
           } else page.replaceChildren(epicsPage());
           if (same && had) $(had)?.focus({ preventScroll: true });
