@@ -167,18 +167,36 @@ export function refreshIssues(snap: Snapshot) {
   // An epic (factory:idea's parent issue) is not a card: its stories, its sub-issues, are.
   const subs = new Map(list.map((i) => [i.number, i.subIssues]));
   const labelsOf = new Map(list.map((i) => [i.number, i.labels.map((l) => l.name)]));
+  const stateOf = (n: number) => (open.has(n) ? 'OPEN' : 'CLOSED');
+  // A story split into slices stands for its slices, in their place: its sub-issues while it is open, or the slices
+  // its card made once the factory closed it (so an epic and a feature keep counting them).
+  type Sub = { number: number; title: string; state: string };
+  const expand = (x: Sub, depth = 0): Sub[] => {
+    const c = state.cards[x.number];
+    const fromSubs = labelsOf.get(x.number)?.includes('factory:split') ? (subs.get(x.number) ?? []) : [];
+    const fromCard =
+      c?.stage === 'split'
+        ? (c.sliceIssues ?? []).map((n) => {
+            const k = state.cards[n];
+            const known = list.find((i) => i.number === n);
+            return {
+              number: n,
+              title: known?.title ?? (k?.code ? `${k.code}: ${k.title}` : (k?.title ?? '')),
+              state: stateOf(n),
+            };
+          })
+        : [];
+    const slices = fromSubs.length ? fromSubs : fromCard;
+    return slices.length && depth < 3 ? slices.flatMap((s) => expand(s, depth + 1)) : [x];
+  };
   epics = issues.filter(isEpic).map((i) => ({
     number: i.number,
     title: i.title,
     code: i.code,
     url: i.url,
     body: i.body ?? '',
-    // A story split into slices stands for its slices, in their place.
     stories: (subs.get(i.number) ?? [])
-      .flatMap((x) => {
-        const slices = labelsOf.get(x.number)?.includes('factory:split') ? (subs.get(x.number) ?? []) : [];
-        return slices.length ? slices : [x];
-      })
+      .flatMap((x) => expand(x))
       .map((x) => ({
         number: x.number,
         ...splitCode(x.title),
@@ -190,7 +208,10 @@ export function refreshIssues(snap: Snapshot) {
     title: i.title,
     url: i.url,
     journey: lineOf(i.body ?? '', 'Journey'),
-    stories: [...lineOf(i.body ?? '', 'Stories').matchAll(/#(\d+)/g)].map((m) => Number(m[1])),
+    // A split story's slices take its place in the journey, in their order.
+    stories: [...lineOf(i.body ?? '', 'Stories').matchAll(/#(\d+)/g)]
+      .flatMap((m) => expand({ number: Number(m[1]), title: '', state: stateOf(Number(m[1])) }))
+      .map((x) => x.number),
   }));
   // Cards the factory took keep their place after their issue closes (merged → Done).
   for (const c of Object.values(state.cards))

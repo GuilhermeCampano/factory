@@ -4,7 +4,7 @@ import { gh, repo } from './github.js';
 import { stop } from './stops.js';
 import { emit, save } from './state.js';
 import { move } from './transitions.js';
-import type { Card } from './types.js';
+import { errText, type Card } from './types.js';
 import type { GhPr } from './snapshot.js';
 
 /** The options of the stop a closed pull request makes, in the order the owner answers them. */
@@ -74,4 +74,32 @@ export async function answerPrClosed(c: Card, text: string): Promise<'resume' | 
   save();
   emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
   return 'resume';
+}
+
+/**
+ * A story split into slices stays open as their parent while they are built. Once every slice is closed, the factory
+ * closes it too, so its epic, its feature's journey and the Project see it finished.
+ */
+export async function closeSplitParents(cards: Card[], open: Set<number>): Promise<void> {
+  for (const c of cards) {
+    const slices = c.sliceIssues ?? [];
+    if (c.stage !== 'split' || !open.has(c.number) || !slices.length || slices.some((n) => open.has(n))) continue;
+    try {
+      await gh(
+        'issue',
+        'close',
+        String(c.number),
+        ...repo,
+        '--reason',
+        'completed',
+        '--comment',
+        `Factory · every slice is closed\n\n${slices.map((n) => `- #${String(n)}`).join('\n')}\n\nThis story stood for them, so it closes too.`,
+      );
+      record('factory', `Closed it: every slice is closed (${slices.map((n) => `#${String(n)}`).join(', ')}).`, {
+        card: c.number,
+      });
+    } catch (e) {
+      record('factory', `Couldn't close it once its slices closed: ${errText(e)}`, { card: c.number, kind: 'error' });
+    }
+  }
 }

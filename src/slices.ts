@@ -58,7 +58,7 @@ export async function splitCard(c: Card): Promise<void> {
   await commentOnce(
     c.number,
     'split',
-    `Factory · split into ${String(made.length)} stories, as you approved:\n\n${list.join('\n')}\n\nThis issue stays open as their parent; close it once they are merged.`,
+    `Factory · split into ${String(made.length)} stories, as you approved:\n\n${list.join('\n')}\n\nThis issue stays open as their parent; the factory closes it once every slice is closed.`,
   );
   await gh('issue', 'edit', String(c.number), ...repo, '--add-label', SPLIT_LABEL).catch(() => '');
   await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => ''));
