@@ -95,8 +95,8 @@ export async function startStack(
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       procs.push(p);
-      p.stdout?.on('data', add(s.name));
-      p.stderr?.on('data', add(s.name));
+      p.stdout.on('data', add(s.name));
+      p.stderr.on('data', add(s.name));
       p.on('exit', (code) => exited.set(s.name, code));
     }
     const deadline = Date.now() + (stack.timeoutSec ?? 120) * 1000;
@@ -118,7 +118,9 @@ export async function startStack(
   } catch (e) {
     const log = running.log();
     await running.stop();
-    throw new Error(`${e instanceof Error ? e.message : String(e)}${log ? `\n\nLast lines:\n${log}` : ''}`);
+    throw new Error(`${e instanceof Error ? e.message : String(e)}${log ? `\n\nLast lines:\n${log}` : ''}`, {
+      cause: e,
+    });
   }
 }
 
