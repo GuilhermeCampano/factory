@@ -25,8 +25,8 @@ test('in flight is plan to merge; done and split cards free their slot', () => {
   assert.equal(roomForCard(cards, null), true, 'no cap');
   assert.equal(roomForCard(cards, 4), true);
   assert.equal(roomForCard(cards, 3), false);
-  assert.equal(waitLine(cards, 3), 'Auto waits: 3 of 3 cards in flight.');
-  assert.equal(waitLine([{ stage: 'merge' }], 1), 'Auto waits: 1 of 1 card in flight.');
+  assert.equal(waitLine(cards, 3), 'Auto is paused: 3 cards in flight, limit 3.');
+  assert.equal(waitLine([{ stage: 'merge' }], 1), 'Auto is paused: 1 card in flight, limit 1.');
   assert.equal(waitLine(cards, 4), null);
   assert.equal(limitOf('builder', {}), 1);
   assert.equal(limitOf('builder', { builder: { limit: 2 } }), 2);
@@ -55,7 +55,7 @@ test('with maxInFlight 1, Auto takes the next card only once the first merges', 
   await f.api('POST', '/api/auto', { on: true });
   const board = await f.api('GET', '/api/board');
   assert.equal(board.cards.find((c) => c.number === 2).column, 'Inbox');
-  assert.equal(board.flightWait, 'Auto waits: 1 of 1 card in flight.');
+  assert.equal(board.flightWait, 'Auto is paused: 1 card in flight, limit 1.');
   assert.equal(f.sessions().filter((s) => s.agent === 'planner').length, 1);
   // Merged: the slot is free, and Auto takes card 2.
   f.setGh((s) => (s.prs['7'].state = 'MERGED'));

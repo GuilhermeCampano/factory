@@ -504,7 +504,14 @@
         align-items: center;
         gap: 14px;
       }
+      .brand {
+        min-width: 0;
+      }
       .repo {
+        overflow: hidden;
+        max-width: 280px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
         padding: 4px 14px 4px 20px;
         background: var(--well);
@@ -620,10 +627,13 @@
       }
       .cols {
         display: grid;
-        grid-template-columns: repeat(7, minmax(176px, 1fr));
+        grid-template-columns: repeat(7, minmax(160px, 1fr));
         gap: 8px;
-        min-width: 1280px;
         min-height: 100%;
+      }
+      /* Narrower than the seven stations: the board scrolls sideways, and its edge fades where more stations are. */
+      .board.more {
+        mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent);
       }
       /* Each station is a faint recessed lane, so the white cards sit raised on it. The lanes separate the columns, so the
      gaps stay small: the left 16px is the cursor's chevron gutter, the right 8px just keeps cards off the lane's edge. */
@@ -1938,6 +1948,12 @@
       .av.D {
         background: var(--live);
       }
+      /* No Esc key on a touch screen: the buttons keep their word only. */
+      @media (max-width: 720px), (hover: none) {
+        button > kbd {
+          display: none;
+        }
+      }
       .sr {
         position: absolute;
         width: 1px;
@@ -2335,6 +2351,8 @@
         margin-top: 0;
       }
       .turnpill {
+        flex: none;
+        white-space: nowrap;
         display: inline-flex;
         align-items: center;
         gap: 8px;
@@ -2661,9 +2679,6 @@
         }
         .menu a:not([aria-current]) {
           padding: 0 12px;
-        }
-        .turnpill .lbl {
-          display: none;
         }
         .crew {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3460,29 +3475,29 @@
         .zone {
           display: none;
         }
+        /* Every station in view, on two rows: one hidden past the edge was easy to miss (a Merge waiting for you). */
         .sttrack {
-          display: flex;
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 2px;
           position: sticky;
           top: 0;
           z-index: 3;
           margin: 12px 16px 0;
           padding: 4px;
-          border-radius: 999px;
+          border-radius: 24px;
           background: var(--well);
-          overflow-x: auto;
-          scrollbar-width: none;
         }
         .sttrack::-webkit-scrollbar {
           display: none;
         }
         .sttrack button {
-          flex: none;
+          justify-content: center;
           display: inline-flex;
           align-items: center;
           gap: 6px;
           min-height: 40px;
-          padding: 0 12px;
+          padding: 0 6px;
           border-radius: 999px;
           font-size: 15px;
           font-weight: 700;
@@ -4905,9 +4920,16 @@
         if (b && phone.matches)
           t.scrollTo({ left: b.offsetLeft - (t.clientWidth - b.offsetWidth) / 2, behavior: 'instant' });
       }
+      // Wider than the window (under seven stations' width): the edge fades while stations lie to the right.
+      function edgeHint() {
+        const box = $('boardmain');
+        box.classList.toggle('more', !phone.matches && box.scrollLeft + box.clientWidth < box.scrollWidth - 2);
+      }
+      addEventListener('resize', edgeHint, { passive: true });
       // A swipe lands on a station: light it in the track.
       let swipeT;
       $('boardmain').addEventListener('scroll', () => {
+        edgeHint();
         if (!phone.matches) return;
         clearTimeout(swipeT);
         swipeT = setTimeout(() => {
@@ -4991,6 +5013,7 @@
           }),
         );
         paintTrack();
+        edgeHint();
         // A card that moved to another station is a new element there: the keyboard follows it.
         if (had?.startsWith('nav-') && document.activeElement?.id !== had) $(had)?.focus({ preventScroll: true });
         paintKeys();
@@ -5085,7 +5108,13 @@
       function setCur(id) {
         const ids = [...document.querySelectorAll('a[id^="nav-"]')].map((a) => a.id.slice(4));
         if (!$('offline').hidden) return;
-        if (!ids.includes(id)) id = ids.find((x) => x[0] === 'd') || ids[0];
+        // With nothing picked, the cursor starts on what waits for you, else on the first card: not on a crew tile, whose
+        // ink reads as busy. A phone hides the crew and has no cursor to show, so it keeps the first item (unseen there).
+        if (!ids.includes(id))
+          id =
+            ids.find((x) => x[0] === 'd') ||
+            (matchMedia('(max-width: 720px)').matches ? null : ids.find((x) => x[0] === 'c')) ||
+            ids[0];
         // Views draw the cursor's row on from `cur`; between draws it moves here.
         const row = id ? $(`nav-${id}`).parentElement : null;
         document.querySelectorAll('.row.on').forEach((r) => r !== row && r.classList.remove('on'));
@@ -7033,6 +7062,22 @@
         return cloneElement(v, fix ? { href: base + href.replace(/^\.\//, '') } : {}, relinked(children, base));
       }
       const backLink = (href, label) => h('a', { class: 'link sub', href }, `‹ ${label}`);
+      // A page that reads the server first (Deploy fetches git) shows its frame at once, so the old page doesn't linger.
+      function pageLoading() {
+        const line = (w, hgt = 14) =>
+          h('span', { class: 'sk', style: `display: block; width: ${w}; height: ${hgt}px` });
+        return h(
+          'div',
+          { class: 'pagein', 'aria-busy': 'true' },
+          h('div', { class: 'phead' }, line('120px', 12), line('240px', 28), line('60%')),
+          h(
+            'div',
+            { class: 'stack', style: 'gap: 12px; margin-top: 24px' },
+            ['100%', '100%', '70%'].map((w) => h('div', { class: 'skcard' }, line(w, 16), line('45%', 12))),
+          ),
+          h('span', { class: 'sr' }, 'Loading'),
+        );
+      }
       function epicsPage() {
         const list = board.epics || [];
         return h(
@@ -7312,7 +7357,8 @@
                 ? bl(
                     h(
                       'button',
-                      { class: 'btn', type: 'button', onclick: () => shipEnv(t, e) },
+                      // Not the page's main action while its version URL fails: the deploy can't be checked yet.
+                      { class: e.reported?.error ? 'btn two' : 'btn', type: 'button', onclick: () => shipEnv(t, e) },
                       `Deploy ${e.next} to ${e.name}`,
                     ),
                   )
@@ -8392,6 +8438,13 @@
         done: 'Done',
         dropped: 'Dropped',
       };
+      // An epic's status: its file's planning step until it has stories, then how far they got.
+      function epicStatus(planned, stories) {
+        if (!stories.length || !['ready', 'building', 'done'].includes(planned)) return EPIC_STATUS[planned] || planned;
+        const done = stories.filter(merged).length;
+        if (done === stories.length) return EPIC_STATUS.done;
+        return stories.some((x) => x.column !== 'Inbox') ? EPIC_STATUS.building : EPIC_STATUS.ready;
+      }
       // A story's station, as a chip: merged, waiting on you, or where it is.
       function stationChip(x) {
         const c = board.cards.find((k) => k.number === x.number);
@@ -8754,8 +8807,10 @@
         const v1 = !!d.doc?.format;
         const s = d.doc?.sections || sections(d.brief),
           said = v1 ? s.Idea : d.brief.match(/^Idea:\s*(.+)$/m)?.[1],
-          status = v1 ? EPIC_STATUS[d.doc.meta.status] || d.doc.meta.status : d.brief.match(/^Status:\s*(.+)$/m)?.[1];
+          planned = v1 ? d.doc.meta.status : d.brief.match(/^Status:\s*(.+)$/m)?.[1];
         const live = board.epics?.find((x) => x.number === n) || d;
+        // Once it has stories, the stories say where it is: the file's "done" only means its planning is.
+        const status = epicStatus(planned, live.stories || []);
         const uxv = d.doc?.uxView,
           archv = d.doc?.archView;
         // What the bottom bar says on each tab.
@@ -10077,6 +10132,16 @@
           if (!same || pg[2] || pg[5]) {
             const want = location.hash;
             if (!same) pageOpening = pg[0];
+            // Still reading after a moment: show the new page's frame in place of the old one.
+            const slow =
+              !same &&
+              setTimeout(() => {
+                if (location.hash !== want) return;
+                pageView = null; // nothing paints the old page over the frame meanwhile
+                document.body.classList.add('paged');
+                page.hidden = false;
+                paint(page, pageLoading());
+              }, 150);
             let view;
             try {
               view = pg[1]
@@ -10091,6 +10156,7 @@
                         ? await targetPage(pg[7])
                         : epicsPage;
             } finally {
+              clearTimeout(slow);
               if (pageOpening === pg[0]) pageOpening = null;
             }
             // A page that took a while to load (Deploy fetches git) must not land over the one you went to since.

@@ -72,3 +72,28 @@ export function settledIn(
         return { round: r.round, verdict: old.verdict };
   return null;
 }
+
+const count = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`;
+
+/**
+ * The review in one plain line for the owner's merge box, from the findings rather than the Reviewer's own summary
+ * (which names lenses and line counts). `clean` is a review that left nothing to fix.
+ */
+export function plainReview(clean: boolean, reviewers: 'solo' | string[], findings: { bucket: string }[]): string {
+  const n = (b: string) => findings.filter((f) => f.bucket === b).length;
+  const who =
+    reviewers === 'solo' || reviewers.length === 1
+      ? 'One reviewer'
+      : `${String(reviewers.length)} reviewers in parallel`;
+  if (!clean) {
+    const fix = n('blocker'),
+      ask = n('question');
+    return `${who} found ${[fix && count(fix, 'problem') + ' to fix', ask && count(ask, 'question') + ' for you'].filter(Boolean).join(' and ') || 'something to settle'}.`;
+  }
+  const extra = [
+    n('nit') && `${count(n('nit'), 'small suggestion')} left on the PR`,
+    n('deferred') && `${count(n('deferred'), 'item')} noted for later`,
+    n('pre-existing') && `${count(n('pre-existing'), 'older problem')} noted, not from this change`,
+  ].filter(Boolean);
+  return `${who} found no blockers${extra.length ? `; ${extra.join(', ')}` : ''}.`;
+}

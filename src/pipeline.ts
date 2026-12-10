@@ -51,7 +51,7 @@ import {
   withRules,
   type RuleNote,
 } from './buildgate.js';
-import { lensPrompt, settledIn } from './lenses.js';
+import { lensPrompt, plainReview, settledIn } from './lenses.js';
 import { readSpecLog } from './speclog.js';
 import {
   ACCEPT,
@@ -627,7 +627,6 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     );
     if (r) c.reviewFrom = undefined;
     if (!r) return;
-    c.review = r.summary;
     // A finding an earlier round settled (fixed, rejected with a reason, logged) is not raised again (src/lenses.ts).
     const specFile = path.join(c.worktree, specPath(c));
     const earlier = fs.existsSync(specFile) ? (readSpecLog(fs.readFileSync(specFile, 'utf8')).log.reviewLog ?? []) : [];
@@ -641,6 +640,8 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const findings = numbered((r.findings || []).filter((f) => !settled.includes(f)));
     openRound(c, reviewersOf(r), findings);
     const nothingLeft = r.status === 'blockers' && settled.length > 0 && !toFix(findings).length;
+    // The merge box says it plainly; the Reviewer's own summary stays in its session and the spec's Review log.
+    c.review = plainReview(r.status === 'clean' || nothingLeft, reviewersOf(r), findings);
     if (r.status === 'clean' || nothingLeft) {
       await closeRound(c, 'nothing');
       move(c, 'verify');
