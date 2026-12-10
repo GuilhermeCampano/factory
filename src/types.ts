@@ -54,6 +54,8 @@ export interface Item {
   dependsOn?: number[];
   /** Opened by an owner, or given `inboxLabel` by one: only these can reach the Inbox and an agent. */
   trusted?: boolean;
+  /** An owner changed the story's plan mid-flight: the `Spec changed:` line, while the issue has `factory:change`. */
+  specChanged?: string;
 }
 export interface Story {
   number: number;
@@ -89,7 +91,7 @@ export interface Question {
 }
 export interface Waiting {
   title: string;
-  kind: 'questions' | 'approve' | 'budget' | 'split' | 'design';
+  kind: 'questions' | 'approve' | 'budget' | 'split' | 'design' | 'change';
   /** A `design` stop: the epic it went back to, and the command that resumes the epic's planning there. */
   epic?: { number: number; slug: string; step: string };
   from: AgentName | undefined;
@@ -156,6 +158,10 @@ export interface Card {
   sliceIssues?: number[];
   sliceCodes?: string[];
   paused?: boolean;
+  /** The last plan change (`Spec changed:` line) this card stopped for, so it stops once per change. */
+  changeSeen?: string;
+  /** The plan changed after the branch had a PR: the next build brings that work to the new spec. */
+  rebuild?: boolean;
   error?: string | null;
   impact?: string;
   summary?: string;

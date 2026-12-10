@@ -192,9 +192,16 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       ? await runAgent(c, 'builder', `${ctx(c)} Job: answer. The owner answered:\n\n${c.answer}`, {
           resume: c.sessions.builder,
         })
-      : await runAgent(c, 'builder', `${ctx(c)} Job: build.\n\nVerify commands:\n${cfg.verify.join('\n')}`);
+      : c.rebuild
+        ? await runAgent(
+            c,
+            'builder',
+            `${ctx(c)} Job: rebuild. The plan changed after you built: PR #${String(c.pr ?? '')} follows the old spec.\n\nVerify commands:\n${cfg.verify.join('\n')}`,
+          )
+        : await runAgent(c, 'builder', `${ctx(c)} Job: build.\n\nVerify commands:\n${cfg.verify.join('\n')}`);
     c.answer = null;
     if (!r) return;
+    c.rebuild = false;
     if (r.pr) c.pr = r.pr;
     if (r.status !== 'built' && r.status !== 'fixed') return stop(c, `build ${r.status}`, r.questions || []);
     move(c, 'review');

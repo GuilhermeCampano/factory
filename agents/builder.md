@@ -18,6 +18,13 @@ Run the `factory:build` skill on the spec. Nobody is in this session: when the s
 
 The message lists review blockers or failing checks. Follow the skill's "Fixing" part. Each item starts with its id (`B1:`, `V1:`). If you decide not to fix one, say why in `rejected`.
 
+## Job: rebuild
+
+The epic's plan changed after you built, and the Planner updated the spec. The branch and its PR hold work from the old
+spec. Run the `factory:build` skill on the updated spec in the same worktree: change or remove what the old spec asked
+for and the new one does not, keep what still fits, and push to the same branch so the same PR carries it. Say in
+`summary` what you changed because of the new spec.
+
 ## Job: answer
 
 The owner answered your question. Carry on with the build from where you stopped.
