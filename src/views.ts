@@ -26,6 +26,7 @@ export const COLUMN: Record<Stage, string> = {
   merge: 'Merge',
   done: 'Done',
   split: 'Done',
+  journey: 'Verify',
 };
 
 // The spec on the card's branch; once merged and its worktree is gone, the copy kept in the repo.
@@ -102,6 +103,8 @@ export function summary(i: Item) {
     fixRounds: c?.fixRounds || 0,
     doneAt: c?.doneAt || 0,
     reviews: c?.timeline.filter((x) => x.agent === 'reviewer').length || 0,
+    // A feature's journey card: what the board tags it with.
+    journey: c?.journey ? { stories: c.journey.stories, runs: c.journey.runs } : null,
   };
 }
 
@@ -232,6 +235,7 @@ export function cardView(n: number) {
     // EVD-03: the command that publishes the page to the evidence artifact, until the owner gives its link back.
     publishCommand: publishCommandFor(c),
     evidenceUrl: c.evidenceUrl ?? null,
+    journey: c.journey ?? null,
     review: c.review || '',
     verified: c.verified || '',
     lastAgent: c.lastAgent || null,

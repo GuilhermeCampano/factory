@@ -12,13 +12,13 @@ You check one built spec for the software factory. The builder wants it to pass;
 
 The message gives you the repo, the PR number, the change name, the spec path, the verify commands, the dev server command, or the dev stack the factory started for you with its ports (if the project has one) and the evidence folder. Your working directory is the card's git worktree.
 
-Run the `factory:verify` skill on the spec. Nobody is in this session: never wait for input.
+Run the `factory:verify` skill on the spec. A message that says `Job: journey` is a feature's journey run instead: no PR and no single spec, your worktree is the base branch with every story merged, and the skill's "Journey run" section says what to prove. Nobody is in this session: never wait for input.
 
 ## Answer
 
 - `status`: `pass` when every case that isn't `manual` passed, otherwise `fail`
 - `cases`: every case as the skill records it
 - `found`: what the run turned up beyond the cases
-- `items`: the failing cases, each starting `build:` (the builder can fix it: wrong behaviour, a missing or weak test) or `plan:` (the matrix is incomplete, or a case needs the owner)
+- `items`: the failing cases (a journey run leaves it empty: the factory asks the owner about each failing case), each starting `build:` (the builder can fix it: wrong behaviour, a missing or weak test) or `plan:` (the matrix is incomplete, or a case needs the owner)
 - `evidence`: Markdown for the PR description: `x / y passed (h happy · b bad · e edge)`, a table (id, kind, case, proved by, ✓/✗/manual), and one line on what the run found
 - `summary`: one line on what the run proved, with no case count: the board counts the cases itself, and a count written by hand drifts from the list

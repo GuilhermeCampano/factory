@@ -1,10 +1,10 @@
 // The pipeline: one function per stage (plan, build, review, verify, handoff), and drive(), which runs a card through them.
 import fs from 'node:fs';
 import path from 'node:path';
-import { errText, type Card, type Stage } from './types.js';
-import { auto, broadcast, card, emit, live, save } from './state.js';
+import { errText, type Answer, type Card, type Stage } from './types.js';
+import { auto, broadcast, card, emit, live, save, state } from './state.js';
 import { HERE, ROOT, cfg, sh } from './config.js';
-import { commentOnce, gh, repo } from './github.js';
+import { commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
 import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
 import { runAgent } from './runner.js';
@@ -49,6 +49,17 @@ import {
 } from './buildgate.js';
 import { lensPrompt, settledIn } from './lenses.js';
 import { readSpecLog } from './speclog.js';
+import {
+  ACCEPT,
+  choices,
+  failing as failingOf,
+  fixIssue,
+  journeyPrompt,
+  journeyQuestions,
+  unproved,
+  type JourneyCase,
+  type StoryProof,
+} from './journey.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 // ---------- the pipeline ----------
@@ -75,6 +86,21 @@ export function ensureWorktree(c: Card) {
     for (const s of checksOf(cfg.setup)) if (!s.paths.length) await sh('sh', ['-c', s.run], c.worktree);
   });
 }
+
+/** A journey card's worktree: the base branch as it stands now, detached, fetched again before each run. */
+export function ensureBaseWorktree(c: Card) {
+  return inMainCheckout(async () => {
+    await sh('git', ['fetch', 'origin', cfg.base]);
+    if (fs.existsSync(c.worktree)) {
+      await sh('git', ['checkout', '--detach', `origin/${cfg.base}`], c.worktree);
+      return;
+    }
+    await sh('git', ['worktree', 'add', '--detach', c.worktree, `origin/${cfg.base}`]);
+    for (const s of checksOf(cfg.setup)) if (!s.paths.length) await sh('sh', ['-c', s.run], c.worktree);
+  });
+}
+const dropWorktree = (c: Card) =>
+  inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => ''));
 
 /** The dev stack's environment: what agents get, without the tokens a dev server never needs. */
 const stackEnv = () =>
@@ -246,6 +272,118 @@ async function reportRules(c: Card, said: RuleNote[] = []) {
     emit(c.number, { kind: 'progress', text: `could not add the repo rules to the PR: ${errText(e)}` });
   }
 }
+/**
+ * The dev stack for a Verifier session. A stack in factory.json is the factory's to run: started on ports of its own,
+ * ready before the Verifier starts, and stopped by the caller afterwards whatever happens. A plain command is still the
+ * Verifier's to start. Null after a stop when the stack would not start.
+ */
+async function devFor(c: Card): Promise<{ stack: Running | null; dev: string } | null> {
+  if (!isStack(cfg.devServer))
+    return {
+      stack: null,
+      dev: `Dev server: ${typeof cfg.devServer === 'string' && cfg.devServer ? cfg.devServer : 'none'}`,
+    };
+  emit(c.number, { kind: 'progress', text: 'starting the dev stack' });
+  try {
+    const stack = await startStack(cfg.devServer, c.worktree, stackEnv());
+    return { stack, dev: describeStack(stack) };
+  } catch (e) {
+    record('factory', 'The dev stack did not start.', { card: c.number, kind: 'error' });
+    c.stackFailed = true;
+    await stop(c, 'dev stack did not start', [
+      {
+        text: `${errText(e)}\n\nFix the stack (factory.json \`devServer\`, or the code it runs) and reply "retry", or reply with what the Verifier should do instead.`,
+        options: [],
+      },
+    ]);
+    return null;
+  }
+}
+/** A Verifier session with the dev stack up, asked once more if its answer has no cases. */
+async function verifierRun(c: Card, prompt: string): Promise<Answer | null | undefined> {
+  const started = await devFor(c);
+  if (!started) return undefined;
+  try {
+    const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}`);
+    if (r && !r.cases?.length)
+      return (
+        (await runAgent(
+          c,
+          'verifier',
+          'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.',
+          { resume: c.sessions.verifier },
+        )) || r
+      );
+    return r;
+  } finally {
+    if (started.stack) {
+      await started.stack.stop();
+      emit(c.number, { kind: 'progress', text: 'stopped the dev stack' });
+    }
+  }
+}
+/** A story of a journey: its code, its spec and what its own verify run left unproved. */
+function storyProof(n: number): StoryProof {
+  const card = state.cards[n];
+  const story = epics.flatMap((e) => e.stories).find((x) => x.number === n);
+  const it = issues.find((i) => i.number === n);
+  const proof = readEvidence(n) as { cases?: JourneyCase[] } | null;
+  return {
+    number: n,
+    code: story?.code || it?.code || card?.code || '',
+    title: story?.title || it?.title || card?.title || '',
+    spec: card ? specPath(card) : 'none from this factory',
+    unproved: unproved(proof?.cases ?? []),
+  };
+}
+/** The owner's choice for each failing case: fix cards opened (once each, saved as they are made) or accepted. */
+async function settleJourney(c: Card, pick: number[]) {
+  const j = c.journey;
+  if (!j?.failing) return;
+  const fixes = (j.fixes ??= {});
+  const accepted: string[] = [];
+  for (const [k, x] of j.failing.entries()) {
+    if (pick[k] === ACCEPT) {
+      accepted.push(x.id);
+      continue;
+    }
+    if (fixes[x.id]) continue;
+    const { title, body } = fixIssue({ number: c.number, title: c.title }, x, j.runs);
+    const url = await gh(
+      'issue',
+      'create',
+      ...repo,
+      '--title',
+      title,
+      '--body',
+      body,
+      ...(cfg.inboxLabel ? ['--label', cfg.inboxLabel] : []),
+    );
+    const n = Number(/(\d+)\s*$/.exec(url.trim())?.[1]);
+    if (!n) throw new Error(`gh issue create gave no issue number: ${url}`);
+    fixes[x.id] = n;
+    save();
+  }
+  j.accepted = [...new Set([...(j.accepted ?? []), ...accepted])];
+  const made = j.failing.filter((x) => fixes[x.id] && !accepted.includes(x.id));
+  const lines = [
+    ...made.map((x) => `- ${x.id}: fix card #${String(fixes[x.id])}`),
+    ...accepted.map((id) => `- ${id}: accepted as it is`),
+  ];
+  await commentOnce(
+    c.number,
+    `journey-settled:${String(j.runs)}`,
+    `Factory · journey settled · run ${String(j.runs)}\n\n${lines.join('\n')}${made.length ? '\n\nThe journey runs again once every fix card is merged.' : ''}`,
+  );
+  record('you', `Settled the journey: ${plural(made.length, 'fix card')}, ${String(accepted.length)} accepted.`, {
+    card: c.number,
+    kind: 'decision',
+  });
+  j.failing = undefined;
+  move(c, 'done');
+  c.doneAt = Date.now();
+  await dropWorktree(c);
+}
 export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   async plan(c) {
     await ensureWorktree(c);
@@ -415,49 +553,10 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     c.stackFailed = false;
     if (c.answer) return ownerFix(c);
     const checks = await checksForChange(c);
-    // A stack in factory.json is the factory's to run: started on ports of its own, ready before the Verifier starts,
-    // and stopped afterwards whatever happens. A plain command is still the Verifier's to start.
-    let stack: Running | null = null;
-    if (isStack(cfg.devServer)) {
-      emit(c.number, { kind: 'progress', text: 'starting the dev stack' });
-      try {
-        stack = await startStack(cfg.devServer, c.worktree, stackEnv());
-      } catch (e) {
-        record('factory', 'The dev stack did not start.', { card: c.number, kind: 'error' });
-        c.stackFailed = true;
-        return stop(c, 'dev stack did not start', [
-          {
-            text: `${errText(e)}\n\nFix the stack (factory.json \`devServer\`, or the code it runs) and reply "retry", or reply with what the Verifier should do instead.`,
-            options: [],
-          },
-        ]);
-      }
-    }
-    let r;
-    try {
-      const dev = stack
-        ? describeStack(stack)
-        : `Dev server: ${typeof cfg.devServer === 'string' && cfg.devServer ? cfg.devServer : 'none'}`;
-      r = await runAgent(
-        c,
-        'verifier',
-        `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${checks}\n\n${dev}\n\nEvidence folder: ${evidenceDir(c.number)}`,
-      );
-      // A verdict with no cases leaves the evidence page empty (seen on a real run): ask once more in the same session.
-      if (r && !r.cases?.length)
-        r =
-          (await runAgent(
-            c,
-            'verifier',
-            'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.',
-            { resume: c.sessions.verifier },
-          )) || r;
-    } finally {
-      if (stack) {
-        await stack.stop();
-        emit(c.number, { kind: 'progress', text: 'stopped the dev stack' });
-      }
-    }
+    const r = await verifierRun(
+      c,
+      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${checks}\n\nEvidence folder: ${evidenceDir(c.number)}`,
+    );
     if (!r) return;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
@@ -475,6 +574,85 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     }
     c.evidence = r.evidence;
     move(c, 'handoff');
+  },
+  async journey(c) {
+    const j = c.journey;
+    if (!j) throw new Error(`card #${String(c.number)} is in the journey stage but is not a feature's journey`);
+    if (c.answer && c.stackFailed && /^\s*retry\b/i.test(c.answer)) c.answer = null;
+    c.stackFailed = false;
+    // The owner answered a failed run: a fix card or an acceptance per case, or `rerun`.
+    if (c.answer && j.failing?.length) {
+      const pick = choices(c.answer, j.failing.length);
+      c.answer = null;
+      if (pick === null)
+        return stop(
+          c,
+          'journey failed: answer like 1a 2b, all recommended or rerun',
+          journeyQuestions(j.failing),
+          'journey',
+        );
+      if (pick !== 'rerun') return settleJourney(c, pick);
+      j.failing = undefined;
+    }
+    c.answer = null;
+    await ensureBaseWorktree(c);
+    j.runs += 1;
+    save();
+    const feature = { number: c.number, title: c.title, journey: j.journey, stories: j.stories };
+    const prompt = journeyPrompt({
+      repo: cfg.repo,
+      base: cfg.base,
+      feature,
+      stories: j.stories.map(storyProof),
+      checks: describe(checksOf(cfg.verify)),
+      folder: evidenceDir(c.number),
+      run: j.runs,
+    });
+    const r = await verifierRun(c, prompt);
+    if (!r) return;
+    c.verified = r.summary;
+    fs.mkdirSync(evidenceDir(c.number), { recursive: true });
+    // A journey has no single spec: the record names the journey and its stories instead (docs/format/evidence.md).
+    const proof: Record<string, unknown> = {
+      ...evidenceRecord(c, r, ''),
+      kind: 'journey',
+      journey: j.journey,
+      stories: j.stories,
+      pr: null,
+      round: j.runs - 1,
+    };
+    delete proof.spec;
+    fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(proof, null, 2));
+    writeStaticPage(c, proof);
+    const failed = failingOf((r.cases ?? []) as JourneyCase[]);
+    if (r.status === 'pass' || !failed.length) {
+      c.evidence = r.evidence;
+      const section = evidenceSection(
+        proof as unknown as Evidence,
+        r.evidence || '',
+        publishersOf(cfg.evidence?.publish),
+        `\`/evidence?n=${String(c.number)}\``,
+        c.evidenceUrl,
+      );
+      await commentOnce(
+        c.number,
+        `journey:${String(j.runs)}`,
+        `Factory · journey proved · run ${String(j.runs)}\n\nEvery story is merged and the whole journey works on ${cfg.base}.\n\n${section}${publishLine(c)}`,
+      );
+      record('verifier', `Proved the journey across ${plural(j.stories.length, 'story')}.`, { card: c.number });
+      move(c, 'done');
+      c.doneAt = Date.now();
+      await dropWorktree(c);
+      return;
+    }
+    j.failing = failed.map((x) => ({
+      id: x.id,
+      ...(x.kind ? { kind: x.kind } : {}),
+      text: x.text,
+      ...(x.proof ? { proof: x.proof } : {}),
+    }));
+    record('verifier', `The journey failed ${plural(failed.length, 'case')}.`, { card: c.number, kind: 'error' });
+    return stop(c, 'journey failed', journeyQuestions(j.failing), 'journey');
   },
   async handoff(c) {
     await recordRunResult(c);

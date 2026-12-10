@@ -3903,6 +3903,9 @@
               c.priority ? h('span', {}, c.priority) : null,
               c.column === 'Inbox' && c.size ? h('span', { class: 'tchip', title: `Size ${c.size}` }, c.size) : null,
               c.column === 'Inbox' && c.type ? h('span', { class: 'tchip' }, c.type) : null,
+              c.journey
+                ? h('span', { class: 'tchip', title: 'The whole journey, across its merged stories' }, 'journey')
+                : null,
               tab ? h('span', { class: `tabc num ${tab[1]}` }, tab[0]) : null,
             ),
             h('strong', { class: 'ctitle' }, c.title),
@@ -5664,7 +5667,9 @@
                 'p',
                 { class: 'sub' },
                 [
-                  c.change,
+                  c.journey
+                    ? `Journey run on the base branch · stories ${c.journey.stories.map((s) => `#${s}`).join(', ')}`
+                    : c.change,
                   c.impact && `${c.impact} impact`,
                   c.pr && `PR #${c.pr}`,
                   c.fixRounds && `${c.fixRounds} fix round${c.fixRounds > 1 ? 's' : ''}`,

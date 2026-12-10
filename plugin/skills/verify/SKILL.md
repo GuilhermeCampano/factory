@@ -83,3 +83,18 @@ For the run, record `ran`: what it used, a few words each (`npm test`, `dev serv
 Then list under `found` what the run turned up beyond the cases: problems this change didn't cause (mark them pre-existing), UX notes, and anything else the owner should know.
 
 The score is `x / y passed`, counting `pass` and `fail` cases only; `manual` cases sit outside it. Write the score last, from the final list of cases, so it matches it. Keep counts out of the summary: the board counts the cases.
+
+## Journey run
+
+When the message says `Job: journey`, every story of a feature is merged and your worktree is the base branch as it
+stands, not a PR. Prove the feature as one person would use it, start to end, rather than one spec.
+
+1. **The checklist.** Read each story's spec, in the order the message lists them. The journey line is the backbone:
+   give each step of it a case of its own (`J1`, `J2`, ... in order), with the kind it is. Add every case the message
+   lists as left unproved by a story's own run, keeping its id prefixed with the story's code (`PAY-02 F3`). Then add
+   the cases that live between stories: data one story writes and the next reads, a screen one story links to and the
+   next draws, a limit one sets and another enforces.
+2. **Prove them** as steps 2 and 3 above say, in the browser through the whole journey at both widths, on a test
+   record you create in the run. A case that only the owner can check stays `manual`.
+3. **Record** as in step 4. A failing case says what the person would see go wrong; the owner decides whether it
+   becomes a fix card, so leave `items` empty.

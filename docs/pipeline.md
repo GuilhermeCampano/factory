@@ -8,6 +8,7 @@ with an error on the board instead of leaving it in a stage the pipeline never p
 ```mermaid
 stateDiagram-v2
   [*] --> plan: issue taken
+  [*] --> journey: a feature's last story merged
   state "build, review, verify, handoff" as box0 {
     build --> review: built, PR open
     review --> verify: review clean
@@ -25,6 +26,8 @@ stateDiagram-v2
   verify --> plan: the plan changed: plan it again
   handoff --> plan: the plan changed: plan it again
   merge --> plan: the plan changed: plan it again
+  journey --> done: the journey passed, or you settled each failing case
+  done --> journey: every fix card from the journey merged: run it again
   box0 --> done: the owner merged the PR early
   done --> [*]
   split --> [*]
@@ -54,3 +57,5 @@ it is not a transition. Fix rounds are capped by `maxFixRounds` in factory.json.
 | verify | plan | the plan changed: plan it again |
 | handoff | plan | the plan changed: plan it again |
 | merge | plan | the plan changed: plan it again |
+| journey | done | the journey passed, or you settled each failing case |
+| done | journey | every fix card from the journey merged: run it again |

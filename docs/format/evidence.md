@@ -15,11 +15,14 @@ Evidence is JSON. Top level:
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
 | `format` | yes | `"factory/evidence@1"` | |
+| `kind` | no | `"story"`, `"journey"` | `story` (the default): one PR's run; `journey`: a feature's run across its merged stories |
 | `number` | yes | integer | the issue |
 | `title` | yes | string | the issue's title, without its code |
 | `code` | no | string | the story's code |
 | `pr` | yes | integer or null | |
-| `spec` | yes | string | the spec's path |
+| `spec` | yes, except a journey | string | the spec's path |
+| `journey` | a journey | string | the feature's `Journey:` line |
+| `stories` | a journey | array of integers | the feature's stories, in the journey's order |
 | `at` | yes | ISO 8601 date-time | when the run ended |
 | `round` | yes | integer | the fix round it ran after (0 for the first build) |
 | `status` | yes | `"pass"`, `"fail"` | `pass` only if no case failed |
@@ -43,6 +46,10 @@ A case:
 | `shots` | no | array of file names | screenshots in the same folder |
 | `wire` | no | string | the requests and answers that prove it |
 | `data` | no | string | what the store held before and after, only what changed |
+
+A **journey run** (`kind: "journey"`, EVD-04) is written to the feature issue's folder once every story of a feature is
+merged. It runs on the base branch, so `pr` is null, and `round` counts the earlier runs of the same journey. Its cases
+are the journey's steps plus every case a story's own run left `manual` or unproved.
 
 Every case of the spec's QA matrix and every acceptance criterion appears once. A `found` line that names a problem
 this change did not cause starts with `pre-existing:`, and the run adds it to the deferred-work log.
