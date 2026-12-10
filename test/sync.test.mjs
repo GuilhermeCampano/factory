@@ -284,3 +284,60 @@ test('the Project shows epics and features, moving with their stories', async (t
   assert.equal(items.PVTI_I_4.Status, 'Backlog', 'the feature: its story not started');
   assert.equal(items.PVTI_I_1.Iteration, undefined);
 });
+
+// SYNC-04: cards that stop outside the pipeline's own stops still show on GitHub.
+test('an issue closed while its card is in flight pauses the card, says so once, and reopening clears it', async (t) => {
+  const q = {
+    status: 'questions',
+    summary: '?',
+    impact: 'medium',
+    questions: [{ type: 'scope', text: 'Which order?', options: ['title', 'date'], recommended: 0 }],
+  };
+  const f = await factory({ planner: [q] });
+  t.after(f.close);
+  await f.run();
+  await f.stopped('plan questions');
+  f.setGh((s) => (s.issues[0].closed = true));
+  await f.api('POST', '/api/auto', { on: true });
+  const c = await f.until((x) => x.paused && !x.waiting);
+  await f.api('POST', '/api/auto', { on: false });
+  assert.equal(c.stage, 'plan');
+  await f.eventually(() => f.comments().some((b) => b.startsWith('Factory · paused: the issue was closed')));
+  await f.eventually(() => !f.ghState().issues[0].labels.includes('factory:needs-human'));
+  assert.equal(f.comments().filter((b) => b.startsWith('Factory · paused')).length, 1);
+  // Reopened: the card stays paused for the owner to run, and a later close would say so again.
+  f.setGh((s) => (s.issues[0].closed = false));
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(async () => /reopened/.test(JSON.stringify(await f.api('GET', '/api/activity'))));
+  await f.api('POST', '/api/auto', { on: false });
+  assert.equal((await f.card()).paused, true);
+});
+
+test('a card that stops on an error comments once with the needs-you label, and Run takes the label off', async (t) => {
+  const f = await factory({ planner: [] }); // no answer scripted: the planner's session fails
+  t.after(f.close);
+  await f.run();
+  await f.eventually(async () => !!(await f.card()).error);
+  await f.eventually(() => f.comments().some((b) => b.startsWith('Factory · stopped on an error')));
+  assert.match(f.comments().at(-1), /no scripted answer left for the planner/);
+  await f.eventually(() => f.ghState().issues[0].labels.includes('factory:needs-human'));
+  f.setGh(() => {});
+  // Run again (it fails again): the label comes off at the start, and the second error comments once more.
+  await f.run();
+  await f.eventually(() => f.comments().filter((b) => b.startsWith('Factory · stopped on an error')).length === 2);
+  const off = f.ghCalls().filter((a) => a.includes('--remove-label') && a.includes('factory:needs-human'));
+  assert.ok(off.length >= 1, 'the label came off when it ran again');
+});
+
+test('a stopped card takes the Project’s Waiting status when it has one; a closed issue shows Done', () => {
+  const { project } = checkProject({ owner: 'me', number: 9 });
+  assert.equal(project.status.Waiting, 'Blocked');
+  const card = { number: 1, column: 'Plan', code: '', title: 'x' };
+  assert.equal(valuesFor({ ...card, waiting: true }, project).Status, 'Blocked');
+  assert.equal(valuesFor(card, project).Status, 'Ready');
+  const { project: noWait } = checkProject({ owner: 'me', number: 9, status: { Waiting: 'On hold' } });
+  assert.equal(valuesFor({ ...card, waiting: true }, noWait).Status, 'On hold');
+  assert.deepEqual(checkProject({ owner: 'me', number: 9, status: { Nope: 'x' } }).errors, {
+    'status.Nope': 'Not a station: use Inbox, Plan, Build, Review, Verify, Merge, Done, Waiting.',
+  });
+});

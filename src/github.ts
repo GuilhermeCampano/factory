@@ -9,6 +9,8 @@ export const gh = (...args: string[]) => sh('gh', args);
 export const repo = ['--repo', cfg.repo];
 /** An owner changed a story's plan while its card was in flight (src/change.ts). */
 export const CHANGE_LABEL = 'factory:change';
+/** A shipped card a rollback took back out of its target's last environment. */
+export const ROLLED_BACK = 'rolled-back';
 export const comment = (n: number, body: string) => gh('issue', 'comment', String(n), ...repo, '--body', body);
 /**
  * Posts a comment once: the body carries a hidden marker made from `key`, and a comment that already has it is not
@@ -50,6 +52,17 @@ export async function ensureLabels() {
     '0E8A16',
     '--description',
     'Deployed to production by the factory',
+  ).catch(() => {});
+  // A card a rollback took back out of production: merged, but no longer live.
+  await gh(
+    'label',
+    'create',
+    ROLLED_BACK,
+    ...repo,
+    '--color',
+    'E99695',
+    '--description',
+    'Merged, but a rollback took it out of production',
   ).catch(() => {});
   // OPS-12: a problem the release watcher found after a deploy, filed in the Inbox for triage.
   await gh(

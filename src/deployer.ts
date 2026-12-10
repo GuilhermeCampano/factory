@@ -26,7 +26,7 @@ import {
   type Shipping,
   type Target,
 } from './deploy.js';
-import { commentOnce, gh, repo } from './github.js';
+import { ROLLED_BACK, commentOnce, gh, repo } from './github.js';
 import { inMainCheckout } from './pipeline.js';
 import { broadcast, save, state } from './state.js';
 import { errText, type Card } from './types.js';
@@ -397,7 +397,14 @@ async function shippedOnGitHub(t: Target, d: Deploy, cards: Card[]) {
         `shipped:${d.id}`,
         `**Factory · shipped to ${t.name} ${d.env}**\n\nIn \`${short(d.sha)}\`${how}.`,
       );
-      if (last) await gh('issue', 'edit', String(c.number), ...repo, '--add-label', 'shipped');
+      if (last) {
+        await gh('issue', 'edit', String(c.number), ...repo, '--add-label', 'shipped');
+        // Shipped again after a rollback: it is live once more.
+        if (c.rolledBack) {
+          await gh('issue', 'edit', String(c.number), ...repo, '--remove-label', ROLLED_BACK).catch(() => '');
+          c.rolledBack = false;
+        }
+      }
     } catch (e) {
       logLine(d, `Couldn't mark #${String(c.number)} shipped on GitHub: ${errText(e)}`);
     }
@@ -563,8 +570,12 @@ async function takenBackOnGitHub(t: Target, undone: Deploy, cards: Card[]) {
         `unshipped:${undone.id}`,
         `**Factory · taken back from ${t.name} ${undone.env}**\n\n${t.name} ${undone.env} went back to \`${short(undone.prevSha)}\`, which doesn't have this change.`,
       );
-      if (!c.shipped?.some((x) => x.last))
+      if (!c.shipped?.some((x) => x.last)) {
         await gh('issue', 'edit', String(c.number), ...repo, '--remove-label', 'shipped');
+        // The issue stays closed (the code is merged) but is no longer live: the label says so on GitHub.
+        await gh('issue', 'edit', String(c.number), ...repo, '--add-label', ROLLED_BACK);
+        c.rolledBack = true;
+      }
     } catch (e) {
       logLine(undone, `Couldn't mark #${String(c.number)} taken back on GitHub: ${errText(e)}`);
     }

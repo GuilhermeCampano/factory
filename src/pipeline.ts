@@ -1,5 +1,5 @@
 // The pipeline: one function per stage (plan, build, review, verify, handoff), and drive(), which runs a card through them.
-import { closeFeature } from './sync.js';
+import { clearError, closeFeature, reportError } from './sync.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { errText, type Answer, type Card, type Stage } from './types.js';
@@ -844,6 +844,7 @@ export async function ciFix(c: Card, items: string[], head: string) {
     c.error = errText(e).slice(0, 2000);
     c.paused = true;
     save();
+    void reportError(c);
   } finally {
     driving.delete(c.number);
     broadcast({ type: 'board' });
@@ -858,6 +859,7 @@ export async function drive(n: number) {
   const c = card(n);
   c.paused = false;
   c.error = null;
+  clearError(c);
   try {
     // A stage can stop the card (waiting) or the owner can pause it while the stage runs: check after each one.
     const held = () => !!c.waiting || !!c.paused;
@@ -874,6 +876,7 @@ export async function drive(n: number) {
     }
   } catch (e) {
     c.error = errText(e).slice(0, 2000);
+    void reportError(c);
     emit(n, { kind: 'error', text: c.error });
     record(c.lastAgent ?? 'factory', `Stopped on an error: ${c.error.split('\n')[0] ?? ''}`, {
       card: n,

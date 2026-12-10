@@ -11,6 +11,9 @@ export const DEFAULT_STATUS: Record<string, string> = {
   Verify: 'In review',
   Merge: 'In review',
   Done: 'Done',
+  // Not a station: a card stopped for the owner (a question, an approval, an error). Written only when the Project's
+  // Status has this option; otherwise the card keeps its station's.
+  Waiting: 'Blocked',
 };
 export interface IterationConfig {
   /** The Project's iteration field. */
@@ -36,6 +39,8 @@ export interface ProjectConfig {
 /** The iterative development template's Priority and Size fields, from the labels triage adds. */
 export const DEFAULT_RATINGS: Record<string, string> = { Priority: '{priority}', Size: '{size}' };
 const STATIONS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
+/** The Status keys factory.json may set: each station, and `Waiting` for a card stopped for the owner. */
+const STATUS_KEYS = [...STATIONS, 'Waiting'];
 /** The iterative development template's iteration field, set from Plan on: its Current iteration view shows a card
  * from the moment the crew takes it. */
 export const DEFAULT_ITERATION = { field: 'Iteration', from: 'Plan' };
@@ -52,7 +57,7 @@ export function checkProject(raw: unknown): { errors: Record<string, string>; pr
   const status = { ...DEFAULT_STATUS };
   if (p.status && typeof p.status === 'object')
     for (const [k, v] of Object.entries(p.status as Record<string, unknown>)) {
-      if (!STATIONS.includes(k)) errors[`status.${k}`] = `Not a station: use ${STATIONS.join(', ')}.`;
+      if (!STATUS_KEYS.includes(k)) errors[`status.${k}`] = `Not a station: use ${STATUS_KEYS.join(', ')}.`;
       else if (typeof v === 'string' && v.trim()) status[k] = v.trim();
     }
   const fields: Record<string, string> = {};
@@ -86,6 +91,8 @@ export interface MirrorCard {
   /** From its labels: P0..P3 and XS..XL, or ''. */
   priority?: string;
   size?: string;
+  /** Stopped for the owner: a question, an approval or an error. */
+  waiting?: boolean;
   /** An epic or a feature that is not a card: it shows on the Project with a station from its stories, no iteration. */
   parent?: boolean;
 }
@@ -144,7 +151,7 @@ export function valuesFor(
       .replaceAll('{size}', c.size ?? '')
       .trim();
   const out: Record<string, string> = {};
-  const status = p.status[c.column];
+  const status = (c.waiting && p.status.Waiting) || p.status[c.column];
   if (status) out.Status = status;
   for (const [k, t] of Object.entries(p.ratings)) out[k] = fill(t);
   for (const [k, t] of Object.entries(p.fields)) out[k] = fill(t);
