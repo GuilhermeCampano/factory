@@ -39,6 +39,21 @@ export function storiesOf(epicText: string): Story[] | null {
   }));
 }
 
+export interface FeatureRow {
+  name: string;
+  stories: string[];
+  journey: string;
+}
+/** The epic's features table (optional): each feature's name, its story codes in order, and its journey. */
+export function featuresOf(epicText: string): FeatureRow[] {
+  const t = tableOf(sectionsOf(body(epicText)).Features ?? '');
+  if (!t) return [];
+  const col = (name: string) => t.head.findIndex((h) => h.toLowerCase() === name);
+  const [f, s, j] = ['feature', 'stories', 'journey'].map(col);
+  const cell = (r: string[], i: number | undefined) => (i != null && i >= 0 ? (r[i] ?? '').trim() : '');
+  return t.rows.map((r) => ({ name: cell(r, f), stories: codes(cell(r, s)), journey: cell(r, j) }));
+}
+
 /** The requirement ids an epic added or changed in the PRD (struck-through ones are left out). */
 export function requirementsOf(prdText: string, code: string): string[] {
   const req = sectionsOf(body(prdText)).Requirements ?? '';
@@ -95,6 +110,21 @@ export function readiness(d: Docs): string[] {
       gaps.push(`${x.code} serves ${r}, which the PRD does not have.`);
     for (const dep of x.depends.filter((c) => !known.has(c) && c.startsWith(`${code}-`)))
       gaps.push(`${x.code} depends on ${dep}, which is not a story of the epic.`);
+  }
+
+  // Each feature groups at least two of the epic's stories, none twice, and says the journey they make.
+  const inFeature = new Map<string, string>();
+  for (const f of featuresOf(d.epic)) {
+    const name = f.name || 'A feature';
+    if (f.stories.length < 2)
+      gaps.push(`${name} has fewer than two stories: a story that stands alone needs no feature.`);
+    if (!f.journey) gaps.push(`${name} has no journey.`);
+    for (const c of f.stories) {
+      if (!known.has(c)) gaps.push(`${name} lists ${c}, which is not a story of the epic.`);
+      const other = inFeature.get(c);
+      if (other) gaps.push(`${c} is in two features, ${other} and ${name}.`);
+      inFeature.set(c, name);
+    }
   }
 
   // Every UI story has its screens, once the UX step has run.

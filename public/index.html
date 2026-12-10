@@ -3257,6 +3257,11 @@
         padding: 24px;
         transform-origin: center;
       }
+      ul.features {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
       table.stories {
         width: 100%;
         border-collapse: collapse;
@@ -5572,6 +5577,16 @@
                           h('a', { href: `#/epic/${c.epic.number}` }, `#${c.epic.number} ${c.epic.title}`),
                         ]
                       : null,
+                    c.feature
+                      ? [
+                          ', in feature ',
+                          h(
+                            'a',
+                            { href: c.epic ? `#/epic/${c.epic.number}` : c.url },
+                            `#${c.feature.number} ${c.feature.title}`,
+                          ),
+                        ]
+                      : null,
                   )
                 : null,
               waits.length
@@ -5815,6 +5830,40 @@
           ),
         );
       }
+      // The epic's features: stories that only make sense together, each with its journey and how far it has got.
+      function featureList(d) {
+        const code = (n) => d.stories.find((x) => x.number === n)?.code || `#${n}`;
+        return h(
+          'div',
+          { class: 'stack', style: 'gap: 8px', id: 'features' },
+          h('h4', {}, 'Features'),
+          h(
+            'ul',
+            { class: 'stack features', style: 'gap: 12px' },
+            d.features.map((f) =>
+              h(
+                'li',
+                { class: 'slant plate stack', style: 'gap: 6px; padding: 12px 20px' },
+                h(
+                  'span',
+                  { style: 'display: flex; align-items: baseline; gap: 12px' },
+                  h('a', { class: 'grow', href: f.url, target: '_blank', rel: 'noopener' }, h('strong', {}, f.title)),
+                  h('span', { class: 'sub num' }, `${f.merged} of ${f.stories.length} merged`),
+                ),
+                h(
+                  'span',
+                  { class: 'bar', style: 'height: 6px' },
+                  h('i', {
+                    style: `width: ${f.stories.length ? (100 * f.merged) / f.stories.length : 0}%; background: var(--live)`,
+                  }),
+                ),
+                f.journey ? h('span', { class: 'sub' }, f.journey) : null,
+                h('span', { class: 'mono sub' }, f.stories.map(code).join(' → ')),
+              ),
+            ),
+          ),
+        );
+      }
       // Where the epic stands: a bar, where each story is, and the stories in the order they build. Redrawn on every board update.
       function epicProgress(d) {
         const done = d.stories.filter(merged).length;
@@ -5845,6 +5894,7 @@
                 .join(', '),
             ),
           ),
+          d.features?.length ? featureList(d) : null,
           h(
             'div',
             { class: 'stack', style: 'gap: 8px' },

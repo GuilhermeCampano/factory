@@ -18,5 +18,10 @@ Run `factory ready <slug>` first. Hand off only when it exits 0.
 4. Add each story as a sub-issue of the parent: `gh api repos/<owner>/<repo>/issues/<parent>/sub_issues -F
    sub_issue_id=<id>`, the id from `gh api repos/<owner>/<repo>/issues/<n> --jq .id`.
 5. If `factory.json` sets an `inboxLabel`, add it to each story.
-6. Write the issue numbers into the epic's stories table and `issue: '#<n>'` into its frontmatter, set `status:
+6. Create one issue per row of the epic's `## Features`, labelled `feature` in the same command (`gh issue create
+   --label feature`; the factory never builds a feature as a card), titled with the feature's name. Its body holds
+   `Part of epic #<parent>.`, a `Journey: <the journey sentence>` line and a `Stories: #<n>, #<m>` line with the story
+   issues in the journey's order (the board reads both lines). Do not add it as a sub-issue: a story keeps the epic as
+   its only parent.
+7. Write the issue numbers into the epic's stories and features tables and `issue: '#<n>'` into its frontmatter, set `status:
    ready`, mark Hand-off done, validate and commit.

@@ -7,7 +7,7 @@ import { move } from './transitions.js';
 import { auto, broadcast, emit, overBudget, save, state } from './state.js';
 import { busy } from './crew.js';
 import { cfg, sh } from './config.js';
-import { isEpic, isOwner, issues, refreshIssues } from './github.js';
+import { isEpic, isFeature, isOwner, issues, refreshIssues } from './github.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
 // ---------- the loop ----------
@@ -19,7 +19,11 @@ export function inboxCards() {
   return issues
     .filter(
       (i) =>
-        !state.cards[i.number] && !isEpic(i) && i.trusted && (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)),
+        !state.cards[i.number] &&
+        !isEpic(i) &&
+        !isFeature(i) &&
+        i.trusted &&
+        (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)),
     )
     .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
 }

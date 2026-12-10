@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { writeEpicExamples } from './fakes/examples.mjs';
 
-const { readiness, requirementsOf, screensOf, storiesOf } = await import('../dist/readiness.js');
+const { featuresOf, readiness, requirementsOf, screensOf, storiesOf } = await import('../dist/readiness.js');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-'));
 writeEpicExamples(dir);
@@ -68,6 +68,33 @@ test('each gap is named', () => {
     }),
     ['PAY-03 depends on PAY-09, which is not a story of the epic.'],
   );
+});
+
+test('a feature groups two or more of the epic stories, none twice, with its journey', () => {
+  assert.deepEqual(featuresOf(docs.epic), [
+    {
+      name: 'Payouts',
+      stories: ['PAY-03', 'PAY-04', 'PAY-05'],
+      journey: 'Two shop owners set a weekly schedule, each gets their share on Monday and reads the payout email',
+    },
+  ]);
+  const row = '| Payouts | #24 | PAY-03, PAY-04, PAY-05 |';
+  const gaps = (to, extra = '') =>
+    readiness({ ...docs, epic: docs.epic.replace(row, to).replace(/(\| Payouts \|[^\n]*\n)/, `$1${extra}`) });
+  assert.deepEqual(gaps('| Payouts | #24 | PAY-03 |'), [
+    'Payouts has fewer than two stories: a story that stands alone needs no feature.',
+  ]);
+  assert.deepEqual(gaps('| Payouts | #24 | PAY-03, PAY-08 |'), [
+    'Payouts lists PAY-08, which is not a story of the epic.',
+  ]);
+  assert.deepEqual(gaps(row, '| Refunds | #25 | PAY-02, PAY-05 | A buyer asks for a refund and gets it back |\n'), [
+    'PAY-05 is in two features, Payouts and Refunds.',
+  ]);
+  assert.deepEqual(readiness({ ...docs, epic: docs.epic.replace(/(PAY-05 \|) Two shop owners[^|]*\|/, '$1 |') }), [
+    'Payouts has no journey.',
+  ]);
+  // An epic without a features table has none to check.
+  assert.deepEqual(featuresOf(docs.epic.replace(/## Features[\s\S]*?(?=## Open questions)/, '')), []);
 });
 
 test('a skipped step needs its reason, and a skipped UX step asks for no screens', () => {
