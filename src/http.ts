@@ -11,6 +11,7 @@ import { boardView, cardView } from './views.js';
 import { runAgent } from './runner.js';
 import { drive, driving } from './pipeline.js';
 import { epics } from './github.js';
+import { epicDoc } from './epicdoc.js';
 import { loadError, read, tick } from './loop.js';
 
 export const HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`]);
@@ -61,25 +62,28 @@ export const routes: Record<string, Handler> = {
   // An epic's page: its stories, and the brief factory:idea wrote (docs/epics/<slug>.md, linked from the parent issue;
   // docs/ideas/ for older epics). The brief is read from the base checkout once its PR is merged, from the epic's branch before that.
   'GET /api/epic': async (req, res, n) => {
+    // A repo file: from the checkout, else from the first of `refs` that has it.
+    const readRepoFile = async (file: string, refs: string[]) => {
+      const abs = path.join(ROOT, file);
+      if (!path.relative(ROOT, abs).startsWith('..') && fs.existsSync(abs))
+        return { text: fs.readFileSync(abs, 'utf8'), ref: null };
+      for (const r of refs) {
+        const text = await sh('git', ['show', `${r}:${file}`]).catch(() => '');
+        if (text) return { text, ref: r.replace(/^origin\//, '') };
+      }
+      return { text: '', ref: null };
+    };
     const d = epics.find((x) => x.number === n);
     if (!d) return json(res, 404, { error: 'No such epic.' });
     const file = d.body.match(/docs\/(?:epics|ideas)\/[\w.-]+\.md/)?.[0];
-    let brief = '',
-      ref = cfg.base || 'main';
-    if (file && fs.existsSync(path.join(ROOT, file))) brief = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    else if (file)
-      for (const r of ['epic', 'idea'].flatMap((k) => [
-        `origin/${k}/${path.basename(file, '.md')}`,
-        `${k}/${path.basename(file, '.md')}`,
-      ])) {
-        brief = await sh('git', ['show', `${r}:${file}`]).catch(() => '');
-        if (brief) {
-          ref = r.replace(/^origin\//, '');
-          break;
-        }
-      }
-    const blob = `https://github.com/${cfg.repo}/blob/${ref}/`;
-    json(res, 200, { ...d, brief, file: file || null, blob, briefUrl: file && brief ? blob + file : null });
+    const base = file ? path.basename(file, '.md') : '';
+    // The brief may still be on the idea's branch when its PR is not merged.
+    const refs = ['epic', 'idea'].flatMap((k) => [`origin/${k}/${base}`, `${k}/${base}`]);
+    const { text: brief, ref } = file ? await readRepoFile(file, refs) : { text: '', ref: null };
+    const blob = `https://github.com/${cfg.repo}/blob/${ref || cfg.base || 'main'}/`;
+    const doc =
+      file && brief ? await epicDoc(brief, file, async (f) => (await readRepoFile(f, ref ? [ref] : refs)).text) : null;
+    json(res, 200, { ...d, brief, doc, file: file || null, blob, briefUrl: file && brief ? blob + file : null });
   },
   'GET /api/evidence': (req, res, n) => {
     const e = readEvidence(n);

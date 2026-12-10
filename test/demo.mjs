@@ -5,6 +5,7 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeEpicExamples } from './fakes/examples.mjs';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-demo-'));
 fs.rmSync(root, { recursive: true, force: true });
 const proj = path.join(root, 'proj'),
@@ -161,9 +162,12 @@ fs.writeFileSync(
     excerpts: [],
   }),
 );
+// PAY is a v1 epic whose doc links its forge brief, PRD, EXPERIENCE and architecture (the docs/format examples);
+// BOOK has a brief from before v1, with every section in one file.
+writeEpicExamples(proj);
 fs.writeFileSync(
-  path.join(proj, 'docs/epics/pay.md'),
-  `# Payments\n\nIdea: Sellers get paid on time.\n\n## Brief\n\nSellers wait a month for their money. A shop with two owners splits payouts by hand.\n\n## Screens\n\n- [Checkout](https://example.com/mock) - ready, paying, declined, paid\n\n## Architecture\n\n\`\`\`mermaid\nflowchart LR\n  Checkout --> API[Payments API]\n  API --> Stripe\n  API --> Ledger[(Ledger)]\n\`\`\`\n\n## Stories\n\nPAY-01 to PAY-04.\n\n## Decisions\n\n- Weekly payouts.\n`,
+  path.join(proj, 'docs/epics/book.md'),
+  `# Online bookstore\n\nIdea: Readers find and buy a book in two minutes.\n\n## Brief\n\nThe shop sells by phone today. Readers want to browse and pay online.\n\n## Screens\n\n- [Catalogue](https://example.com/mock) - loading, empty, results\n\n## Architecture\n\n\`\`\`mermaid\nflowchart LR\n  Web --> API[Catalogue API]\n  API --> DB[(Books)]\n\`\`\`\n\n## Stories\n\nBOOK-01 to BOOK-03.\n\n## Decisions\n\n- Card payments only at first.\n`,
 );
 // The loop's one GraphQL query (src/snapshot.ts): the issues page, no replies on stops, and every PR open and green.
 const nodes = issues.map((i) => ({

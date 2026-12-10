@@ -2350,6 +2350,82 @@
           flex-wrap: wrap;
         }
       }
+
+      /* ---------- the epic page ---------- */
+      .ephead {
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 16px 24px;
+        flex-wrap: wrap;
+      }
+      .emeta {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        text-align: right;
+      }
+      .etabs {
+        flex-wrap: wrap;
+      }
+      .etabs .tb {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .etabs .tb .count {
+        min-width: 20px;
+        height: 20px;
+        font-size: 11px;
+      }
+      .etabs .tb[aria-selected='true'] .count {
+        background: var(--onselsub);
+        color: var(--sel);
+      }
+      .parthead {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      table.stories {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      table.stories th {
+        text-align: left;
+        font-size: 13px;
+        color: var(--sub2);
+        font-weight: 700;
+        padding: 0 12px 8px 0;
+      }
+      table.stories td {
+        padding: 10px 12px 10px 0;
+        border-top: 1px solid var(--well2);
+        vertical-align: middle;
+      }
+      table.stories .tabc {
+        display: inline-block;
+      }
+      table.stories a {
+        color: inherit;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      table.stories a:hover {
+        text-decoration: underline;
+      }
+      @media (max-width: 720px) {
+        .emeta {
+          text-align: left;
+          flex-wrap: wrap;
+        }
+        table.stories th:nth-child(n + 3),
+        table.stories td:nth-child(n + 3) {
+          display: none;
+        }
+      }
       /* Narrower screens: the help line gets the whole bar */
       @media (max-width: 1100px) {
         .keys > span:not(.helpline) {
@@ -2601,6 +2677,12 @@
         copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
         ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
         wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/><path d="M3 3l18 18"/>',
+        doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+        screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+        nodes:
+          '<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="8.5" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v2.5h11V9M12 11.5V15"/>',
+        list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+        check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
         repo: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 4.5-6 3.5-11 7.8"/>',
       };
       function ic(name, size = 22, w = 2.2) {
@@ -3052,13 +3134,15 @@
             ? [k('R', 'Try again'), k('M', 'Menu')]
             : st === 'empty'
               ? [k('N', 'New issue'), k('M', 'Menu')]
-              : [
-                  k('←↑↓→', 'Move'),
-                  k('Enter', 'Open'),
-                  pageKey ? k('Esc', 'Back') : null,
-                  k('M', 'Menu'),
-                  k('?', 'Keys'),
-                ]
+              : pageKey?.startsWith('#/epic/')
+                ? [k('←→', 'Tabs'), k('Esc', 'All epics'), k('M', 'Menu')]
+                : [
+                    k('←↑↓→', 'Move'),
+                    k('Enter', 'Open'),
+                    pageKey ? k('Esc', 'Back') : null,
+                    k('M', 'Menu'),
+                    k('?', 'Keys'),
+                  ]
           ).filter(Boolean),
         );
       }
@@ -3216,6 +3300,7 @@
           location.hash = pageKey.startsWith('#/epic/') ? '#/epics' : '#/';
           return;
         }
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pageKey?.startsWith('#/epic/')) return; // they switch tabs
         const here = $(`nav-${cur}`),
           dir = DIRS[e.key];
         if (dir) {
@@ -3838,7 +3923,13 @@
               ),
             );
           } else if (/^#+\s/.test(l)) out.push(h('h4', {}, inline(l.replace(/^#+\s*/, ''))));
-          else if (l.trim()) out.push(h('p', {}, inline(l)));
+          else if (l.trim()) {
+            // A paragraph runs over soft-wrapped lines, up to a blank line, the next block or a `Field:` line.
+            const para = [l];
+            const ends = (x) => !x.trim() || /^\s*([-*|#>]|\d+\.\s|`{3})/.test(x) || /^[A-Z][\w ]{0,30}:\s/.test(x);
+            while (i + 1 < lines.length && !ends(lines[i + 1])) para.push(lines[++i]);
+            out.push(h('p', {}, inline(para.map((x) => x.trim()).join(' '))));
+          }
         }
         return h('div', { class: 'md' }, out);
       }
@@ -4633,6 +4724,74 @@
         );
       }
 
+      // ---------- an epic's page: its product brief, UX, architecture, stories and decisions, in tabs ----------
+      const EPIC_STATUS = {
+        forging: 'Forging the idea',
+        prd: 'Writing the PRD',
+        ux: 'Designing the UX',
+        mockups: 'Making the mockups',
+        architecture: 'Deciding the architecture',
+        stories: 'Splitting into stories',
+        ready: 'Stories created',
+        building: 'Building',
+        done: 'Done',
+        dropped: 'Dropped',
+      };
+      // A story's station, as a chip: merged, waiting on you, or where it is.
+      function stationChip(x) {
+        const c = board.cards.find((k) => k.number === x.number);
+        if (merged(x)) return h('span', { class: 'tabc merged' }, 'Merged');
+        if (c && onDesk(c))
+          return h('span', { class: 'tabc you' }, c.stage === 'merge' ? 'Merge it' : c.waiting?.title || 'Your turn');
+        if (x.column === 'Inbox')
+          return h(
+            'span',
+            { class: 'sub' },
+            x.waitsFor?.length ? `Waits for ${x.waitsFor.map((n) => codeOf(n)).join(', ')}` : 'Not started',
+          );
+        return h('span', { class: 'tabc' }, x.column);
+      }
+      const codeOf = (n) => board.cards.find((k) => k.number === n)?.code || `#${n}`;
+      // The stories as a graph: each arrow goes from a story to one that needs it first, coloured by where each is.
+      function depGraph(stories) {
+        const v = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+        const id = (n) => `s${n}`;
+        const label = (x) => `${x.code || `#${x.number}`} ${x.title}`.replace(/["<>]/g, "'");
+        const kind = (x) => {
+          const c = board.cards.find((k) => k.number === x.number);
+          return merged(x) ? 'done' : c && onDesk(c) ? 'you' : x.column === 'Inbox' ? 'todo' : 'now';
+        };
+        const lines = ['flowchart LR'];
+        for (const x of stories) lines.push(`  ${id(x.number)}["${label(x)}"]:::${kind(x)}`);
+        for (const x of stories)
+          for (const d of x.dependsOn || [])
+            if (stories.some((y) => y.number === d)) lines.push(`  ${id(d)} --> ${id(x.number)}`);
+        lines.push(
+          `  classDef done fill:${v('--well')},stroke:${v('--live')},color:${v('--ink')}`,
+          `  classDef now fill:${v('--sel')},stroke:${v('--sel')},color:${v('--onsel')}`,
+          `  classDef you fill:${v('--redbg')},stroke:${v('--red')},color:${v('--ink')}`,
+          `  classDef todo fill:${v('--card')},stroke:${v('--well2')},color:${v('--ink')}`,
+        );
+        const src = lines.join('\n');
+        return h(
+          'pre',
+          { class: 'mermaid', 'data-graph': src, 'aria-label': 'The stories and what each needs first' },
+          src,
+        );
+      }
+      // A table row of the epic doc's Stories table, by code: what it serves.
+      function servesOf(table, code) {
+        const row = String(table || '')
+          .split('\n')
+          .find((l) => code && l.includes(`| ${code} |`));
+        if (!row) return '';
+        const head = String(table)
+          .split('\n')
+          .find((l) => /^\s*\|/.test(l))
+          .split('|')
+          .map((x) => x.trim());
+        return row.split('|').map((x) => x.trim())[head.indexOf('Serves')] || '';
+      }
       async function epicPage(n) {
         const d = await api(`/api/epic?n=${n}`).catch(() => null);
         if (!d)
@@ -4647,86 +4806,223 @@
               h('p', { class: 'lede' }, 'It is closed, or its issue is not labelled epic.'),
             ),
           );
-        const s = sections(d.brief),
-          said = d.brief.match(/^Idea:\s*(.+)$/m)?.[1],
-          status = d.brief.match(/^Status:\s*(.+)$/m)?.[1];
-        const mocks = [...(s.Screens || '').matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map((m) => [m[1], m[2]]);
-        // The brief's sections, in tabs. A section the skill doesn't name joins the Brief tab.
-        const known = ['Screens', 'Architecture', 'Data and contracts', 'Stories', 'Decisions', 'Open questions'];
+        const v1 = !!d.doc?.format;
+        const s = d.doc?.sections || sections(d.brief),
+          said = v1 ? s.Idea : d.brief.match(/^Idea:\s*(.+)$/m)?.[1],
+          status = v1 ? EPIC_STATUS[d.doc.meta.status] || d.doc.meta.status : d.brief.match(/^Status:\s*(.+)$/m)?.[1];
+        const live = board.epics?.find((x) => x.number === n) || d;
+        // Mockup links: the Mockups step's (v1), or every link in the Screens section (before v1).
+        const mocks = v1
+          ? d.doc.mockups.map((m) => [m.label, m.url])
+          : [...(s.Screens || '').matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map((m) => [m[1], m[2]]);
         const part = (k, title = k) =>
           s[k] ? h('section', { class: 'stack', style: 'gap: 12px' }, h('h3', {}, title), md(s[k])) : null;
+        // A part of a living doc the epic links to, with a link to it on GitHub.
+        const linked = (p) => {
+          const [first = '', ...rest] = p.text.split('\n');
+          const title = /^#+\s/.test(first) ? first.replace(/^#+\s*/, '') : '';
+          return h(
+            'section',
+            { class: 'stack', style: 'gap: 12px' },
+            h(
+              'div',
+              { class: 'parthead' },
+              h('h3', {}, title || p.file),
+              h(
+                'a',
+                {
+                  class: 'link sub',
+                  href: `${d.blob}${p.file}${p.anchor ? `#${p.anchor}` : ''}`,
+                  target: '_blank',
+                  rel: 'noopener',
+                },
+                `${p.file.split('/').pop()} ↗`,
+              ),
+            ),
+            md((title ? rest : [first, ...rest]).join('\n').trim()),
+          );
+        };
+        const known = [
+          'Idea',
+          'Steps',
+          'Screens',
+          'Architecture',
+          'Data and contracts',
+          'Stories',
+          'Decisions',
+          'Open questions',
+        ];
+        const mockList = mocks.length
+          ? h(
+              'section',
+              { class: 'stack', style: 'gap: 12px' },
+              h('h3', {}, 'Mockups'),
+              h(
+                'div',
+                { class: 'mocks' },
+                mocks.map(([t, u]) =>
+                  bl(h('a', { class: 'btn two', href: u, target: '_blank', rel: 'noopener' }, `${t} ↗`)),
+                ),
+              ),
+            )
+          : null;
+        const storyRows = () =>
+          h(
+            'section',
+            { class: 'stack', style: 'gap: 12px' },
+            h('h3', {}, 'The stories and where each is'),
+            live.stories.length
+              ? h(
+                  'table',
+                  { class: 'stories' },
+                  h(
+                    'thead',
+                    {},
+                    h(
+                      'tr',
+                      {},
+                      ['Story', 'Station', 'Needs first', v1 ? 'Serves' : null]
+                        .filter(Boolean)
+                        .map((x) => h('th', { scope: 'col' }, x)),
+                    ),
+                  ),
+                  h(
+                    'tbody',
+                    {},
+                    live.stories.map((x) =>
+                      h(
+                        'tr',
+                        {},
+                        h(
+                          'td',
+                          {},
+                          h(
+                            'a',
+                            { href: `#/card/${x.number}` },
+                            x.code ? h('span', { class: 'ticket', style: 'margin-right: 8px' }, x.code) : null,
+                            x.title,
+                          ),
+                        ),
+                        h('td', {}, stationChip(x)),
+                        h('td', { class: 'sub' }, (x.dependsOn || []).map(codeOf).join(', ') || '—'),
+                        v1 ? h('td', { class: 'sub' }, servesOf(s.Stories, x.code) || '—') : null,
+                      ),
+                    ),
+                  ),
+                )
+              : h('p', { class: 'sub' }, 'No stories yet: they appear here once the idea’s last step creates them.'),
+            live.stories.length > 1 ? h('h3', {}, 'What each story needs first') : null,
+            live.stories.length > 1 ? depGraph(live.stories) : null,
+          );
         const pages = [
           [
             'brief',
-            'Brief',
-            () => [
-              part('Brief', 'The problem, success and scope'),
-              ...Object.keys(s)
-                .filter((k) => k !== 'Brief' && !known.includes(k))
-                .map((k) => part(k)),
-            ],
+            'doc',
+            'Product brief',
+            v1
+              ? () => d.doc.brief.map(linked)
+              : () => [
+                  part('Brief', 'The problem, success and scope'),
+                  ...Object.keys(s)
+                    .filter((k) => k !== 'Brief' && !known.includes(k))
+                    .map((k) => part(k)),
+                ],
           ],
           [
-            'screens',
-            'Screens',
-            () => [
-              mocks.length
-                ? h(
-                    'section',
-                    { class: 'stack', style: 'gap: 12px' },
-                    h('h3', {}, 'Mockups'),
-                    h(
-                      'div',
-                      { class: 'mocks' },
-                      mocks.map(([t, u]) =>
-                        bl(h('a', { class: 'btn two', href: u, target: '_blank', rel: 'noopener' }, `${t} ↗`)),
-                      ),
-                    ),
-                  )
-                : null,
-              part('Screens', 'The screens and their states'),
-            ],
+            'ux',
+            'screen',
+            'UX',
+            v1
+              ? () => [mockList, ...d.doc.ux.map(linked)]
+              : () => [mockList, part('Screens', 'The screens and their states')],
+            mocks.length,
           ],
-          ['arch', 'Architecture', () => [part('Architecture', 'How it fits together'), part('Data and contracts')]],
-          ['stories', 'Stories', () => [part('Stories', 'The stories as planned')]],
-          ['decisions', 'Decisions', () => [part('Decisions', 'What the owner decided'), part('Open questions')]],
+          [
+            'arch',
+            'nodes',
+            'Architecture',
+            v1
+              ? () => d.doc.arch.map(linked)
+              : () => [part('Architecture', 'How it fits together'), part('Data and contracts')],
+          ],
+          [
+            'stories',
+            'list',
+            'Stories',
+            () => [storyRows(), v1 ? null : part('Stories', 'The stories as planned')],
+            live.stories.length,
+          ],
+          [
+            'decisions',
+            'check',
+            'Decisions',
+            () => [part('Decisions', 'What the owner decided'), part('Open questions')],
+            (s.Decisions || '').split('\n').filter((l) => /^\s*-\s/.test(l)).length,
+          ],
         ]
-          .map(([id, label, draw]) => [id, label, () => draw().filter(Boolean)])
-          .filter(([, , draw]) => draw().length);
-        if (!pages.some(([id]) => id === tab)) tab = pages[0]?.[0];
+          .map(([id, icon, label, draw, count]) => [id, icon, label, () => draw().filter(Boolean), count])
+          .filter(([id, , , draw]) => id === 'stories' || draw().length);
+        if (!pages.some(([id]) => id === tab)) tab = pages[0][0];
         const body = h('div', { class: 'pdoc' });
         // Links in the brief to files in the repo open on GitHub; diagrams draw once the tab is on the page.
         const draw = () => {
-          const el = h('div', { class: 'stack', style: 'gap: 32px' }, pages.find(([id]) => id === tab)[2]());
+          const el = h('div', { class: 'stack', style: 'gap: 32px' }, pages.find(([id]) => id === tab)[3]());
           el.querySelectorAll('a[href]').forEach((a) => {
             if (!/^(https?:|#|\/)/.test(a.getAttribute('href')))
-              a.href = d.blob + a.getAttribute('href').replace(/^\.\//, '');
+              a.href =
+                d.blob + (d.file ? d.file.replace(/[^/]+$/, '') : '') + a.getAttribute('href').replace(/^\.\//, '');
           });
           queueMicrotask(() => drawDiagrams(el));
           return el;
         };
-        if (pages.length) body.append(draw());
+        body.append(draw());
+        const tabs = tabsEl(
+          pages.map(([id, icon, label, , count]) => [
+            id,
+            [ic(icon, 18), label, count ? h('span', { class: 'count' }, count) : null],
+          ]),
+          body,
+          draw,
+        );
+        tabs.classList.add('etabs');
         return h(
           'div',
           { class: 'pagein' },
           h(
             'div',
-            { class: 'phead' },
-            backLink('#/epics', 'All epics'),
+            { class: 'phead ephead' },
             h(
-              'h2',
-              {},
-              d.code ? h('span', { class: 'ticket', style: 'margin-right: 8px' }, d.code) : null,
-              h('span', { class: 'soft' }, `#${d.number} `),
-              d.title,
+              'div',
+              { class: 'grow', style: 'min-width: 0' },
+              backLink('#/epics', 'All epics'),
+              h(
+                'h2',
+                {},
+                d.code ? h('span', { class: 'ticket', style: 'margin-right: 8px' }, d.code) : null,
+                d.title,
+                h('span', { class: 'soft' }, ` #${d.number}`),
+              ),
+              said ? h('p', { class: 'lede' }, `“${said.trim()}”`) : null,
             ),
-            said ? h('p', { class: 'lede' }, `“${said}”`) : null,
             h(
-              'p',
-              { class: 'sub plinks' },
-              status ? h('span', {}, h('strong', {}, 'Status: '), status) : null,
-              h('a', { href: d.url, target: '_blank', rel: 'noopener' }, 'The issue ↗'),
-              d.briefUrl ? h('a', { href: d.briefUrl, target: '_blank', rel: 'noopener' }, 'The brief ↗') : null,
+              'div',
+              { class: 'emeta' },
+              h(
+                'div',
+                {},
+                status ? h('strong', { style: 'display: block' }, status) : null,
+                h('a', { class: 'link sub', href: d.url, target: '_blank', rel: 'noopener' }, 'The issue ↗'),
+              ),
+              d.briefUrl
+                ? bl(
+                    h(
+                      'a',
+                      { class: 'btn two', href: d.briefUrl, target: '_blank', rel: 'noopener' },
+                      ic('ext', 18),
+                      'The brief on GitHub',
+                    ),
+                  )
+                : null,
             ),
           ),
           h(
@@ -4735,15 +5031,9 @@
             h(
               'div',
               { class: 'stack', style: 'gap: 24px; min-width: 0' },
-              pages.length
-                ? [
-                    tabsEl(
-                      pages.map(([id, label]) => [id, label]),
-                      body,
-                      draw,
-                    ),
-                    body,
-                  ]
+              tabs,
+              d.brief
+                ? body
                 : h(
                     'div',
                     { class: 'stack', style: 'gap: 12px' },
@@ -4755,13 +5045,10 @@
                         : 'This epic has no brief: factory:idea writes one in docs/epics/ and links it from the issue.',
                     ),
                     d.body ? md(d.body) : null,
+                    body,
                   ),
             ),
-            h(
-              'aside',
-              { class: 'pside', 'aria-label': 'Progress' },
-              epicProgress(board.epics?.find((x) => x.number === n) || d),
-            ),
+            h('aside', { class: 'pside', 'aria-label': 'Progress' }, epicProgress(live)),
           ),
         );
       }
@@ -5050,7 +5337,16 @@
           e.preventDefault();
           openMenu();
         } else if (k === 't') toggleTheme();
-        else if (k === 'r' && board?.loadError && !pageKey) retry();
+        else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pageKey?.startsWith('#/epic/')) {
+          const tbs = [...document.querySelectorAll('#page .etabs .tb')],
+            i = tbs.findIndex((b) => b.getAttribute('aria-selected') === 'true');
+          const next = tbs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tbs.length) % tbs.length];
+          if (next) {
+            e.preventDefault();
+            next.click();
+            next.focus();
+          }
+        } else if (k === 'r' && board?.loadError && !pageKey) retry();
         else if (k === 'n' && board && boardState() === 'empty' && !pageKey)
           window.open(newIssueUrl(), '_blank', 'noopener');
       });
