@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { spendBySetting, estimate, sayEstimate, PRICE } = await import('../dist/costs.js');
+const { spendBySetting, estimate, sayEstimate, weight, PRICES } = await import('../dist/costs.js');
 
 const current = { builder: { model: 'sonnet', effort: 'medium' }, reviewer: { model: 'opus', effort: 'high' } };
 const timelines = [
@@ -42,7 +42,7 @@ test('a new model is priced from past stories on it, else from the models’ pri
 
   const [scaled] = estimate(s, current, { builder: { model: 'opus', effort: 'medium' } });
   assert.equal(scaled.basis, 'price');
-  assert.equal(scaled.next, (1 * PRICE.opus) / PRICE.sonnet);
+  assert.equal(scaled.next, (1 * weight('opus')) / weight('sonnet'));
   assert.equal(sayEstimate([scaled]), 'About $1.00 more per story, from 2 past stories');
 
   const [cheaper] = estimate(s, current, { reviewer: { model: 'sonnet', effort: 'high' } });
@@ -69,4 +69,11 @@ test('two changes add up', () => {
     reviewer: { model: 'sonnet', effort: 'high' },
   });
   assert.equal(sayEstimate(lines), 'About $1.75 more per story, from 1 past story');
+});
+
+test('the price table has input and output for every model Settings offers', () => {
+  for (const m of ['opus', 'sonnet', 'haiku']) {
+    assert.ok(PRICES[m].input > 0 && PRICES[m].output > PRICES[m].input, m);
+  }
+  assert.equal(weight('gpt'), undefined);
 });

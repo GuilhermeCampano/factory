@@ -31,9 +31,21 @@ export interface Line {
   stories: number;
 }
 
-/** Dollars per million input tokens (Claude Opus 5.5, Sonnet 5.5, Haiku 5.5). Output is five times input for each, so
- *  the ratio of two models' prices is the ratio of what the same work costs on them. */
-export const PRICE: Record<string, number> = { opus: 4, sonnet: 2, haiku: 0.1 };
+/** Dollars per million tokens for the models an agent can use, from Anthropic's pricing page (checked 2026-12-10):
+ *  https://platform.claude.com/docs/en/about-claude/pricing. Update this table when the prices change. Haiku is its
+ *  price for prompts up to 100,000 tokens. */
+export const PRICES: Record<string, { model: string; input: number; output: number; cacheRead: number }> = {
+  opus: { model: 'Claude Opus 5.5', input: 4, output: 20, cacheRead: 0.2 },
+  sonnet: { model: 'Claude Sonnet 5.5', input: 2, output: 10, cacheRead: 0.1 },
+  haiku: { model: 'Claude Haiku 5.5', input: 0.1, output: 0.5, cacheRead: 0.01 },
+};
+export const PRICES_SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing';
+/** How much the same work costs on a model, relative to the others. The stage logs keep one token total per session,
+ *  not input and output apart, so this weighs output at a quarter of the tokens, about what an agent session writes. */
+export const weight = (model: string): number | undefined => {
+  const p = PRICES[model];
+  return p && 0.75 * p.input + 0.25 * p.output;
+};
 
 const key = (s: Setting) => `${s.model}/${s.effort}`;
 
@@ -76,8 +88,8 @@ export function estimate(
     const had = spend[agent]?.[key(from)];
     const seen = spend[agent]?.[key(to)];
     const now = had ? had.usd : null;
-    const was = PRICE[from.model],
-      will = PRICE[to.model];
+    const was = weight(from.model),
+      will = weight(to.model);
     if (seen) {
       lines.push({ agent, from, to, now, next: seen.usd, basis: 'runs', stories: seen.stories });
     } else if (had && from.effort === to.effort && was && will) {
