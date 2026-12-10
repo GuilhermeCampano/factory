@@ -344,7 +344,9 @@ async function runDeploy(t: Target, d: Deploy) {
     (state.envs ??= {})[envKey(t.id, d.env)] = { sha: d.sha, at: d.end, deployId: d.id };
     logLine(d, `\nDeployed ${d.sha} to ${t.name} ${d.env}.`);
     record('factory', `Deployed ${short(d.sha)} to ${t.name} ${d.env}.`, { kind: 'deploy' });
+    running.delete(t.id); // done: the next deploy needn't wait for the GitHub writes below
     save();
+    broadcast({ type: 'deploy' });
     await shippedOnGitHub(t, d, shipped);
   } catch (e) {
     const now = d.steps.findIndex((s) => s.status === 'now');
@@ -355,7 +357,7 @@ async function runDeploy(t: Target, d: Deploy) {
     logLine(d, `\nFailed: ${d.reason}`);
     record('factory', `The deploy of ${short(d.sha)} to ${t.name} ${d.env} failed: ${d.reason}`, { kind: 'error' });
   } finally {
-    running.delete(t.id);
+    if (running.get(t.id) === d) running.delete(t.id);
     save();
     broadcast({ type: 'deploy' });
     broadcast({ type: 'board' });

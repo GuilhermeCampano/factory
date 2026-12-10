@@ -272,6 +272,7 @@ test('a deploy marks the cards it took as shipped, on the board and on their iss
   const go = async (env) => {
     const plan = await f.api('GET', `/api/deploy/plan?target=api&env=${env}`);
     const r = await f.api('POST', '/api/deploy', { target: 'api', env, sha: plan.source, confirm: true });
+    assert.ok(r.id, `the ${env} deploy was refused: ${JSON.stringify(r)}`);
     return ended(f, r.id);
   };
   await go('staging');

@@ -13,8 +13,12 @@ export async function start() {
   serve();
   // After a restart: a stop whose comment or label may not have reached GitHub is posted (once), and a card whose agent
   // was cut off resumes that agent's session, with Auto on or off.
+  // The stops are posted side by side: each card's comment and label are its own, and one after another took
+  // over 30 s for 10 stops on a busy CI runner.
+  const posts = [];
   for (const c of Object.values(state.cards)) {
-    if (c.waiting) await postStop(c).catch((e: unknown) => console.error(`#${String(c.number)}:`, e));
+    if (c.waiting) posts.push(postStop(c).catch((e: unknown) => console.error(`#${String(c.number)}:`, e)));
     else if (c.running && !c.paused) void drive(c.number);
   }
+  await Promise.all(posts);
 }
