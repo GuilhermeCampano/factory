@@ -25,6 +25,8 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'review', to: 'done', when: 'the owner merged the PR early' },
   { from: 'verify', to: 'done', when: 'the owner merged the PR early' },
   { from: 'handoff', to: 'done', when: 'the owner merged the PR early' },
+  // A handed-over PR fails a required check or conflicts with the base (src/cifix.ts): a fix round, then review again.
+  { from: 'merge', to: 'review', when: 'CI failed or the base conflicts: fix pushed' },
   // The epic's plan changed mid-flight (src/change.ts): the owner asked for the card to be planned again.
   { from: 'build', to: 'plan', when: 'the plan changed: plan it again' },
   { from: 'review', to: 'plan', when: 'the plan changed: plan it again' },

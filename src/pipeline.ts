@@ -255,7 +255,12 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   },
   async review(c) {
     if (c.answer) return ownerFix(c);
-    const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.`);
+    // After a CI fix only the new commits need a review: the rest passed an earlier round.
+    const only = c.reviewFrom
+      ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`
+      : '';
+    const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}`);
+    if (r) c.reviewFrom = undefined;
     if (!r) return;
     c.review = r.summary;
     const findings = numbered(r.findings || []);
@@ -405,6 +410,39 @@ function stageActivity(c: Card, was: Stage) {
 }
 
 export const driving = new Set<number>();
+
+/**
+ * A handed-over card whose PR fails a required check or conflicts with the base: a fix round for the Builder, then a
+ * review of only the commits since `head`, then verify and hand-off again.
+ */
+export async function ciFix(c: Card, items: string[], head: string) {
+  if (driving.has(c.number) || live.has(c.number)) return;
+  driving.add(c.number);
+  try {
+    const findings = numbered(
+      items.map((text) => ({ bucket: 'blocker', text })),
+      'C',
+    );
+    openRound(c, ['ci'], findings);
+    c.reviewFrom = head || undefined;
+    c.handoffRuns = []; // the branch changes: the hand-off workflows run again
+    // Back in Review first, so a stop in the fix round is answered there like any other review fix.
+    move(c, 'review');
+    record('factory', `Sent it back to the Builder: ${plural(items.length, 'CI problem')} on PR #${String(c.pr)}.`, {
+      card: c.number,
+    });
+    await fix(c, toFix(findings));
+    save();
+  } catch (e) {
+    c.error = errText(e).slice(0, 2000);
+    c.paused = true;
+    save();
+  } finally {
+    driving.delete(c.number);
+    broadcast({ type: 'board' });
+  }
+  if (c.stage === 'review' && !c.waiting && !c.paused) void drive(c.number);
+}
 export async function drive(n: number) {
   if (driving.has(n) || live.has(n)) return;
   driving.add(n);

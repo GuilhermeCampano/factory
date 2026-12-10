@@ -259,6 +259,14 @@
         }
       },
       "description": "GitHub Actions workflows the factory runs on the branch before hand-off, each when the change touches its paths"
+    },
+    "requiredChecks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "check names that must pass on a handed-over PR; a failing one sends it back to the Builder (default: every check)"
     }
   },
   "$defs": {

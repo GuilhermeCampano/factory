@@ -1,7 +1,8 @@
 // The loop: the Inbox order, and the tick that reads GitHub, releases answered stops and starts cards.
 import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
-import { STAGES, drive, driving, inMainCheckout } from './pipeline.js';
+import { STAGES, ciFix, drive, driving, inMainCheckout } from './pipeline.js';
+import { ciKey, ciProblems } from './cifix.js';
 import { answerStop } from './stops.js';
 import { move } from './transitions.js';
 import { auto, broadcast, emit, overBudget, save, state } from './state.js';
@@ -126,6 +127,21 @@ export async function tick() {
           : statuses.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k))
             ? 'passing'
             : 'pending';
+        // Handed over but red or conflicting: back to the Builder, once per head (src/cifix.ts). Only while Auto is on,
+        // as for any other agent work the owner didn't start.
+        const problems = ciProblems(pr, cfg.requiredChecks, cfg.base);
+        if (
+          auto &&
+          pr.state === 'OPEN' &&
+          c.stage === 'merge' &&
+          problems.length &&
+          !c.waiting &&
+          !c.paused &&
+          c.ciSent !== ciKey(pr, problems)
+        ) {
+          c.ciSent = ciKey(pr, problems);
+          void ciFix(c, problems, pr.head ?? '');
+        }
         if (pr.state === 'MERGED') {
           move(c, 'done');
           record('you', `Merged PR #${String(c.pr)}.`, { card: c.number, kind: 'decision' });

@@ -16,6 +16,8 @@ export interface Config {
   verify: CheckEntry[];
   /** A command the Verifier starts, or a stack the factory runs for it (src/devstack.ts). */
   devServer: DevServer;
+  /** Check names that must pass on a handed-over PR (default: every check). */
+  requiredChecks?: string[];
   /** What runs on the branch before the PR is handed over (src/workflows.ts). */
   handoff?: { workflows?: HandoffWorkflow[] };
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
@@ -172,6 +174,10 @@ export interface Card {
   changeSeen?: string;
   /** The plan changed after the branch had a PR: the next build brings that work to the new spec. */
   rebuild?: boolean;
+  /** After a CI fix: the head before it, so the Reviewer reviews only the commits since. */
+  reviewFrom?: string;
+  /** The PR head and problems last sent back to the Builder (src/cifix.ts), so one failing head starts one round. */
+  ciSent?: string;
   /** The hand-off workflows run for this card, the last run of each. */
   handoffRuns?: WorkflowResult[];
   /** The dev stack failed to start: a "retry" answer starts it again instead of going to the Builder. */
