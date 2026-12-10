@@ -113,6 +113,16 @@
       "exclusiveMinimum": 0,
       "description": "the most one card may spend, all its agents together; null for no cap"
     },
+    "persistentFacts": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "standing rules every build follows and its PR reports on, such as a visual check at set widths or a localisation rule"
+    },
+    "maxTasks": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the most tasks a spec may have before the Builder sends it back for slicing; default 12"
+    },
     "maxInFlight": {
       "type": ["integer", "null"],
       "minimum": 1,

@@ -36,6 +36,16 @@ import { describeStack, isStack, startStack, type Running } from './devstack.js'
 import { agentEnv } from './limits.js';
 import { runWorkflow } from './workflows.js';
 import { describeResults, workflowsFor } from './handoffs.js';
+import {
+  MAX_RESPECS,
+  respecNote,
+  rulesPrompt,
+  rulesSection,
+  sizeProblem,
+  unaddressed,
+  withRules,
+  type RuleNote,
+} from './buildgate.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 // ---------- the pipeline ----------
@@ -164,14 +174,51 @@ function sourcesFor(c: Card): string {
   return block ? `\n\n${block}` : '';
 }
 
+// The Builder refused the spec: back to the Planner with why, or to the owner once it has happened MAX_RESPECS times.
+async function sendBack(c: Card, why: string, findings: { text: string; where?: string }[] = []) {
+  c.respecs = (c.respecs ?? 0) + 1;
+  if (c.respecs > MAX_RESPECS)
+    return stop(c, 'spec sent back again', [
+      {
+        text: `The Builder has sent this spec back ${String(MAX_RESPECS)} times. Last time:\n\n${respecNote(why, findings)}\n\nReply with what to build, or edit the spec and reply "build".`,
+        options: [],
+      },
+    ]);
+  c.respec = respecNote(why, findings);
+  record('builder', `Sent the spec back to the Planner: ${why.split('\n')[0] ?? ''}`, { card: c.number });
+  move(c, 'plan');
+}
+// The PR's `## Repo rules` section, from the Builder's answer; a rule it did not account for is flagged for review.
+async function reportRules(c: Card, said: RuleNote[] = []) {
+  const rules = cfg.persistentFacts ?? [];
+  if (!rules.length || !c.pr) return;
+  const missing = unaddressed(rules, said);
+  if (missing.length)
+    record('builder', `Did not say how the change follows ${plural(missing.length, 'repo rule')}.`, {
+      card: c.number,
+    });
+  try {
+    const pr = String(c.pr);
+    const body = await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body');
+    await gh('pr', 'edit', pr, ...repo, '--body', withRules(body, rulesSection(rules, said)));
+  } catch (e) {
+    emit(c.number, { kind: 'progress', text: `could not add the repo rules to the PR: ${errText(e)}` });
+  }
+}
 export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   async plan(c) {
     await ensureWorktree(c);
-    const prompt = c.answer
-      ? `${ctx(c)} Job: replan. The owner answered:\n\n${c.answer}`
-      : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.${sourcesFor(c)}`;
-    let r = await runAgent(c, 'planner', prompt, { resume: c.answer ? c.sessions.planner : undefined });
+    // The Builder sent the spec back (too big, or wrong): the Planner fixes it in its own session.
+    const prompt = c.respec
+      ? `${ctx(c)} Job: respec. The Builder sent the spec back without building it:\n\n${c.respec}`
+      : c.answer
+        ? `${ctx(c)} Job: replan. The owner answered:\n\n${c.answer}`
+        : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.${sourcesFor(c)}`;
+    let r = await runAgent(c, 'planner', prompt, {
+      resume: c.answer || c.respec ? c.sessions.planner : undefined,
+    });
     c.answer = null;
+    if (r) c.respec = undefined;
     if (!r) return;
     // Stop policy: a low-impact plan whose only open points are ambiguities goes on with the recommended answers (the
     // spec already assumes them), posted as decisions taken. A contradiction, risk, scope or design question stops.
@@ -248,9 +295,16 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     move(c, 'build');
   },
   async build(c) {
+    // A spec too big to build whole goes back for slicing before any session starts (src/buildgate.ts).
+    if (!c.answer && !c.rebuild) {
+      const file = path.join(c.worktree, specPath(c));
+      const tasks = fs.existsSync(file) ? parseSpec(fs.readFileSync(file, 'utf8')).tasks.length : 0;
+      const tooBig = sizeProblem(tasks, cfg.maxTasks);
+      if (tooBig) return sendBack(c, tooBig);
+    }
     // Scoped setup the plan calls for (the code map names the paths), before the Builder needs it.
     await scopedSetup(c, codeMapPaths(c));
-    const verify = describe(checksOf(cfg.verify));
+    const verify = `${describe(checksOf(cfg.verify))}${rulesPrompt(cfg.persistentFacts ?? [])}`;
     const r = c.answer
       ? await runAgent(c, 'builder', `${ctx(c)} Job: answer. The owner answered:\n\n${c.answer}`, {
           resume: c.sessions.builder,
@@ -266,7 +320,15 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (!r) return;
     c.rebuild = false;
     if (r.pr) c.pr = r.pr;
+    // The spec is wrong or too big: the Planner's to fix, never patched around.
+    if (r.status === 'respec') return sendBack(c, r.summary, r.findings);
     if (r.status !== 'built' && r.status !== 'fixed') return stop(c, `build ${r.status}`, r.questions || []);
+    // The Builder's own review before the PR: what it patched, deferred or posted, as a round in the spec's Review log.
+    if (r.findings?.length) {
+      openRound(c, reviewersOf(r), numbered(r.findings));
+      await closeRound(c, 'the Builder patched its own findings before opening the PR');
+    }
+    await reportRules(c, r.rules);
     move(c, 'review');
   },
   async review(c) {
@@ -275,7 +337,11 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const only = c.reviewFrom
       ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`
       : '';
-    const r = await runAgent(c, 'reviewer', `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}`);
+    const r = await runAgent(
+      c,
+      'reviewer',
+      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${rulesPrompt(cfg.persistentFacts ?? [])}`,
+    );
     if (r) c.reviewFrom = undefined;
     if (!r) return;
     c.review = r.summary;

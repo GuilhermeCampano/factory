@@ -92,6 +92,14 @@ function writeSpec(prompt, answer, cwd) {
       answer.summary || 'A fake planner wrote it.',
       '',
       ...(answer.codeMap ? ['## Code map', ...answer.codeMap.map((p) => `- \`${p}\` – changed`), ''] : []),
+      // `tasks: n` writes n tasks, for the Builder's size gate.
+      ...(answer.tasks
+        ? [
+            '## Tasks',
+            ...Array.from({ length: answer.tasks }, (_, i) => `- [ ] ${i + 1} \`src/a.js\` – step ${i + 1} – why`),
+            '',
+          ]
+        : []),
       '## QA matrix',
       '- [ ] H1 it works → it works (check: unit)',
       '',

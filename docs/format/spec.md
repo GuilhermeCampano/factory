@@ -45,6 +45,7 @@ In this order. Optional sections are left out when empty, except where noted.
 | `## Deferred items` | when the code map touches an open one | one line per open item whose `where` file is in the code map: `- DW-<n> <what>: taken in, <how>` or `: left, <why>` ([deferred.md](deferred.md)) |
 | `## Assumptions` | no | the recommended answers the Planner assumed, each with the question it answers |
 | `## Decisions from the owner` | no | the owner's answers, added on a replan |
+| `## Spec change log` | no | one line per time the Builder sent the spec back: `- <YYYY-MM-DD> <the finding>: <what the Planner changed>` |
 | `## Review log` | after the first review | one `### Round <n> · <YYYY-MM-DD>` entry per review or fix round (below) |
 | `## Run result` | at hand-off | `Score:`, `PR:`, `Evidence:` and `Fix rounds:` lines |
 
