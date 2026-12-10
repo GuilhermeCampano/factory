@@ -51,6 +51,8 @@ else if (
   } else if (q.includes('issue(number: $n) { id }')) {
     const has = s.issues.some((i) => i.number === Number(v('n')));
     out({ data: { repository: { issue: has ? { id: `I_${v('n')}` } : null } } });
+  } else if (q.includes('workflows(first')) {
+    out({ data: { node: { workflows: { nodes: p.workflows ?? [] } } } });
   } else if (q.includes('addProjectV2ItemById')) {
     const id = `PVTI_${v('c')}`;
     p.items[id] ??= { content: v('c') };

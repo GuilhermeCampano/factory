@@ -155,3 +155,20 @@ export function mirrorChanges(
     return done[String(c.number)] === key ? [] : [{ number: c.number, values, key }];
   });
 }
+
+/** GitHub's built-in Project workflows that set Status on their own events (an item closed, a PR linked or merged,
+ * a review): while one is on, it and the mirror fight over Status. "Item added to project" is left out: it sets
+ * Backlog, which is what the mirror writes for the Inbox. */
+export const STATUS_WORKFLOWS = [
+  'Item closed',
+  'Item reopened',
+  'Pull request linked to issue',
+  'Pull request merged',
+  'Code changes requested',
+  'Code review approved',
+];
+/** The enabled workflows that fight the mirror, in GitHub's order. */
+export function fightingWorkflows(workflows: { name: string; enabled: boolean }[]): string[] {
+  const names = STATUS_WORKFLOWS.map((n) => n.toLowerCase());
+  return workflows.filter((w) => w.enabled && names.includes(w.name.toLowerCase())).map((w) => w.name);
+}

@@ -1,7 +1,15 @@
 // OPS-06: the board mirrored to a GitHub Project, one way: Status follows the station, text fields follow the card.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_STATUS, checkProject, iterationAt, iterationFor, mirrorChanges, valuesFor } from '../dist/mirror.js';
+import {
+  DEFAULT_STATUS,
+  checkProject,
+  fightingWorkflows,
+  iterationAt,
+  iterationFor,
+  mirrorChanges,
+  valuesFor,
+} from '../dist/mirror.js';
 import { factory } from './fakes/factory.mjs';
 
 test('the project setting is checked; the template’s Status options are the default', () => {
@@ -251,5 +259,41 @@ test('an iteration field named in factory.json must exist; the default one is qu
   assert.deepEqual(
     (await f.api('GET', '/api/activity?kind=error')).map((a) => a.text),
     ["Couldn't update the GitHub Project: The Project has no iteration field named Sprint."],
+  );
+});
+
+test('the Project’s own Status workflows are named once in Activity while they are on', async (t) => {
+  assert.deepEqual(
+    fightingWorkflows([
+      { name: 'Item added to project', enabled: true },
+      { name: 'Item closed', enabled: true },
+      { name: 'Pull request merged', enabled: false },
+      { name: 'Pull request linked to issue', enabled: true },
+      { name: 'Auto-archive items', enabled: true },
+    ]),
+    ['Item closed', 'Pull request linked to issue'],
+  );
+  const workflows = [
+    { name: 'Item closed', enabled: true },
+    { name: 'Pull request linked to issue', enabled: true },
+    { name: 'Auto-add to project', enabled: true },
+  ];
+  const f = await factory(
+    {},
+    {
+      config: { project: { owner: 'me', number: 9 } },
+      gh: { project: { owner: 'me', number: 9, id: 'PVT_9', fields, items: {}, workflows } },
+    },
+  );
+  t.after(f.close);
+  await f.api('POST', '/api/refresh');
+  await f.api('POST', '/api/refresh');
+  await f.eventually(() => f.ghState().project.items.PVTI_I_1?.Status === 'Backlog', 10000);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(
+    (await f.api('GET', '/api/activity?kind=error')).map((a) => a.text),
+    [
+      'GitHub Project me/9: turn off its workflows that set Status (Item closed, Pull request linked to issue). The board sets Status, and they move items back.',
+    ],
   );
 });

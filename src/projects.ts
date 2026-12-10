@@ -4,7 +4,14 @@
 import { record } from './activity.js';
 import { cfg } from './config.js';
 import { gh } from './github.js';
-import { checkProject, mirrorChanges, type Iteration, type MirrorCard, type ProjectConfig } from './mirror.js';
+import {
+  checkProject,
+  fightingWorkflows,
+  mirrorChanges,
+  type Iteration,
+  type MirrorCard,
+  type ProjectConfig,
+} from './mirror.js';
 import { save, state } from './state.js';
 import { errText } from './types.js';
 
@@ -51,7 +58,33 @@ async function projectMeta(p: ProjectConfig): Promise<Meta> {
     throw new Error(`No Project ${String(p.number)} for ${p.owner}, or gh can't read it (it needs the project scope).`);
   meta = { id: pr.id, fields: pr.fields.nodes.filter((f) => f.id) };
   metaKey = key;
+  await warnWorkflows(pr.id, key);
   return meta;
+}
+
+// Which Projects were already checked for workflows that set Status, so the warning is logged once per start.
+const checkedWorkflows = new Set<string>();
+/** Logs once when the Project's own Status workflows are on: they move items on GitHub's events, and the mirror
+ * writes over them at the card's next move, so Status flips between the two. Only a warning: the mirror still runs.
+ * A failure to read them (an older GitHub, a missing scope) is ignored. */
+async function warnWorkflows(id: string, key: string) {
+  if (checkedWorkflows.has(key)) return;
+  checkedWorkflows.add(key);
+  try {
+    const d = await graphql<{ node: { workflows: { nodes: { name: string; enabled: boolean }[] } } | null }>(
+      'query($id: ID!) { node(id: $id) { ... on ProjectV2 { workflows(first: 50) { nodes { name enabled } } } } }',
+      { id },
+    );
+    const on = fightingWorkflows(d.node?.workflows.nodes ?? []);
+    if (on.length)
+      record(
+        'factory',
+        `GitHub Project ${key}: turn off its workflows that set Status (${on.join(', ')}). The board sets Status, and they move items back.`,
+        { kind: 'error' },
+      );
+  } catch {
+    // Reading workflows is a courtesy check; the mirror works without it.
+  }
 }
 
 async function itemFor(m: Meta, n: number): Promise<string> {
