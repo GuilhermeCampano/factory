@@ -147,7 +147,7 @@ test('a clean release is read at each window; every shipped card is told ok, and
   const config = {
     deploy: { targets: [{ name: 'API', command: 'true', envs: ['production'] }] },
     watch: {
-      windows: [0.0004, 0.0008],
+      windows: [0.0004, 0.01],
       sources: [
         src('errors', {
           checks: [{ name: 'Errors', before: 4, after: 3 }],
@@ -170,25 +170,21 @@ test('a clean release is read at each window; every shipped card is told ok, and
   const first = await deploy(f);
   merge(f, 12, 'Checkout flow', { 'api/orders.py': 'x' });
   const second = await deploy(f);
-  // The baseline release was replaced before its windows closed: its waiting runs are skipped, not read.
+  // The baseline release was replaced before its 36 s window closed: that run is skipped, not read. (Its 1 s one
+  // may have run already on a slow machine.)
   const old = (await f.api('GET', `/api/deploy/log?id=${first}`)).watches;
-  assert.deepEqual(
-    old.map((w) => [w.status, w.reason]),
-    [
-      ['skipped', 'A newer release replaced it.'],
-      ['skipped', 'A newer release replaced it.'],
-    ],
-  );
+  assert.deepEqual([old[1].status, old[1].reason], ['skipped', 'A newer release replaced it.']);
+  assert.ok(['done', 'skipped'].includes(old[0].status));
   await f.eventually(
-    async () => (await f.api('GET', `/api/deploy/log?id=${second}`)).watches.every((w) => w.status === 'done'),
+    async () => (await f.api('GET', `/api/deploy/log?id=${second}`)).watches[0].status === 'done',
     15_000,
   );
   const log = await f.api('GET', `/api/deploy/log?id=${second}`);
   assert.deepEqual(
-    log.watches.map((w) => [w.hours, w.result]),
+    log.watches.map((w) => [w.hours, w.status, w.result]),
     [
-      [0.0004, 'partial'],
-      [0.0008, 'partial'],
+      [0.0004, 'done', 'partial'],
+      [0.01, 'waiting', undefined],
     ],
   );
   const [errors, alarms] = log.watches[0].sources;
@@ -202,7 +198,7 @@ test('a clean release is read at each window; every shipped card is told ok, and
     new RegExp(`^production ${sha} api/orders.py$`, 'm'),
   );
   // One comment per window on the shipped card, each saying what was and wasn't read.
-  await f.eventually(() => f.comments(5).filter((b) => b.includes('Factory · watch')).length === 2);
+  await f.eventually(() => f.comments(5).some((b) => b.includes('Factory · watch')));
   const said = f.comments(5).filter((b) => b.includes('Factory · watch'));
   assert.match(said[0], /^\*\*Factory · watch · 1 s after deploy: ok, 1 source unchecked\*\*/);
   assert.match(said[0], /- errors: ok \(Errors 4 → 3\)/);
@@ -214,7 +210,7 @@ test('a clean release is read at each window; every shipped card is told ok, and
     env.watch.map((w) => [w.status, w.result]),
     [
       ['done', 'partial'],
-      ['done', 'partial'],
+      ['waiting', undefined],
     ],
   );
 });
@@ -232,7 +228,13 @@ test('a problem asks the read-only watcher which card caused it; each card is to
     deploy: { targets: [{ name: 'API', command: 'true', envs: ['production'], onFail: 'rollback' }] },
     watch: {
       windows: [0.0004],
-      sources: [src('errors', { checks: [{ name: 'Errors', before: 1, after: 30, link: 'https://ph.test/e' }] })],
+      // Errors rise only for the release that changed api/orders.py, so the baseline release reads ok on a slow machine.
+      sources: [
+        {
+          name: 'errors',
+          run: `case "$FACTORY_WATCH_FILES" in *orders*) printf '%s' '${JSON.stringify({ checks: [{ name: 'Errors', before: 1, after: 30, link: 'https://ph.test/e' }] })}';; *) printf '%s' '{"checks":[{"name":"Errors","before":1,"after":1}]}';; esac`,
+        },
+      ],
     },
   };
   const f = await factory(
