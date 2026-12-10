@@ -142,7 +142,7 @@ export async function runAgent(
   // No room left under a cap: stop before starting a session that could only be cut off.
   const left = room(c);
   if (!talk && left && left.usd <= 0) {
-    release(name);
+    release(name, c);
     await budgetStop(c, name, left.cap);
     return null;
   }
@@ -245,7 +245,7 @@ export async function runAgent(
     }
     if (!talk) {
       c.running = null;
-      release(name);
+      release(name, c);
       c.timeline.push({
         stage: c.stage,
         agent: name,

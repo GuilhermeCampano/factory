@@ -69,6 +69,7 @@ export const CONFIG_DEFAULTS: Config = {
   maxFixRounds: 2,
   dailyBudgetUsd: null,
   cardBudgetUsd: null,
+  maxInFlight: null,
   highImpact: 'data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts',
   port: 4400,
   agentEnv: [],

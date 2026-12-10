@@ -5,6 +5,7 @@ import type { EffortLevel, McpServerConfig } from '@anthropic-ai/claude-agent-sd
 import { CREW, type AgentDef, type AgentName, type Card } from './types.js';
 import { DATA, HERE, PLAYWRIGHT, cfg, readJson } from './config.js';
 import { broadcast } from './state.js';
+import { DEFAULT_LIMIT, agentFree } from './concurrency.js';
 
 // ---------- the crew ----------
 // Each agent gets only what its frontmatter lists: its tools, its factory skills and its MCP servers.
@@ -25,7 +26,7 @@ export const agents = Object.fromEntries(
       if (m?.[1]) meta[m[1]] = m[2];
     }
     const skills = list(meta.skills);
-    const defaults = { model: meta.model ?? '', effort: meta.effort as EffortLevel };
+    const defaults = { model: meta.model ?? '', effort: meta.effort as EffortLevel, limit: DEFAULT_LIMIT };
     return [
       name,
       {
@@ -59,19 +60,26 @@ export const evidenceDir = (n: number) => path.join(DATA, 'evidence', String(n))
 export const readEvidence = (n: number) =>
   readJson<Record<string, unknown> | null>(path.join(evidenceDir(n), 'evidence.json'), null);
 
-// One card per agent at a time: a card waits its turn for the agent its stage needs.
-export const busy: Partial<Record<AgentName, number>> = {}; // agent -> card number
+// Each agent works on up to its limit of cards at once (factory.json `crew.<agent>.limit`, default 1, src/concurrency.ts);
+// past it, a card waits its turn for the agent its stage needs.
+export const busy = Object.fromEntries(CREW.map((a) => [a, []])) as unknown as Record<AgentName, number[]>; // agent -> card numbers
 export const waiting = Object.fromEntries(CREW.map((a) => [a, []])) as unknown as Record<AgentName, (() => void)[]>;
 export async function acquire(name: AgentName, c: Card) {
-  while (busy[name] !== undefined) {
+  while (!agentFree(busy[name].length, agents[name].limit)) {
     c.queuedFor = name;
     broadcast({ type: 'board' });
     await new Promise<void>((r) => waiting[name].push(r));
   }
   c.queuedFor = null;
-  busy[name] = c.number;
+  busy[name].push(c.number);
 }
-export function release(name: AgentName) {
-  busy[name] = undefined;
+export function release(name: AgentName, c: Card) {
+  busy[name] = busy[name].filter((n) => n !== c.number);
   waiting[name].shift()?.();
+}
+/** A raised limit counts at once: wake as many waiting cards as there are new slots. */
+export function wakeWaiting() {
+  for (const name of CREW)
+    for (let free = agents[name].limit - busy[name].length; free > 0 && waiting[name].length; free--)
+      waiting[name].shift()?.();
 }

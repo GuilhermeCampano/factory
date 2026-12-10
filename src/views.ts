@@ -13,6 +13,7 @@ import { nextAllowed } from './snapshot.js';
 import { parseSpec, type QaCase, type Task } from './spec.js';
 import { specPath } from './pipeline.js';
 import { resumeCommand } from './stops.js';
+import { inFlight, waitLine } from './concurrency.js';
 
 // ---------- what the page reads ----------
 export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
@@ -115,6 +116,10 @@ export function boardView() {
     auto,
     spentToday: state.spend[today()] || 0,
     budget: cfg.dailyBudgetUsd,
+    // Cards between plan and merge, the cap on them, and the line the Inbox shows while Auto waits for a slot.
+    inFlight: inFlight(Object.values(state.cards)),
+    maxInFlight: cfg.maxInFlight ?? null,
+    flightWait: auto ? waitLine(Object.values(state.cards), cfg.maxInFlight ?? null) : null,
     // GitHub asked the loop to slow down: when it reads again (null: it reads every tick).
     githubWaitsUntil: nextAllowed > Date.now() ? nextAllowed : null,
     // Why GitHub couldn't be read (null when it could), and whether it ever was since the start.
@@ -128,11 +133,15 @@ export function boardView() {
     },
     columns: COLUMNS,
     crew: CREW.map((name) => {
-      const n = busy[name];
+      const ns = busy[name];
+      const n = ns[0];
       return {
         name,
         model: agents[name].model,
         effort: agents[name].effort,
+        limit: agents[name].limit,
+        // The first card it works on, and all of them when its limit is above 1.
+        cards: ns,
         card: n ?? null,
         title: n != null ? state.cards[n]?.title : null,
         doing: n != null ? live.get(n)?.last || '' : '',

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { CREW, errText, isAgent, type AgentName } from './types.js';
 import { CONFIG_DEFAULTS, CONFIG_FILE, HERE, ROOT, cfg, readJson, sh, writeConfig } from './config.js';
-import { agents, applyCrew, evidenceDir, readEvidence } from './crew.js';
+import { agents, applyCrew, evidenceDir, readEvidence, wakeWaiting } from './crew.js';
 import { EDITABLE, checkSettings } from './settings.js';
 import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activity.js';
 import { answerStop } from './stops.js';
@@ -31,16 +31,22 @@ const SETTING: Record<string, string> = {
   devServer: 'dev server',
   dailyBudgetUsd: 'daily budget',
   cardBudgetUsd: 'card budget',
+  maxInFlight: 'cards in flight',
   maxFixRounds: 'fix rounds',
   permissionMode: 'permissions',
   highImpact: 'high impact areas',
 };
 const settingName = (k: string) => {
   const [, agent = '', f = ''] = k.split('.');
-  return k.startsWith('crew.') ? `the ${agent.charAt(0).toUpperCase()}${agent.slice(1)}'s ${f}` : (SETTING[k] ?? k);
+  return k.startsWith('crew.')
+    ? `the ${agent.charAt(0).toUpperCase()}${agent.slice(1)}'s ${f === 'limit' ? 'cards at once' : f}`
+    : (SETTING[k] ?? k);
 };
 const defaultsOf = () =>
-  Object.fromEntries(CREW.map((n) => [n, agents[n].defaults])) as Record<AgentName, { model: string; effort: string }>;
+  Object.fromEntries(CREW.map((n) => [n, agents[n].defaults])) as unknown as Record<
+    AgentName,
+    { model: string; effort: string; limit: number }
+  >;
 // What a field falls back to when the file leaves it out (config.ts's defaults).
 const DEFAULTS: Record<string, unknown> = { ...CONFIG_DEFAULTS };
 const settingsView = () => ({
@@ -56,6 +62,7 @@ const settingsView = () => ({
     name,
     model: agents[name].model,
     effort: agents[name].effort,
+    limit: agents[name].limit,
     defaults: agents[name].defaults,
     tools: agents[name].tools,
     skills: agents[name].skills,
@@ -150,6 +157,7 @@ export const routes: Record<string, Handler> = {
       for (const k of EDITABLE) (cfg as unknown as Record<string, unknown>)[k] = next[k] ?? DEFAULTS[k];
       cfg.crew = next.crew as typeof cfg.crew;
       applyCrew();
+      wakeWaiting(); // a raised limit lets a waiting card start now
       record('you', `Changed settings: ${changed.map(settingName).join(', ')}.`, { kind: 'decision' });
       broadcast({ type: 'board' });
     }
