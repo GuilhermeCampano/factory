@@ -229,3 +229,59 @@ When a deploy goes wrong:
 
 Each deploy's log is in `.factory/deploys/<id>.log` and on the board.
 
+
+## Watching a release
+
+With `watch` in factory.json, every good deploy to a watched environment is read again after it ships. Rollbacks are not watched. By default the watched environment is each target's last one.
+
+```json
+"watch": {
+  "windows": [1, 24, 72],
+  "sources": [
+    { "name": "Errors", "run": "node scripts/watch-errors.mjs", "timeout": 60 }
+  ]
+}
+```
+
+- At each window (hours after the deploy ended), every source runs in the main checkout with your environment, so it uses its own credentials.
+  - It gets `FACTORY_WATCH_FROM`, `_TO` and `_BEFORE_FROM` (ISO times), plus `_SHA`, `_PREV_SHA`, `_TARGET`, `_ENV` and `_FILES` (the files the release changed, one per line).
+  - It prints `{"checks": [{"name", "before", "after", "unit"?, "max"?, "rise"?, "noise"?, "status"?, "link"?}], "links"?, "note"?}`. `before` is the same length of time before the deploy.
+  - A number is a problem past `max`, or when it rose by more than `rise` times (1.5 by default) and by more than `noise`.
+- A source that fails, times out, prints no JSON or answers no checks is **unchecked**. It is never taken as healthy.
+- When a source finds a problem, the read-only Watcher (`agents/watcher.md`) ties it to the shipped card that most likely caused it. It sees only the numbers and the code, never user content.
+- Each shipped card gets one comment per window: "Factory · watch · 24 h after deploy: ok | problem", with the numbers and links.
+- The release report is on the deploy's log side. The environment card shows each window's result.
+- A newer release or a rollback skips the windows still waiting.
+- Watch only reads. It never rolls back: you decide on the Deploy page.
+
+### Built-in sources
+
+Three kinds are built in. They read with your own credentials, and every query asks only for counts, rates, durations or dollars. A source never reads an event's text, a log line or a request's content, so a report can't quote what a user wrote.
+
+```json
+"sources": [
+  { "name": "PostHog", "kind": "posthog", "project": 12345, "pages": { "apps/web/src/pages/Study*": "/study" },
+    "funnels": [{ "name": "Review", "steps": ["review_started", "review_finished"] }] },
+  { "name": "AWS", "kind": "aws", "profile": "readonly", "functions": ["saolora-api"], "apis": ["a1b2c3"],
+    "distributions": ["E1ABC"], "tables": ["saolora-owned"], "logGroups": ["/aws/lambda/saolora-api"],
+    "routes": { "apps/api/src/**/sync/**": "POST /v1/sync/push" }, "budget": "monthly" },
+  { "name": "Claude", "kind": "anthropic", "workspaces": ["wrkspc_..."] }
+]
+```
+
+- **posthog** reads, through HogQL with `POSTHOG_PERSONAL_API_KEY` (`keyEnv` to rename it):
+  - errors and new error issues
+  - pageviews and bounce on the pages the release changed (`pages` maps file globs to paths)
+  - each funnel's conversion
+  - A fall is the problem for pageviews and funnels.
+- **aws** reads, through your `aws` CLI (`profile`, `region`, default eu-west-1):
+  - alarms that went to ALARM
+  - Lambda errors, throttles and p95 duration
+  - API Gateway 4xx and 5xx
+  - CloudFront 5xx rate (from us-east-1)
+  - DynamoDB throttles
+  - a Logs Insights count of error lines on the routes the release changed
+  - cost per day from Cost Explorer, from the 24 h window on (each call costs $0.01; `"cost": false` turns it off)
+  - a budget's forecast against its limit
+  - Every call is a describe, a get or a query.
+- **anthropic** reads the Usage and Cost Analytics API with an Admin API key in `ANTHROPIC_ADMIN_KEY`: model cost, tokens and requests for the window, as totals only. Its data lands 4 to 24 hours late, so an early window may be unchecked or say how far it counted.

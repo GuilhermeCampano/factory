@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the secret scan reads every commit
       - uses: actions/setup-node@v4
         with:
           node-version-file: package.json
@@ -31,6 +33,9 @@ jobs:
         run: npm run lint
       - name: Tests
         run: npm test
+      # Secrets in any commit, not just this one: the whole history, with gitleaks's default rules.
+      - name: Secret scan
+        run: docker run --rm -v "$PWD":/repo ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact --no-banner
 
   # The board in a real browser: Playwright on fakes, with an axe scan of every page and a screenshot of each
   # against its baseline (e2e/). It runs in Playwright's own image, the one the baselines were made in, so text

@@ -27,5 +27,5 @@ Add what changed under `## [Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md) as
 
 `npm run lint` runs ESLint (the server with typescript-eslint's strict type-checked rules, the tests and the scripts inside the board's pages) with zero warnings allowed, then checks Prettier's formatting; `npm run format` fixes what it can. Markdown is left alone, since agent prompts live there.
 
-GitHub Actions runs the typecheck, lint and format, and the tests on every pull request and on `main` (`.github/workflows/ci.yml`, one job named `check`, at most 5 minutes). Make `check` a required status check in the repo's branch protection so a failing run blocks the merge.
+GitHub Actions runs the typecheck, lint and format, the tests and a gitleaks scan of the whole history on every pull request and on `main` (`.github/workflows/ci.yml`, one job named `check`, at most 5 minutes). Make `check` a required status check in the repo's branch protection so a failing run blocks the merge.
 

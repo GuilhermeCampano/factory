@@ -87,6 +87,7 @@ v0.1. The loop from idea to merge works today. Deploy, the release watcher and r
 - [Scope](docs/scope.md): what works today and what's TBD, each linked to its ticket
 - [Developing it](docs/development.md): releases, the code, the checks
 - [Decisions](docs/decisions/): why it's built the way it is
+- [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md): how to send a change, and how to report a hole privately
 
 ## License
 

@@ -473,6 +473,93 @@
         }
       }
     },
+    "watch": {
+      "type": "object",
+      "required": ["sources"],
+      "additionalProperties": false,
+      "description": "OPS-04: the release watcher reads these sources at each window after a good deploy and comments on every shipped card; it never rolls back",
+      "properties": {
+        "windows": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 720 },
+          "description": "hours after the deploy (default [1, 24, 72])"
+        },
+        "envs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "environments to watch (default: each target's last one)"
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string", "minLength": 1 },
+              "kind": {
+                "enum": ["command", "posthog", "aws", "anthropic"],
+                "description": "command (default) runs `run`; the others are built in (OPS-11) and read with the owner's credentials"
+              },
+              "run": {
+                "type": "string",
+                "minLength": 1,
+                "description": "command: prints {checks: [{name, before, after, ...}], links?, note?} or {unchecked: why} as JSON; gets FACTORY_WATCH_FROM, _TO, _BEFORE_FROM, _SHA, _PREV_SHA, _ENV, _TARGET, _FILES"
+              },
+              "host": { "type": "string", "description": "posthog: default https://eu.posthog.com" },
+              "project": { "type": ["integer", "string"], "description": "posthog: the project id" },
+              "keyEnv": {
+                "type": "string",
+                "pattern": "^[A-Z_][A-Z0-9_]*$",
+                "description": "posthog: default POSTHOG_PERSONAL_API_KEY; anthropic: default ANTHROPIC_ADMIN_KEY"
+              },
+              "pages": {
+                "type": "object",
+                "additionalProperties": { "type": "string" },
+                "description": "posthog: file glob -> page path, for pageviews and bounce on the pages a release changed"
+              },
+              "funnels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "steps"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string" },
+                    "steps": { "type": "array", "minItems": 2, "items": { "type": "string" } }
+                  }
+                }
+              },
+              "region": { "type": "string", "description": "aws: default eu-west-1" },
+              "profile": { "type": "string", "description": "aws: a profile from ~/.aws/config" },
+              "functions": { "type": "array", "items": { "type": "string" } },
+              "apis": { "type": "array", "items": { "type": "string" }, "description": "aws: API Gateway ids" },
+              "distributions": { "type": "array", "items": { "type": "string" } },
+              "tables": { "type": "array", "items": { "type": "string" } },
+              "logGroups": { "type": "array", "items": { "type": "string" } },
+              "routes": {
+                "type": "object",
+                "additionalProperties": { "type": "string" },
+                "description": "aws: file glob -> route, to count error lines on the routes a release changed"
+              },
+              "cost": {
+                "type": "boolean",
+                "description": "aws: read Cost Explorer (default true; each call costs $0.01)"
+              },
+              "budget": { "type": "string", "description": "aws: an AWS Budgets name, its forecast against its limit" },
+              "base": { "type": "string", "description": "anthropic: default https://api.anthropic.com" },
+              "workspaces": { "type": "array", "items": { "type": "string" } },
+              "maxUsd": { "type": "number", "exclusiveMinimum": 0 },
+              "timeout": { "type": "integer", "minimum": 5, "maximum": 600 }
+            }
+          }
+        }
+      }
+    },
     "requiredChecks": {
       "type": "array",
       "items": {

@@ -54,6 +54,13 @@ fs.writeFileSync(
         },
       ],
     },
+    // OPS-04: each production release is read again 1, 24 and 72 hours after it ships.
+    watch: {
+      sources: [
+        { name: 'PostHog', run: 'node scripts/watch-posthog.mjs' },
+        { name: 'AWS', run: 'node scripts/watch-aws.mjs' },
+      ],
+    },
   }),
 );
 fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
@@ -303,6 +310,61 @@ cards[6].shipped = [
     deployId: 'd3',
   },
 ];
+// OPS-04: API production's release was clean an hour after it shipped, then Lambda errors rose by the next day.
+const d1 = deploys[DI.d1];
+const watchRec = (hours, extra) => ({
+  id: `d1-w${hours}`,
+  deployId: 'd1',
+  target: 'api',
+  targetName: 'API',
+  env: 'production',
+  sha: merged[9],
+  prevSha: null,
+  hours,
+  beforeFrom: d1.end - hours * 3600e3,
+  from: d1.end,
+  to: d1.end + hours * 3600e3,
+  sources: [],
+  ...extra,
+});
+const ck = (name, before, after, status, unit) => ({ name, before, after, status, ...(unit ? { unit } : {}) });
+const watches = [
+  watchRec(72, { status: 'waiting' }),
+  watchRec(24, {
+    status: 'done',
+    result: 'problem',
+    at: d1.end + 24 * 3600e3,
+    summary:
+      'Lambda errors went from 3 to 41 in the day after the release, nearly all on POST /v1/charges, which #9 changed.',
+    sources: [
+      {
+        id: 'posthog',
+        name: 'PostHog',
+        status: 'ok',
+        note: '',
+        links: [],
+        checks: [ck('New errors', 2, 2, 'ok'), ck('Pageviews', 1840, 1910, 'ok')],
+      },
+      {
+        id: 'aws',
+        name: 'AWS',
+        status: 'problem',
+        note: '',
+        links: [],
+        checks: [ck('Alarms', 0, 0, 'ok'), ck('Lambda errors', 3, 41, 'problem'), ck('p95', 410, 430, 'ok', ' ms')],
+      },
+    ],
+  }),
+  watchRec(1, {
+    status: 'done',
+    result: 'ok',
+    at: d1.end + 3600e3,
+    sources: [
+      { id: 'posthog', name: 'PostHog', status: 'ok', note: '', links: [], checks: [ck('New errors', 0, 0, 'ok')] },
+      { id: 'aws', name: 'AWS', status: 'ok', note: '', links: [], checks: [ck('Alarms', 0, 0, 'ok')] },
+    ],
+  }),
+];
 const envs = {
   'api/staging': { sha: merged[11], at: deploys[DI.d3].end, deployId: 'd3' },
   'api/production': { sha: merged[9], at: deploys[DI.d1].end, deployId: 'd1' },
@@ -311,7 +373,7 @@ const envs = {
 fs.writeFileSync(
   path.join(proj, '.factory/state.json'),
   JSON.stringify(
-    { cards, deploys, envs, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } },
+    { cards, deploys, envs, watches, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } },
     null,
     2,
   ),
