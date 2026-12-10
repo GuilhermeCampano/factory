@@ -89,7 +89,7 @@ export function readiness(d: Docs): string[] {
   // Every step before the stories is done, or skipped with its reason.
   for (const x of steps) {
     const name = x.step.toLowerCase();
-    if (name === 'stories' || name === 'hand-off') continue;
+    if (name === 'stories' || name === 'hand-off' || name === 'retro') continue;
     if (x.status === 'skipped' && !x.outcome) gaps.push(`${x.step} is skipped without a reason.`);
     else if (x.status !== 'done' && x.status !== 'skipped') gaps.push(`${x.step} is ${x.status || 'not run'}.`);
   }

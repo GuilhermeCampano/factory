@@ -5894,6 +5894,33 @@
           ),
         );
       }
+      // Every story merged: what the epic taught. The retro's command, or a link to the retro once it is written.
+      function retroBlock(d) {
+        return h(
+          'div',
+          { class: 'stack', style: 'gap: 8px', id: 'retro' },
+          h('h4', {}, 'Retro'),
+          d.retro
+            ? h(
+                'p',
+                {},
+                'Written: ',
+                h(
+                  'a',
+                  { href: `https://github.com/${board.repo}/blob/HEAD/${d.retro}`, target: '_blank', rel: 'noopener' },
+                  `${d.retro.split('/').slice(-2).join('/')} ↗`,
+                ),
+              )
+            : [
+                h(
+                  'p',
+                  { class: 'sub' },
+                  'Every story is merged. The retro reads the specs, review logs and evidence, and turns what they taught into issues you approve.',
+                ),
+                d.slug ? cmdRow(`/factory:idea ${d.slug} --step retro`) : null,
+              ],
+        );
+      }
       // Its stories' questions that went back to its planning: what each asks, and the command that settles it.
       function designList(d) {
         return h(
@@ -5980,6 +6007,7 @@
                 .join(', '),
             ),
           ),
+          d.stories.length && done === d.stories.length ? retroBlock(d) : null,
           d.design?.length ? designList(d) : null,
           d.features?.length ? featureList(d) : null,
           h(

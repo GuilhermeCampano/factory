@@ -23,7 +23,7 @@ test('idea conducts one skill per step, in order, and each exists', () => {
   const rows = table.split('\n').filter((l) => /^\| [A-Z]/.test(l) && !l.startsWith('| Step'));
   assert.deepEqual(
     rows.map((l) => l.split('|')[1].trim()),
-    ['Forge', 'PRD', 'UX', 'Mockups', 'Architecture', 'Stories', 'Hand-off'],
+    ['Forge', 'PRD', 'UX', 'Mockups', 'Architecture', 'Stories', 'Hand-off', 'Retro'],
   );
   for (const l of rows) {
     const skill = /`factory:([a-z-]+)`/.exec(l)?.[1];
