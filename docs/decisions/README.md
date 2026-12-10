@@ -8,5 +8,6 @@ Each file records one decision that shapes the factory: the context, what was de
 | [0002](0002-typescript.md) | The server is strict TypeScript, compiled on install | Accepted, 2026-12-09 |
 | [0003](0003-state-store.md) | State lives in one JSON file per repo, under `.factory/` | Accepted, 2026-12-09 |
 | [0004](0004-never-merges.md) | The factory never merges, and deploys only on the owner's click | Accepted, 2026-12-09 |
+| [0005](0005-artifact-publishing.md) | Evidence reaches a Claude artifact through the owner's interactive session | Proposed, 2026-12-10 |
 
 New records take the next number and this layout: Status, Context, Decision, Consequences, and the options considered.
