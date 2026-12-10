@@ -48,6 +48,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
   - plan approvals, for high-impact changes
   - PRs ready to merge, with their review, verification and CI state
   While a card waits on you, its agent moves on to other cards. Stops are posted on the issue too, so a reply in a GitHub comment works.
+- **Activity** (header, or key 3) is one log of what the crew and you did, newest first and grouped by day: plans written, PRs opened, blockers sent back and fixed, stops and your answers, merges, Auto, settings changes and errors. Filter it to your decisions, deploys or errors, to one card or to one person; the filter is in the address, so a filtered view can be bookmarked. The log is `.factory/activity.jsonl` and survives a restart; past 2 MB it keeps the newest 5000 lines.
 - **A card** opens in a side menu with the station track, the spec (summary, tasks, QA matrix), the evidence, the PR, and the agent's live session:
   - **Send** queues your message for after the agent's current step.
   - **Interrupt and tell** stops that step and delivers the message now.

@@ -7,15 +7,33 @@ import { CREW, errText, isAgent, type AgentName } from './types.js';
 import { CONFIG_DEFAULTS, CONFIG_FILE, HERE, ROOT, cfg, readJson, sh, writeConfig } from './config.js';
 import { agents, applyCrew, evidenceDir, readEvidence } from './crew.js';
 import { EDITABLE, checkSettings } from './settings.js';
+import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activity.js';
 import { answerStop } from './stops.js';
 import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, state } from './state.js';
 import { boardView, cardView } from './views.js';
 import { runAgent } from './runner.js';
 import { drive, driving } from './pipeline.js';
-import { epics } from './github.js';
+import { epics, issues } from './github.js';
 import { epicDoc } from './epicdoc.js';
 import { loadError, read, tick } from './loop.js';
 
+// A setting as the Activity page says it: `crew.builder.model` is "the Builder's model".
+const SETTING: Record<string, string> = {
+  base: 'base branch',
+  inboxLabel: 'Inbox label',
+  setup: 'setup',
+  verify: 'verify commands',
+  devServer: 'dev server',
+  dailyBudgetUsd: 'daily budget',
+  cardBudgetUsd: 'card budget',
+  maxFixRounds: 'fix rounds',
+  permissionMode: 'permissions',
+  highImpact: 'high impact areas',
+};
+const settingName = (k: string) => {
+  const [, agent = '', f = ''] = k.split('.');
+  return k.startsWith('crew.') ? `the ${agent.charAt(0).toUpperCase()}${agent.slice(1)}'s ${f}` : (SETTING[k] ?? k);
+};
 const defaultsOf = () =>
   Object.fromEntries(CREW.map((n) => [n, agents[n].defaults])) as Record<AgentName, { model: string; effort: string }>;
 // What a field falls back to when the file leaves it out (config.ts's defaults).
@@ -92,11 +110,34 @@ export const routes: Record<string, Handler> = {
       for (const k of EDITABLE) (cfg as unknown as Record<string, unknown>)[k] = next[k] ?? DEFAULTS[k];
       cfg.crew = next.crew as typeof cfg.crew;
       applyCrew();
+      record('you', `Changed settings: ${changed.map(settingName).join(', ')}.`, { kind: 'decision' });
       broadcast({ type: 'board' });
     }
     json(res, 200, { ...settingsView(), changed });
   },
   'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
+  // Activity, newest first: ?card=<n>, ?who=<agent|you|factory> and ?kind=<decision|deploy|error|stop|work> narrow it.
+  'GET /api/activity': (req, res, n, url) => {
+    const q = url.searchParams;
+    const who = q.get('who') ?? undefined,
+      kind = q.get('kind') ?? undefined;
+    const entries = readActivity({
+      card: q.get('card') ? Number(q.get('card')) : undefined,
+      who: WHO.includes(who as Who) ? (who as Who) : undefined,
+      kind: KINDS.includes(kind as Kind) ? (kind as Kind) : undefined,
+    });
+    // Each card's code and title, from the factory's own record or the open issues.
+    const about = (c: number | null) => {
+      if (c === null) return { code: '', title: '' };
+      const x = state.cards[c] ?? issues.find((i) => i.number === c);
+      return { code: x?.code ?? '', title: x?.title ?? '' };
+    };
+    json(
+      res,
+      200,
+      entries.map((e) => ({ ...e, ...about(e.card) })),
+    );
+  },
   'GET /api/log': (req, res, n) => json(res, 200, readLog(n)),
   // What an agent follows: its prompt and everything it can use, for the board's agent panel.
   'GET /api/agent': (req, res, n, url) => {
@@ -148,7 +189,9 @@ export const routes: Record<string, Handler> = {
     fs.createReadStream(file).pipe(res);
   },
   'POST /api/auto': async (req, res) => {
-    setAuto(!!(await readBody(req)).on);
+    const on = !!(await readBody(req)).on;
+    if (on !== auto) record('you', on ? 'Turned Auto on.' : 'Turned Auto off.', { kind: 'decision' });
+    setAuto(on);
     json(res, 200, { auto });
     broadcast({ type: 'board' });
     if (auto) void tick();
@@ -170,6 +213,7 @@ export const routes: Record<string, Handler> = {
   'POST /api/run': (req, res, n) => {
     if (live.has(n)) return json(res, 409, { error: 'An agent is talking on this card: wait for it to finish.' });
     if (state.cards[n]?.waiting) return json(res, 409, { error: 'This card waits for your answer.' });
+    record('you', state.cards[n] ? 'Carried it on.' : 'Started it from the Inbox.', { card: n, kind: 'decision' });
     void drive(n);
     json(res, 200, { ok: true });
   },
@@ -184,6 +228,7 @@ export const routes: Record<string, Handler> = {
       await run.q?.interrupt().catch(() => {});
     }
     emit(n, { kind: 'stop', text: 'paused by you' });
+    record('you', 'Paused it.', { card: n, kind: 'decision' });
     json(res, 200, { ok: true });
   },
   'POST /api/answer': async (req, res, n) => {
