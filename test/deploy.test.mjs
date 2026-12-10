@@ -6,7 +6,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkTargets, deployStops, keptLine, migrationsIn, parseLog, refusal, stepsFor } from '../dist/deploy.js';
+import {
+  checkTargets,
+  deployStops,
+  keptLine,
+  migrationsIn,
+  parseLog,
+  putTarget,
+  refusal,
+  stepsFor,
+} from '../dist/deploy.js';
 import http from 'node:http';
 import { factory } from './fakes/factory.mjs';
 
@@ -549,4 +558,75 @@ test('a workflow target rolls back with its rollback inputs, and Stop cancels it
   const stopped = await ended(f, r.id);
   assert.equal(stopped.status, 'stopped');
   await f.eventually(() => f.ghState().runs.at(-1).cancelled);
+});
+
+// ---------- OPS-07: the target editor ----------
+
+test('the editor saves one target: a new one is added, an edit keeps its id, a bad field names its fix', () => {
+  const list = [{ name: 'API', command: 'true', envs: ['production'] }];
+  const add = putTarget(list, null, { name: 'Web', kind: 'workflow', workflow: 'web.yml', envs: ['production'] });
+  assert.deepEqual(add.errors, {});
+  assert.equal(add.next.length, 2);
+  // A rename keeps the id its deploys and environments are filed under.
+  const ren = putTarget(list, 'api', { name: 'Backend', command: 'make deploy', envs: ['production'] });
+  assert.deepEqual(ren.next, [{ name: 'Backend', command: 'make deploy', envs: ['production'], id: 'api' }]);
+  assert.equal(checkTargets(ren.next).targets[0].id, 'api');
+  const bad = putTarget(list, null, {
+    name: 'api',
+    kind: 'workflow',
+    workflow: 'x',
+    envs: ['production', ''],
+    health: { url: 'http://example.com', wait: 1 },
+    rollback: { inputs: { ref: 'main' } },
+  });
+  assert.equal(bad.next, null);
+  assert.deepEqual(bad.errors, {
+    name: 'Another target has this name.',
+    workflow: 'The workflow’s file name in .github/workflows, like deploy.yml.',
+    'envs.1': 'Name the environment.',
+    inputs:
+      'With more than one environment, give the workflow an input with {sha}: later ones ship what the one before runs.',
+    'health.url': 'Start the URL with https:// (http:// only for localhost).',
+    'health.wait': 'From 5 to 900 seconds.',
+    rollback: 'Give the rollback an input with {sha}: the release to go back to.',
+  });
+  assert.deepEqual(putTarget(list, 'gone', { name: 'X' }).errors, {
+    '': 'That target is gone from factory.json: reload the page.',
+  });
+  // Production only: one environment is a whole setup, with no staging step anywhere.
+  const one = checkTargets(putTarget([], null, { name: 'API', command: 'true', envs: ['production'] }).next).targets[0];
+  assert.deepEqual(one.envs, ['production']);
+  assert.ok(!stepsFor(one, 'production', 'abc').some((s) => /staging/i.test(s.name)));
+});
+
+test('the board saves a target to factory.json, and an error changes nothing', async (t) => {
+  const f = await factory({}, { config: {} });
+  t.after(f.close);
+  const read = () => JSON.parse(fs.readFileSync(path.join(f.proj, 'factory.json'), 'utf8'));
+  const before = read();
+  const no = await f.api('POST', '/api/deploy/target', { id: null, target: { name: '', envs: [] } });
+  assert.equal(no.error, 'Fix 3 fields to save.');
+  assert.deepEqual(Object.keys(no.errors).sort(), ['command', 'envs', 'name']);
+  assert.deepEqual(read(), before, 'nothing saved');
+  const ok = await f.api('POST', '/api/deploy/target', {
+    id: null,
+    target: { name: 'API', kind: 'command', command: 'npm run deploy', envs: ['production'], onFail: 'stop' },
+  });
+  assert.deepEqual(ok, { ok: true, id: 'api' });
+  assert.deepEqual(read().deploy.targets, [
+    { name: 'API', kind: 'command', command: 'npm run deploy', envs: ['production'], onFail: 'stop' },
+  ]);
+  const view = await f.api('GET', '/api/deploy');
+  assert.deepEqual(
+    view.targets.map((x) => [x.id, x.envs.map((e) => e.name), x.onFail]),
+    [['api', ['production'], 'stop']],
+  );
+  await f.api('POST', '/api/deploy/target', {
+    id: 'api',
+    target: { name: 'Backend', kind: 'command', command: 'npm run deploy', envs: ['production'] },
+  });
+  assert.equal(read().deploy.targets[0].id, 'api');
+  assert.equal((await f.api('GET', '/api/deploy')).targets[0].name, 'Backend');
+  const acts = (await f.api('GET', '/api/activity')).map((a) => a.text);
+  assert.deepEqual(acts.slice(0, 2), ['Changed the deploy target Backend.', 'Added the deploy target API.']);
 });

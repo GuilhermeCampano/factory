@@ -185,6 +185,8 @@ Once a PR is handed over, the factory keeps watching it. While Auto is on, a fai
 
 The Deploy page (`#/deploy`, key 4) ships merged work. Nothing deploys by itself: each environment waits for you to press **Deploy**, then a box lists what ships (the merged PRs, with their cards, since the environment's last deploy by the factory) and calls out database changes before you confirm. The box reads the base branch again, and the deploy runs only on the commit it showed.
 
+Set targets up on the board: **Add a target** on the Deploy page (or, with none yet, one of three starting points: an API by a command, a website by a GitHub workflow, infrastructure) opens an editor for the name, how it ships, the paths that count, the environments in order, the health check and what a failure does. Each field that needs a fix says so, and nothing is written until you press **Save changes**. A rename keeps the target's id, so its deploys stay its own.
+
 Targets live in `factory.json` under `deploy.targets`. Each one runs a command or starts a GitHub Actions workflow, once per environment:
 
 ```json

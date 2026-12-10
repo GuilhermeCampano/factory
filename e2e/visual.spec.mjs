@@ -19,6 +19,8 @@ const PAGES = [
   ['deploy', '/#/deploy'],
   ['deploy-confirm', '/#/deploy', (page) => page.getByRole('button', { name: /to production/ }).click()],
   ['deploy-failed', '/#/deploy/web'],
+  ['deploy-edit', '/#/deploy/edit/api'],
+  ['deploy-new', '/#/deploy/edit/new-web'],
   ['menu', '/#/', (page) => page.locator('#menubtn:visible, #menutab:visible').click()],
   ['shortcuts', '/#/keys'],
 ];

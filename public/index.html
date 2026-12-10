@@ -3742,6 +3742,66 @@
         padding: 2px 18px 0;
         color: var(--sub2);
       }
+      .dtools {
+        display: flex;
+        gap: 8px 18px;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+      }
+      .dtools .link {
+        display: inline-flex;
+        align-items: center;
+      }
+      .starts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 12px;
+      }
+      .start {
+        display: grid;
+        align-content: start;
+        gap: 6px;
+        padding: 16px 18px;
+        border-radius: 20px;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .start:hover {
+        box-shadow: inset 0 0 0 2px var(--D);
+      }
+      .start:focus-visible {
+        outline: 3px solid var(--P);
+        outline-offset: 2px;
+      }
+      .tradio {
+        border: 0;
+        padding: 0;
+        margin: 0;
+      }
+      .tradio .tseg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .tradio .tseg label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: 22px;
+        background: var(--well);
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .tradio .tseg label:has(input:checked) {
+        background: var(--ink);
+        color: var(--card);
+      }
+      .tradio .tseg input {
+        accent-color: var(--D);
+      }
       .env .acts > .link {
         display: inline-flex;
         align-items: center;
@@ -6855,6 +6915,12 @@
             h(
               'div',
               { class: 'dmain' },
+              h(
+                'div',
+                { class: 'dtools' },
+                h('a', { class: 'link', href: `#/deploy/edit/${t.id}` }, `Edit ${t.name}`),
+                h('a', { class: 'link', href: '#/deploy/edit/new' }, 'Add a target'),
+              ),
               t.afterNote ? h('p', { class: 'dwarn' }, t.afterNote) : null,
               pipe,
               h('div', { class: 'lists' }, waiting, recent),
@@ -7170,36 +7236,422 @@
       $('dbox').addEventListener('click', (e) => {
         if (e.target === $('dbox')) $('dbox').close();
       });
-      function firstRun() {
-        const example = JSON.stringify(
-          {
-            deploy: {
-              targets: [
-                { name: 'API', kind: 'workflow', workflow: 'api-deploy.yml', envs: ['production'] },
-                {
-                  name: 'Web',
-                  kind: 'command',
-                  command: 'npm ci\nnpm run deploy -- --env {env}',
-                  envs: ['staging', 'production'],
-                  after: 'api',
-                },
-              ],
-            },
+      // ---------- OPS-07: the target editor, at #/deploy/edit/<id> (new: a blank target, new-api / new-web / new-infra) ----------
+      // Three starting points; each is the closest common setup, filled in for you to change.
+      const STARTS = [
+        {
+          k: 'api',
+          icon: 'server',
+          title: 'API by a command',
+          sub: 'Runs your deploy script in a clean copy of the commit.',
+          t: {
+            name: 'API',
+            kind: 'command',
+            command: 'npm ci\nnpm run deploy -- --env {env}',
+            paths: ['api/**'],
+            envs: ['production'],
+            health: { url: 'https://api.example.com/health', wait: 60 },
+            onFail: 'rollback',
           },
-          null,
-          2,
+        },
+        {
+          k: 'web',
+          icon: 'web',
+          title: 'Web by a GitHub workflow',
+          sub: 'Starts a workflow you already have, with the release to ship.',
+          t: {
+            name: 'Web',
+            kind: 'workflow',
+            workflow: 'web-deploy.yml',
+            inputs: { release: '{sha}' },
+            paths: ['web/**'],
+            envs: ['production'],
+            onFail: 'rollback',
+            rollback: { inputs: { release: '{sha}' } },
+          },
+        },
+        {
+          k: 'infra',
+          icon: 'nodes',
+          title: 'Infrastructure',
+          sub: 'Applies your infrastructure code; stops on a failure instead of rolling back.',
+          t: {
+            name: 'Infra',
+            kind: 'command',
+            command:
+              'terraform -chdir=infra init -input=false\nterraform -chdir=infra apply -input=false -auto-approve',
+            paths: ['infra/**'],
+            envs: ['production'],
+            onFail: 'stop',
+          },
+        },
+      ];
+      const startTiles = () =>
+        h(
+          'div',
+          { class: 'starts', role: 'list', 'aria-label': 'Starting points' },
+          STARTS.map((s) =>
+            h(
+              'a',
+              { class: 'plate start lift', role: 'listitem', href: `#/deploy/edit/new-${s.k}` },
+              h('span', { class: 'tico' }, ic(s.icon, 22)),
+              h('b', {}, s.title),
+              h('span', { class: 'sub' }, s.sub),
+            ),
+          ),
+        );
+      let ted = null; // the editor's draft: { key, id, t, errors, dirty, saving }
+      const kv = (o) =>
+        Object.entries(o || {})
+          .map(([k, v]) => `${k}=${v}`)
+          .join('\n');
+      const unkv = (s) =>
+        Object.fromEntries(
+          s
+            .split('\n')
+            .map((x) => x.trim())
+            .filter(Boolean)
+            .map((x) => [x.split('=')[0].trim(), x.includes('=') ? x.slice(x.indexOf('=') + 1).trim() : '']),
+        );
+      const lines = (s) =>
+        s
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(Boolean);
+      async function targetPage(key) {
+        if (!dep) dep = await api('/api/deploy');
+        if (ted?.key !== key) {
+          const was = dep.targets.find((x) => x.id === key);
+          const start = STARTS.find((s) => `new-${s.k}` === key);
+          const t = was
+            ? {
+                name: was.name,
+                kind: was.kind,
+                command: was.command,
+                workflow: was.workflow,
+                inputs: was.inputs,
+                paths: was.paths,
+                envs: was.envs.map((e) => e.name),
+                after: was.after,
+                health: was.health,
+                onFail: was.onFail,
+                rollback: was.rollback,
+              }
+            : structuredClone(
+                start?.t || {
+                  name: '',
+                  kind: 'command',
+                  command: '',
+                  paths: [],
+                  envs: ['production'],
+                  onFail: 'rollback',
+                },
+              );
+          ted = { key, id: was ? was.id : null, t, errors: {}, dirty: !was && !!start, saving: false };
+        }
+        return targetForm();
+      }
+      function tInput(f, kind, value, o = {}) {
+        const bad = ted.errors[f];
+        const attrs = {
+          id: `t-${f}`,
+          class: `inp ${o.mono ? 'mono' : ''} ${bad ? 'bad' : ''}`,
+          'aria-describedby': `te-${f}`,
+          'aria-invalid': bad ? 'true' : null,
+          placeholder: o.ph || '',
+          oninput: (e) => {
+            o.set(e.target.value);
+            ted.dirty = true;
+            paintTBar();
+          },
+        };
+        if (kind === 'area') return h('textarea', { ...attrs, rows: o.rows || 3, spellcheck: 'false' }, value ?? '');
+        return h('input', { ...attrs, type: kind, value: value ?? '', ...(o.num ? { min: 5, max: 900 } : {}) });
+      }
+      const tField = (f, name, ctl, help) =>
+        h(
+          'div',
+          { class: 'fld' },
+          h('label', { for: `t-${f}` }, name),
+          ctl,
+          ted.errors[f]
+            ? h('span', { class: 'ferr', id: `te-${f}` }, ted.errors[f])
+            : h('span', { class: 'help', id: `te-${f}` }, help),
+        );
+      function tRadios(f, name, opts, value, set) {
+        return h(
+          'fieldset',
+          { class: 'fld tradio' },
+          h('legend', { class: 'lbl2' }, name),
+          h(
+            'div',
+            { class: 'tseg' },
+            opts.map(([v, l]) =>
+              h(
+                'label',
+                {},
+                h('input', {
+                  type: 'radio',
+                  name: `t-${f}`,
+                  value: v,
+                  checked: value === v,
+                  onchange: () => {
+                    set(v);
+                    ted.dirty = true;
+                    $('page').replaceChildren(targetForm());
+                    $(`t-${f}`)?.focus();
+                  },
+                  id: value === v ? `t-${f}` : null,
+                }),
+                h('span', {}, l),
+              ),
+            ),
+          ),
+        );
+      }
+      function targetForm() {
+        const t = ted.t,
+          wf = t.kind === 'workflow',
+          others = dep.targets.filter((x) => x.id !== ted.id);
+        const set = (k) => (v) => (t[k] = v);
+        // An environment's own error (envs.1) shows under the one box that lists them.
+        const envErr = Object.entries(ted.errors).find(([k]) => k.startsWith('envs.'));
+        if (envErr) {
+          delete ted.errors[envErr[0]];
+          ted.errors.envs = envErr[1];
+        }
+        const form = h(
+          'section',
+          { class: 'plate sform lift', 'aria-labelledby': 'ted-title' },
+          h('h3', { id: 'ted-title' }, ted.id ? `Edit ${t.name || 'target'}` : 'New target'),
+          !ted.id ? h('div', { class: 'fld' }, h('span', { class: 'lbl2' }, 'Start from'), startTiles()) : null,
+          tField(
+            'name',
+            'Name',
+            tInput('name', 'text', t.name, { set: set('name'), ph: 'API' }),
+            'How the board and the GitHub comments call it.',
+          ),
+          tRadios(
+            'kind',
+            'How it ships',
+            [
+              ['command', 'A command'],
+              ['workflow', 'A GitHub workflow'],
+            ],
+            t.kind,
+            set('kind'),
+          ),
+          wf
+            ? [
+                tField(
+                  'workflow',
+                  'Workflow file',
+                  tInput('workflow', 'text', t.workflow, { set: set('workflow'), mono: true, ph: 'deploy.yml' }),
+                  `In .github/workflows, started on ${dep.base} with workflow_dispatch.`,
+                ),
+                tField(
+                  'inputs',
+                  'Inputs',
+                  tInput('inputs', 'area', kv(t.inputs), {
+                    set: (v) => (t.inputs = unkv(v)),
+                    mono: true,
+                    ph: 'release={sha}',
+                  }),
+                  'One per line, name=value. {env} and {sha} are filled in.',
+                ),
+              ]
+            : tField(
+                'command',
+                'Command',
+                tInput('command', 'area', t.command, { set: set('command'), mono: true, rows: 3 }),
+                'One step per line, run in a clean copy of the commit with your environment. {env} and {sha} are filled in.',
+              ),
+          tField(
+            'paths',
+            'Paths that count',
+            tInput('paths', 'area', (t.paths || []).join('\n'), {
+              set: (v) => (t.paths = lines(v)),
+              mono: true,
+              ph: 'Every commit',
+            }),
+            'One glob per line. Only commits touching them ship to this target. Empty: every commit.',
+          ),
+          tField(
+            'envs',
+            'Environments, in order',
+            tInput('envs', 'area', (t.envs || []).join('\n'), { set: (v) => (t.envs = lines(v)), rows: 2 }),
+            'One per line, first deploys first. One is fine: production only asks you every time.',
+          ),
+          tField(
+            'health.url',
+            'Health check',
+            tInput('health.url', 'url', t.health?.url, {
+              set: (v) => (t.health = { ...(t.health || {}), url: v }),
+              mono: true,
+              ph: 'No health check',
+            }),
+            'After the steps, Factory reads it until it answers 2xx. {env} is filled in.',
+          ),
+          t.health?.url
+            ? tField(
+                'health.wait',
+                'Wait up to (seconds)',
+                tInput('health.wait', 'number', t.health?.wait ?? 60, {
+                  set: (v) => (t.health = { ...t.health, wait: v === '' ? undefined : Number(v) }),
+                  num: true,
+                }),
+                'From 5 to 900.',
+              )
+            : null,
+          tRadios(
+            'onFail',
+            'When a deploy fails',
+            [
+              ['rollback', 'Go back to the release before'],
+              ['stop', 'Stop and tell me'],
+            ],
+            t.onFail || 'rollback',
+            set('onFail'),
+          ),
+          wf && (t.onFail || 'rollback') === 'rollback'
+            ? tField(
+                'rollback',
+                'Rollback inputs',
+                tInput('rollback', 'area', kv(t.rollback?.inputs), {
+                  set: (v) => (t.rollback = v.trim() ? { inputs: unkv(v) } : undefined),
+                  mono: true,
+                  ph: 'release={sha}',
+                }),
+                'The inputs that deploy an older release; {sha} is the one to go back to. Without them Factory can’t roll this target back.',
+              )
+            : null,
+          others.length
+            ? h(
+                'div',
+                { class: 'fld' },
+                h('label', { for: 't-after' }, 'Ships after'),
+                h(
+                  'select',
+                  {
+                    id: 't-after',
+                    class: `inp ${ted.errors.after ? 'bad' : ''}`,
+                    onchange: (e) => {
+                      t.after = e.target.value || undefined;
+                      ted.dirty = true;
+                      paintTBar();
+                    },
+                  },
+                  h('option', { value: '' }, 'No other target'),
+                  others.map((x) => h('option', { value: x.id, selected: t.after === x.id }, x.name)),
+                ),
+                h('span', { class: 'help' }, 'The deploy box warns while that target has work waiting.'),
+              )
+            : null,
         );
         return h(
           'div',
-          { class: 'notice', style: 'width: min(760px, 100%); margin: 10px 0 0' },
+          { class: 'pagein settings insec', style: 'max-width: 880px' },
+          h(
+            'div',
+            { class: 'phead' },
+            backLink(ted.id ? `#/deploy/${ted.id}` : '#/deploy', 'Deploy'),
+            h('h2', {}, ted.id ? t.name || 'Target' : 'Add a target'),
+            h(
+              'p',
+              { class: 'lede' },
+              `Saved to factory.json in ${board.repo}. Nothing saves until you press Save changes.`,
+            ),
+          ),
+          ted.errors[''] ? h('p', { class: 'dwarn' }, ted.errors['']) : null,
+          form,
+          h('div', { class: 'savebar', id: 'tbar', role: 'region', 'aria-label': 'Unsaved target', hidden: true }),
+        );
+      }
+      function paintTBar() {
+        const bar = $('tbar');
+        if (!bar) return;
+        const bad = Object.keys(ted.errors).length;
+        bar.hidden = !ted.dirty && !bad;
+        bar.classList.toggle('bad', !!bad);
+        bar.replaceChildren(
+          h(
+            'b',
+            { role: 'status' },
+            bad ? `Fix ${plural(bad, 'field')} to save` : ted.id ? 'Unsaved changes' : 'Not saved yet',
+          ),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'btn two', type: 'button', onclick: discardTarget }, 'Discard changes'),
+          h(
+            'button',
+            { class: 'btn', type: 'button', disabled: ted.saving, onclick: saveTarget },
+            ted.saving ? 'Saving…' : 'Save changes',
+          ),
+        );
+      }
+      function discardTarget() {
+        const back = ted.id ? `#/deploy/${ted.id}` : '#/deploy';
+        ted = null;
+        location.hash = back;
+      }
+      async function saveTarget() {
+        const t = ted.t,
+          wf = t.kind === 'workflow';
+        const body = {
+          name: t.name,
+          kind: t.kind,
+          ...(wf ? { workflow: t.workflow, inputs: t.inputs } : { command: t.command }),
+          paths: t.paths,
+          envs: t.envs,
+          after: t.after,
+          ...(t.health?.url
+            ? { health: { url: t.health.url, ...(t.health.wait != null ? { wait: t.health.wait } : {}) } }
+            : {}),
+          onFail: t.onFail || 'rollback',
+          ...(wf && t.rollback && t.onFail !== 'stop' ? { rollback: t.rollback } : {}),
+        };
+        ted.saving = true;
+        paintTBar();
+        let r, data;
+        try {
+          r = await fetch('/api/deploy/target', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id: ted.id, target: body }),
+          });
+          data = await r.json();
+        } catch {
+          data = { error: 'The board didn’t answer: nothing was saved.' };
+        }
+        ted.saving = false;
+        if (!r?.ok) {
+          ted.errors = data.errors || { '': data.error };
+          $('page').replaceChildren(targetForm());
+          paintTBar();
+          $('page').querySelector('.inp.bad, .dwarn')?.focus?.();
+          return flash(data.error);
+        }
+        ted = null;
+        dep = null;
+        location.hash = `#/deploy/${data.id}`;
+        flash(`Saved ${body.name}.`);
+      }
+      function firstRun() {
+        return h(
+          'div',
+          { class: 'notice', style: 'width: min(900px, 100%); margin: 10px 0 0' },
           h('div', { class: 'nh' }, h('span', { class: 'tabc' }, 'No targets yet')),
           h('h2', {}, 'Tell Factory where your code goes'),
           h(
             'p',
             {},
-            'A target is one thing you ship, like an API or a website. It runs a command, or starts a GitHub workflow you already have, once per environment. One environment is fine. Add targets to factory.json:',
+            'A target is one thing you ship, like an API or a website. It runs a command, or starts a GitHub workflow you already have, once per environment. One environment is fine. Start from the closest match:',
           ),
-          h('pre', { class: 'dlog', style: 'margin: 14px 28px 0' }, example),
+          h('div', { style: 'padding: 14px 28px 0' }, startTiles()),
+          h(
+            'p',
+            { class: 'sub', style: 'padding: 12px 28px 0' },
+            h('a', { class: 'link', href: '#/deploy/edit/new' }, 'Start from a blank target'),
+          ),
         );
       }
       // The deploy's log, live while it runs.
@@ -9074,7 +9526,7 @@
         // Epics are pages of their own, in place of the board. A card or agent opened from one slides over it, and closing goes back to it.
         if (/^#\/ideas?\b/.test(location.hash)) return location.replace(location.hash.replace(/^#\/idea/, '#/epic')); // old links
         const pg = location.hash.match(
-          /^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)(?:\?[\w=&%-]*)?$|^#\/(settings)(?:\/(\w+))?$|^#\/(deploy)(?:\/([\w-]+))?$/,
+          /^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)(?:\?[\w=&%-]*)?$|^#\/(settings)(?:\/(\w+))?$|^#\/(deploy)(?:\/([\w-]+))?$|^#\/deploy\/edit\/([\w-]+)$/,
         );
         const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys)$|^#\/deploy\/log\/(\w+)$/);
         if (pg) {
@@ -9086,7 +9538,7 @@
           const page = $('page'),
             same = pg[0] === pageKey,
             had = document.activeElement?.id;
-          if (same && pg[3]) return; // Settings keeps what you typed: only its own actions repaint it
+          if (same && (pg[3] || pg[7])) return; // Settings and the target editor keep what you typed: only their own actions repaint them
           pageKey = pg[0];
           document.body.classList.add('paged');
           page.hidden = false;
@@ -9100,7 +9552,9 @@
                   ? await settingsPage(pg[4])
                   : pg[5]
                     ? await deployPage(pg[6])
-                    : epicsPage();
+                    : pg[7]
+                      ? await targetPage(pg[7])
+                      : epicsPage();
             // A page that took a while to load (Deploy fetches git) must not land over the one you went to since.
             if (location.hash !== want) return;
             page.replaceChildren(el);
@@ -9108,6 +9562,7 @@
               paintSnav();
               paintSetBar();
             }
+            if (pg[7]) paintTBar();
             page.scrollTop = 0;
             // A filter changes the address: keep the keyboard on the control that changed it.
             if (pg[2] && had && $(had)) $(had).focus({ preventScroll: true });
