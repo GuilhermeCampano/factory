@@ -67,15 +67,88 @@ test('a stop is answered by keyboard alone', async ({ page }, info) => {
     const side = page.locator('#side');
     await expect(side).toBeVisible();
     await expect(side).toContainText('approve the plan');
-    // Tab to the recommended answer, which fills the answer box, then on to Send.
-    const send = side.getByRole('button', { name: 'Send the answer' });
-    for (let i = 0; i < 12 && !(await send.evaluate((el) => el === el.ownerDocument.activeElement)); i++)
+    // Tab to the recommended option: pressing it sends it.
+    const approve = side.getByRole('button', { name: /^a\) approve/ });
+    for (let i = 0; i < 12 && !(await approve.evaluate((el) => el === el.ownerDocument.activeElement)); i++)
       await page.keyboard.press('Tab');
-    await expect(send).toBeFocused();
-    await expect(side.locator('textarea')).toHaveValue('approve');
+    await expect(approve).toBeFocused();
     await page.keyboard.press('Enter');
     await f.until('merge');
+    const send = side.getByRole('button', { name: /^a\) approve/ });
     await expect(send).toHaveCount(0); // the stop is gone from the open card
+  } finally {
+    f.close();
+  }
+});
+
+// An option is a button that sends itself; the box under it only adds words, and replanning needs them.
+test('an option sends itself, with any words added', async ({ page }) => {
+  const f = await stoppedBoard();
+  try {
+    await page.goto(`${f.url}#/card/1`);
+    const side = page.locator('#side');
+    await expect(side).toContainText('approve the plan');
+    await expect(side.getByRole('button', { name: 'Send the answer' })).toHaveCount(0);
+    await expect(side.locator('#own')).toHaveValue('');
+    // Replan with no notes: nothing is sent, and the notes box asks for them.
+    await side.getByRole('button', { name: /^b\) replan with my notes/ }).click();
+    await expect(side.getByRole('alert')).toContainText('Write your notes below first');
+    await expect(side.locator('#own')).toBeFocused();
+    expect(
+      f
+        .ghState()
+        .issues.find((i) => i.number === 1)
+        .comments.some((c) => /^approve/.test(c.body)),
+    ).toBe(false);
+    // Words, then approve: one answer, the choice first.
+    await side.locator('#own').fill('Keep the old payout file too.');
+    await side.getByRole('button', { name: /^a\) approve/ }).click();
+    await f.until('merge');
+    const said = f
+      .ghState()
+      .issues.find((i) => i.number === 1)
+      .comments.map((c) => c.body);
+    expect(said.filter((x) => x.startsWith('approve\n\nKeep the old payout file too.\n'))).toHaveLength(1);
+  } finally {
+    f.close();
+  }
+});
+
+// Several questions: pick one per question (each starts on its recommended option), then send them together.
+test('several questions are sent together, and words alone can replace the choices', async ({ page }) => {
+  const asks = {
+    status: 'questions',
+    summary: 'Two things first.',
+    questions: [
+      { text: 'Round to?', options: ['cents', 'whole units'], recommended: 0 },
+      { text: 'Who sees it?', options: ['owners', 'everyone'], recommended: 0 },
+    ],
+  };
+  const f = await factory({ planner: [asks, asks, highImpactPlan], ...rest }, { issues });
+  try {
+    await f.run();
+    await f.stopped('plan questions');
+    await page.goto(`${f.url}#/card/1`);
+    const side = page.locator('#side');
+    await expect(side.getByRole('radio', { checked: true })).toHaveCount(2);
+    await side
+      .getByRole('radiogroup', { name: 'Question 2' })
+      .getByRole('radio', { name: /^b\) everyone/ })
+      .click();
+    await side.locator('#own').fill('Show the total too.');
+    await side.getByRole('button', { name: 'Send my choices' }).click();
+    const said = () =>
+      f
+        .ghState()
+        .issues.find((i) => i.number === 1)
+        .comments.map((c) => c.body);
+    await expect.poll(() => said().filter((x) => x.startsWith('1a 2b\n\nShow the total too.\n')).length).toBe(1);
+    // Asked again: this time the words alone answer.
+    await f.until((c) => c.waiting?.title === 'plan questions' && !c.working && c.timeline.length === 2);
+    await page.reload();
+    await side.locator('#own').fill('Ask the accountant first.');
+    await side.getByRole('button', { name: 'Send only my words' }).click();
+    await expect.poll(() => said().filter((x) => x.startsWith('Ask the accountant first.\n')).length).toBe(1);
   } finally {
     f.close();
   }
