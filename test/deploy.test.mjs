@@ -246,3 +246,57 @@ test('a workflow target dispatches on the base branch, follows the run, and a fa
   const errs = await f.api('GET', '/api/activity?kind=error');
   assert.match(errs[0].text, /^The deploy of \w{7} to Web production failed: The workflow run ended: failure\./);
 });
+
+test('a deploy marks the cards it took as shipped, on the board and on their issues (OPS-03)', async (t) => {
+  const done = {
+    number: 5,
+    title: 'Checkout flow',
+    code: 'BOOK-02',
+    url: 'https://github.com/me/app/issues/5',
+    change: 'issue-5-checkout-flow',
+    branch: 'feature/issue-5-checkout-flow',
+    worktree: '/nowhere',
+    stage: 'done',
+    sessions: {},
+    timeline: [],
+    fixRounds: 0,
+    cost: 0,
+    pr: 12,
+  };
+  const config = { deploy: { targets: [{ name: 'API', command: 'true', envs: ['staging', 'production'] }] } };
+  const f = await factory(
+    {},
+    { config, cards: { 5: done }, issues: [{ number: 5, title: 'BOOK-02: Checkout flow', labels: [] }] },
+  );
+  t.after(f.close);
+  const go = async (env) => {
+    const plan = await f.api('GET', `/api/deploy/plan?target=api&env=${env}`);
+    const r = await f.api('POST', '/api/deploy', { target: 'api', env, sha: plan.source, confirm: true });
+    return ended(f, r.id);
+  };
+  await go('staging');
+  await go('production');
+  merge(f, 12, 'Checkout flow', { 'api/orders.py': 'x' });
+  const staging = await go('staging');
+  assert.deepEqual(
+    staging.ships.map((s) => [s.pr, s.n, s.code]),
+    [[12, 5, 'BOOK-02']],
+  );
+  let card = (await f.api('GET', '/api/board')).cards.find((c) => c.number === 5);
+  assert.equal(card.shipped.env, 'staging');
+  assert.equal(card.shipped.last, false);
+  assert.ok(!f.ghState().issues[0].labels.includes('shipped'), 'staging is not production');
+  await go('production');
+  card = (await f.api('GET', '/api/board')).cards.find((c) => c.number === 5);
+  assert.deepEqual([card.shipped.env, card.shipped.last, card.shipped.targetName], ['production', true, 'API']);
+  // The comments and the label follow the deploy's end: GitHub is written after the board.
+  await f.eventually(() => f.ghState().issues[0].labels.includes('shipped'));
+  const said = f.comments(5);
+  assert.equal(said.filter((b) => b.includes('Factory · shipped to API')).length, 2);
+  assert.match(said.at(-1), /\*\*Factory · shipped to API production\*\*\n\nIn `\w{7}`\./);
+  const acts = await f.api('GET', '/api/activity?card=5');
+  assert.deepEqual(
+    acts.map((a) => a.text),
+    ['Shipped to API production.', 'Shipped to API staging.'],
+  );
+});

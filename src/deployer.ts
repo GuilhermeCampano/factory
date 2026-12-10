@@ -19,10 +19,10 @@ import {
   type Shipping,
   type Target,
 } from './deploy.js';
-import { gh } from './github.js';
+import { commentOnce, gh, repo } from './github.js';
 import { inMainCheckout } from './pipeline.js';
 import { broadcast, save, state } from './state.js';
-import { errText } from './types.js';
+import { errText, type Card } from './types.js';
 
 const LOGS = path.join(DATA, 'deploys');
 const logFile = (id: string) => path.join(LOGS, `${id}.log`);
@@ -279,6 +279,47 @@ async function runWorkflowDeploy(t: Target, d: Deploy, at: number) {
   step(d, at + 1, 'ok');
 }
 
+/** OPS-03: every card the deploy took is marked shipped there, on the board and on its issue, with the run's link. */
+function markShipped(t: Target, d: Deploy): Card[] {
+  const last = t.envs.at(-1) === d.env;
+  const cards = d.ships.flatMap((s) => {
+    const c = s.n != null ? state.cards[s.n] : undefined;
+    return c ? [c] : [];
+  });
+  for (const c of cards) {
+    (c.shipped ??= []).push({
+      target: t.id,
+      targetName: t.name,
+      env: d.env,
+      last,
+      sha: d.sha,
+      at: d.end ?? Date.now(),
+      deployId: d.id,
+      ...(d.runUrl ? { runUrl: d.runUrl } : {}),
+    });
+    record('factory', `Shipped to ${t.name} ${d.env}.`, { card: c.number, kind: 'deploy' });
+  }
+  return cards;
+}
+/** The same on GitHub: a comment per card, and the `shipped` label once it reached the target's last environment. */
+async function shippedOnGitHub(t: Target, d: Deploy, cards: Card[]) {
+  const last = t.envs.at(-1) === d.env;
+  for (const c of cards) {
+    const how = d.runUrl ? ` by [this run](${d.runUrl})` : '';
+    try {
+      await commentOnce(
+        c.number,
+        `shipped:${d.id}`,
+        `**Factory · shipped to ${t.name} ${d.env}**\n\nIn \`${short(d.sha)}\`${how}.`,
+      );
+      if (last) await gh('issue', 'edit', String(c.number), ...repo, '--add-label', 'shipped');
+    } catch (e) {
+      logLine(d, `Couldn't mark #${String(c.number)} shipped on GitHub: ${errText(e)}`);
+    }
+  }
+  if (cards.length) logLine(d, `Marked shipped: ${cards.map((c) => `#${String(c.number)}`).join(', ')}.`);
+}
+
 async function runDeploy(t: Target, d: Deploy) {
   let at = 0;
   try {
@@ -297,11 +338,14 @@ async function runDeploy(t: Target, d: Deploy) {
         step(d, at, 'ok');
       }
     } else await runWorkflowDeploy(t, d, at);
-    d.status = 'ok';
     d.end = Date.now();
+    const shipped = markShipped(t, d); // on the board before the deploy shows as done
+    d.status = 'ok';
     (state.envs ??= {})[envKey(t.id, d.env)] = { sha: d.sha, at: d.end, deployId: d.id };
     logLine(d, `\nDeployed ${d.sha} to ${t.name} ${d.env}.`);
     record('factory', `Deployed ${short(d.sha)} to ${t.name} ${d.env}.`, { kind: 'deploy' });
+    save();
+    await shippedOnGitHub(t, d, shipped);
   } catch (e) {
     const now = d.steps.findIndex((s) => s.status === 'now');
     if (now >= 0) step(d, now, 'no');

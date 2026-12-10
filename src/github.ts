@@ -40,6 +40,17 @@ export async function ensureLabels() {
     '--description',
     'A parent issue: its sub-issues are the stories',
   ).catch(() => {});
+  // A card a deploy took to a target's last environment (OPS-03): live for its users.
+  await gh(
+    'label',
+    'create',
+    'shipped',
+    ...repo,
+    '--color',
+    '0E8A16',
+    '--description',
+    'Deployed to production by the factory',
+  ).catch(() => {});
   // A story the owner approved splitting: its slices are its sub-issues, and the factory never builds it itself.
   await gh(
     'label',

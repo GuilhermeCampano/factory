@@ -241,9 +241,23 @@ const deploys = [
       { name: 'Publish', status: 'no' },
     ],
   }),
-  deployRec('d3', 'api', 'API', 'staging', merged[11], merged[9], hours(5), 4, 'ok'),
+  deployRec('d3', 'api', 'API', 'staging', merged[11], merged[9], hours(5), 4, 'ok', {
+    ships: [{ sha: merged[11], subject: 'Card charge', at: 0, pr: 11, n: 6, code: 'PAY-01', title: 'Card charge' }],
+  }),
   deployRec('d2', 'web', 'Web', 'production', merged[9], null, hours(50), 3, 'ok'),
   deployRec('d1', 'api', 'API', 'production', merged[9], null, hours(52), 5, 'ok'),
+];
+// PAY-01 reached API staging with that deploy (OPS-03): its Done card says so.
+cards[6].shipped = [
+  {
+    target: 'api',
+    targetName: 'API',
+    env: 'staging',
+    last: false,
+    sha: merged[11],
+    at: deploys[1].end,
+    deployId: 'd3',
+  },
 ];
 const envs = {
   'api/staging': { sha: merged[11], at: deploys[1].end, deployId: 'd3' },
