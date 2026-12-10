@@ -3,11 +3,12 @@
 // GraphQL only, through `gh api graphql`. A failure is logged once and tried again at the next tick.
 import { record } from './activity.js';
 import { cfg } from './config.js';
-import { gh } from './github.js';
+import { epics, features, gh } from './github.js';
 import {
   checkProject,
   fightingWorkflows,
   mirrorChanges,
+  parentColumn,
   type Iteration,
   type MirrorCard,
   type ProjectConfig,
@@ -210,5 +211,23 @@ export function mirrorCards(
         pr: c.pr ?? null,
         doneAt: c.doneAt ?? null,
       });
+  // Epics and features are never cards, but the Project shows them too, moving with their stories. A feature whose
+  // journey runs is a card, and shows as one.
+  const taken = (n: number) => !!state.cards[n];
+  for (const e of epics)
+    if (!out.some((x) => x.number === e.number))
+      out.push({
+        number: e.number,
+        column: parentColumn(e.stories, taken),
+        code: e.code,
+        title: e.title,
+        parent: true,
+      });
+  for (const f of features) {
+    if (out.some((x) => x.number === f.number)) continue;
+    const known = epics.flatMap((e) => e.stories);
+    const stories = f.stories.map((n) => ({ number: n, closed: !!known.find((s) => s.number === n)?.closed }));
+    out.push({ number: f.number, column: parentColumn(stories, taken), code: '', title: f.title, parent: true });
+  }
   return out;
 }

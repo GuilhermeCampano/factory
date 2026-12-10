@@ -86,6 +86,16 @@ export interface MirrorCard {
   /** From its labels: P0..P3 and XS..XL, or ''. */
   priority?: string;
   size?: string;
+  /** An epic or a feature that is not a card: it shows on the Project with a station from its stories, no iteration. */
+  parent?: boolean;
+}
+/**
+ * The station an epic or a feature shows on the Project, from its stories: Done once every one is closed, Build
+ * (in progress) once the factory took any of them or one closed, otherwise the Inbox (backlog).
+ */
+export function parentColumn(stories: { number: number; closed: boolean }[], taken: (n: number) => boolean): string {
+  if (stories.length && stories.every((s) => s.closed)) return 'Done';
+  return stories.some((s) => s.closed || taken(s.number)) ? 'Build' : 'Inbox';
 }
 export interface Iteration {
   id: string;
@@ -138,7 +148,8 @@ export function valuesFor(
   if (status) out.Status = status;
   for (const [k, t] of Object.entries(p.ratings)) out[k] = fill(t);
   for (const [k, t] of Object.entries(p.fields)) out[k] = fill(t);
-  if (p.iteration && iterations) out[p.iteration.field] = iterationFor(c, p.iteration, iterations, now)?.id ?? '';
+  if (p.iteration && iterations && !c.parent)
+    out[p.iteration.field] = iterationFor(c, p.iteration, iterations, now)?.id ?? '';
   return out;
 }
 /** The cards whose item differs from what was last written (`done`: number -> the values' key). */

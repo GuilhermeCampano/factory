@@ -14,7 +14,7 @@ import { allMerged } from './journey.js';
 import { triage, triaging } from './triage.js';
 import { changeStop, pendingChange } from './change.js';
 import { untriaged } from './rating.js';
-import { closeSplitParents, prClosed } from './sync.js';
+import { closeDoneEpics, closeSplitParents, prClosed } from './sync.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
 // ---------- the loop ----------
@@ -227,6 +227,7 @@ export async function tick() {
     const open = new Set(snap.issues.map((i) => i.number));
     await closeSplitParents(Object.values(state.cards), open);
     journeysDue(open);
+    await closeDoneEpics(epics, features);
     broadcast({ type: 'board' });
     for (const f of afterTick) f();
     if (!auto) return;

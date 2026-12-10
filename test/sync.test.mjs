@@ -168,3 +168,119 @@ test('a split story closes once every slice is closed, and its feature journeys 
   await f.until('done', 9);
   await f.api('POST', '/api/auto', { on: false });
 });
+
+// SYNC-03: epics move. Every story closed and no feature left open: the epic closes, pointing at the retro.
+const { parentColumn, valuesFor, checkProject } = await import('../dist/mirror.js');
+
+test('an epic or a feature shows on the Project with a station from its stories, and no iteration', () => {
+  const taken = (n) => n === 3;
+  assert.equal(parentColumn([], taken), 'Inbox');
+  assert.equal(parentColumn([{ number: 2, closed: false }], taken), 'Inbox');
+  assert.equal(
+    parentColumn(
+      [
+        { number: 2, closed: false },
+        { number: 3, closed: false },
+      ],
+      taken,
+    ),
+    'Build',
+  );
+  assert.equal(
+    parentColumn(
+      [
+        { number: 2, closed: true },
+        { number: 4, closed: false },
+      ],
+      taken,
+    ),
+    'Build',
+  );
+  assert.equal(parentColumn([{ number: 2, closed: true }], taken), 'Done');
+  const { project } = checkProject({ owner: 'me', number: 9 });
+  const iterations = [{ id: 'it1', startDate: '2026-12-01', duration: 14 }];
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const epic = { number: 1, column: 'Build', code: 'PAY', title: 'Payments', parent: true };
+  assert.deepEqual(valuesFor(epic, project, iterations, now), { Status: 'In progress', Priority: '', Size: '' });
+  assert.equal(valuesFor({ ...epic, parent: false }, project, iterations, now).Iteration, 'it1');
+});
+
+test('an epic closes once every story is merged, and waits while a feature is open', async (t) => {
+  const epic = (n, subs) => ({
+    number: n,
+    title: `E${String(n)}: Epic ${String(n)}`,
+    labels: ['epic'],
+    body: `See docs/epics/epic-${String(n)}.md`,
+    subIssues: subs,
+  });
+  const f = await factory(
+    {},
+    {
+      issues: [
+        epic(1, [
+          { number: 2, title: 'E1-01: One', state: 'CLOSED' },
+          { number: 3, title: 'E1-02: Two', state: 'CLOSED' },
+        ]),
+        epic(4, [{ number: 5, title: 'E4-01: Three', state: 'CLOSED' }]),
+        { number: 6, title: 'Its journey', labels: ['feature'], body: 'Journey: x.\nStories: #5, #7' },
+        epic(8, [{ number: 9, title: 'E8-01: Four', state: 'OPEN' }]),
+        { number: 9, title: 'E8-01: Four', labels: [] },
+      ],
+    },
+  );
+  t.after(f.close);
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(() => f.ghState().issues.find((i) => i.number === 1).closed === true);
+  await f.api('POST', '/api/auto', { on: false });
+  const one = f.ghState().issues.find((i) => i.number === 1);
+  assert.equal(one.closeReason, 'completed');
+  assert.match(one.comments.at(-1).body, /^Factory · every story is merged\n\n- #2 E1-01 One\n- #3 E1-02 Two/);
+  assert.match(one.comments.at(-1).body, /`\/factory:idea epic-1 --step retro`/);
+  assert.ok(!f.ghState().issues.find((i) => i.number === 4).closed, 'its feature is still open');
+  assert.ok(!f.ghState().issues.find((i) => i.number === 8).closed, 'a story is still open');
+});
+
+test('the Project shows epics and features, moving with their stories', async (t) => {
+  const project = {
+    owner: 'me',
+    number: 9,
+    id: 'PVT_1',
+    fields: [
+      {
+        id: 'F_status',
+        name: 'Status',
+        options: ['Backlog', 'Ready', 'In progress', 'In review', 'Done'].map((name) => ({ id: `O_${name}`, name })),
+      },
+    ],
+    items: {},
+  };
+  const f = await factory(
+    {},
+    {
+      issues: [
+        {
+          number: 1,
+          title: 'PAY: Payments',
+          labels: ['epic'],
+          subIssues: [
+            { number: 2, title: 'PAY-01: One', state: 'CLOSED' },
+            { number: 3, title: 'PAY-02: Two', state: 'OPEN' },
+          ],
+        },
+        // Someone else's issue: not a card, so Auto leaves it in the backlog.
+        { number: 3, title: 'PAY-02: Two', labels: [], author: 'someone' },
+        { number: 4, title: 'Payouts', labels: ['feature'], body: 'Journey: x.\nStories: #3' },
+      ],
+      config: { project: { owner: 'me', number: 9 } },
+      gh: { project },
+    },
+  );
+  t.after(f.close);
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(() => ['PVTI_I_1', 'PVTI_I_4'].every((k) => f.ghState().project.items[k]?.Status), 15000);
+  await f.api('POST', '/api/auto', { on: false });
+  const items = f.ghState().project.items;
+  assert.equal(items.PVTI_I_1.Status, 'In progress', 'the epic: one story closed');
+  assert.equal(items.PVTI_I_4.Status, 'Backlog', 'the feature: its story not started');
+  assert.equal(items.PVTI_I_1.Iteration, undefined);
+});
