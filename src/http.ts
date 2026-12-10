@@ -112,11 +112,18 @@ export const readBody = (req: http.IncomingMessage) =>
       }
     });
   });
-// Mermaid and the fonts, from the factory's own install: the board draws the same with no network, and nothing
-// is loaded from a CDN.
+// Preact, Mermaid and the fonts, from the factory's own install: the board draws the same with no network, and
+// nothing is loaded from a CDN. Preact's version is pinned exactly in package.json; the board's import map names
+// these paths.
 const require = createRequire(import.meta.url);
+const preactDir = path.dirname(require.resolve('preact/package.json'));
 export const VENDOR: Record<string, string> = {
   '/vendor/mermaid.min.js': require.resolve('mermaid/dist/mermaid.min.js'),
+  '/vendor/preact.mjs': path.join(preactDir, 'dist/preact.mjs'),
+  '/vendor/preact-hooks.mjs': path.join(preactDir, 'hooks/dist/hooks.mjs'),
+  // Their source maps, for the browser's developer tools.
+  '/vendor/preact.mjs.map': path.join(preactDir, 'dist/preact.mjs.map'),
+  '/vendor/hooks.mjs.map': path.join(preactDir, 'hooks/dist/hooks.mjs.map'),
 };
 const FONT_PACKAGES: Record<string, string[]> = {
   'atkinson-hyperlegible-next': ['400', '700', '800'],
@@ -505,7 +512,10 @@ export async function handle(req: http.IncomingMessage, res: http.ServerResponse
   }
   const vendor = VENDOR[url.pathname];
   if (vendor) {
-    res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'max-age=86400' });
+    const type = vendor.endsWith('.map') ? 'application/json' : 'text/javascript';
+    // Preact runs the page's own script, so it updates with it (index.html is no-cache too); Mermaid can wait a day.
+    const cache = url.pathname.startsWith('/vendor/preact') ? 'no-cache' : 'max-age=86400';
+    res.writeHead(200, { 'content-type': type, 'cache-control': cache });
     return fs.createReadStream(vendor).pipe(res);
   }
   if (url.pathname === '/vendor/fonts.css') {

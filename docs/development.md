@@ -8,6 +8,8 @@ Add what changed under `## [Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md) as
 
 ## The code
 
+The board is `public/index.html`: its views are Preact components and `h()` calls, one Preact root per part of the page, with no build step ([decisions/0006](decisions/0006-preact-board.md)). Preact comes from the factory's install through the page's import map.
+
 `src/server.ts` is the entry. The rest is one module per job, none over 300 lines: `config` (the repo and factory.json), `github`, `state` (state.json, logs, live updates), `crew` (the agents and their turns), `runner` (one agent session), `answer` (its schema), `stops`, `pipeline` (the stages), `loop`, `views` (what the page reads) and `http`. `types` holds the shared records.
 
 `npm run demo` serves the board with sample data (two epics, a card in every station, a stop waiting on you) against a fake `gh`, at http://localhost:4410. It needs no GitHub repo, and no agent runs unless you press Run.
