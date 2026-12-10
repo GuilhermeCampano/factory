@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkTargets, migrationsIn, parseLog, refusal, stepsFor } from '../dist/deploy.js';
+import { checkTargets, deployStops, keptLine, migrationsIn, parseLog, refusal, stepsFor } from '../dist/deploy.js';
+import http from 'node:http';
 import { factory } from './fakes/factory.mjs';
 
 test('targets are checked field by field; one environment is enough', () => {
@@ -300,4 +301,252 @@ test('a deploy marks the cards it took as shipped, on the board and on their iss
     acts.map((a) => a.text),
     ['Shipped to API production.', 'Shipped to API staging.'],
   );
+});
+
+// ---------- OPS-08: the health check, rollback, Stop deploy and failed deploys on Your turn ----------
+
+test('health, onFail and rollback are checked; a rollback needs a command or rollback inputs', () => {
+  const { errors, targets } = checkTargets([
+    { name: 'API', command: 'true', envs: ['production'], health: { url: 'https://api.example.com/health' } },
+    {
+      name: 'Web',
+      kind: 'workflow',
+      workflow: 'w.yml',
+      envs: ['production'],
+      health: { url: 'http://x.com', wait: 2 },
+    },
+    { name: 'Docs', kind: 'workflow', workflow: 'd.yml', envs: ['production'], rollback: { inputs: { ref: 'main' } } },
+    {
+      name: 'App',
+      kind: 'workflow',
+      workflow: 'a.yml',
+      envs: ['production'],
+      onFail: 'stop',
+      rollback: { inputs: { release: '{sha}' } },
+    },
+  ]);
+  assert.deepEqual(errors, {
+    '1.health.url': 'Start the URL with https:// (http:// only for localhost).',
+    '1.health.wait': 'From 5 to 900 seconds.',
+    '2.rollback': 'Give the rollback an input with {sha}: the release to go back to.',
+  });
+  assert.deepEqual(targets[0].health, { url: 'https://api.example.com/health', wait: 60 });
+  assert.equal(targets[0].onFail, 'rollback');
+  assert.equal(targets[3].onFail, 'stop');
+  assert.deepEqual(targets[3].rollback, { inputs: { release: '{sha}' } });
+  assert.deepEqual(
+    stepsFor(targets[0], 'production', 'abcdef1234').map((s) => s.name),
+    ['Check out abcdef1', 'true', 'Health check https://api.example.com/health'],
+  );
+});
+
+test('what users kept after a failure, and which failures wait on Your turn', () => {
+  const base = { env: 'production', prevSha: 'abcdef1234', canRollBack: true, onFail: 'rollback' };
+  assert.equal(
+    keptLine({ ...base, rollback: 'ok' }),
+    'Production went back to abcdef1, so users kept the version they had.',
+  );
+  assert.equal(keptLine({ ...base, rollback: 'failed' }), 'The rollback to abcdef1 failed too: check production now.');
+  assert.equal(keptLine({ ...base, prevSha: null }), 'Production had no earlier release from Factory to go back to.');
+  assert.match(keptLine({ ...base, onFail: 'stop' }), /^The target stops on a failure/);
+  assert.match(keptLine({ ...base, canRollBack: false }), /no rollback inputs/);
+  const d = (id, env, status, more = {}) => ({ id, target: 'api', env, status, ...more });
+  // Newest first: a rollback that worked keeps the failure it undid on Your turn; an older failure is settled by a newer
+  // good deploy; a handled one is gone.
+  const list = [
+    d('4', 'production', 'ok', { rollbackOf: '3' }),
+    d('3', 'production', 'failed'),
+    d('2', 'staging', 'ok'),
+    d('1', 'staging', 'failed'),
+    { ...d('0', 'qa', 'failed'), handled: true },
+  ];
+  assert.deepEqual(
+    deployStops(list).map((x) => x.id),
+    ['3'],
+  );
+});
+
+// A health URL for the tests: answers 200 only while the release the command wrote to `live` is the good one.
+async function healthServer(file, good) {
+  const srv = http.createServer((req, res) => {
+    const live = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
+    res.writeHead(live === good() ? 200 : 500).end();
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  return { url: `http://127.0.0.1:${srv.address().port}/health`, close: () => srv.close() };
+}
+
+test('a deploy that fails its health check goes back to the release before, and waits on Your turn', async (t) => {
+  const live = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-live-')), 'live');
+  let good = '';
+  const hs = await healthServer(live, () => good);
+  t.after(hs.close);
+  const config = {
+    deploy: {
+      targets: [
+        { name: 'API', command: `echo {sha} > ${live}`, envs: ['production'], health: { url: hs.url, wait: 5 } },
+      ],
+    },
+  };
+  const f = await factory({}, { config, env: { FACTORY_HEALTH_POLL_MS: '50' } });
+  t.after(f.close);
+  const go = async () => {
+    const plan = await f.api('GET', '/api/deploy/plan?target=api&env=production');
+    const r = await f.api('POST', '/api/deploy', { target: 'api', env: 'production', sha: plan.source, confirm: true });
+    assert.ok(r.id, JSON.stringify(r));
+    return ended(f, r.id);
+  };
+  good = (await f.api('GET', '/api/deploy/plan?target=api&env=production')).source;
+  const first = await go();
+  assert.equal(first.status, 'ok', first.reason);
+  assert.deepEqual(
+    first.steps.map((s) => s.status),
+    ['ok', 'ok', 'ok'],
+  );
+  merge(f, 7, 'Break the API', { 'api.txt': 'broken' });
+  const bad = await go();
+  assert.equal(bad.status, 'failed');
+  assert.match(bad.reason, /health/i);
+  assert.equal(bad.steps.at(-1).status, 'no');
+  assert.ok(bad.rollback, 'a rollback started by itself');
+  const back = await ended(f, bad.rollback);
+  assert.equal(back.status, 'ok', back.reason);
+  assert.equal(back.sha, first.sha);
+  assert.equal(back.rollbackOf, bad.id);
+  const env = (await f.api('GET', '/api/deploy')).targets[0].envs[0];
+  assert.equal(env.sha, first.sha, 'production runs the release before');
+  assert.equal(env.failed.id, bad.id);
+  assert.equal(env.kept, `Production went back to ${first.sha.slice(0, 7)}, so users kept the version they had.`);
+  assert.equal(env.rollback, null, 'no rollback of a rollback');
+  let board = await f.api('GET', '/api/board');
+  assert.deepEqual(
+    board.deployStops.map((d) => [d.id, d.kept]),
+    [[bad.id, env.kept]],
+  );
+  await f.api('POST', '/api/deploy/handled', { id: bad.id });
+  board = await f.api('GET', '/api/board');
+  assert.deepEqual(board.deployStops, []);
+  const acts = (await f.api('GET', '/api/activity')).map((a) => a.text);
+  assert.ok(acts.some((x) => x.startsWith('Rolled back')));
+  assert.ok(acts.some((x) => x.startsWith('Set aside the failed deploy')));
+});
+
+test('Stop deploy cuts the running step off; nothing rolls back by itself', async (t) => {
+  const config = { deploy: { targets: [{ name: 'API', command: 'sleep 30', envs: ['production'] }] } };
+  const f = await factory({}, { config });
+  t.after(f.close);
+  const plan = await f.api('GET', '/api/deploy/plan?target=api&env=production');
+  const r = await f.api('POST', '/api/deploy', { target: 'api', env: 'production', sha: plan.source, confirm: true });
+  await f.eventually(async () => {
+    const d = await f.api('GET', `/api/deploy/log?id=${r.id}`);
+    return d.steps[1]?.status === 'now';
+  });
+  assert.deepEqual(await f.api('POST', '/api/deploy/stop', { id: r.id }), { ok: true });
+  const d = await ended(f, r.id);
+  assert.equal(d.status, 'stopped');
+  assert.equal(d.reason, 'You stopped it.');
+  assert.equal(d.rollback, undefined);
+  assert.equal((await f.api('POST', '/api/deploy/stop', { id: r.id })).error, 'That deploy is not running.');
+  const board = await f.api('GET', '/api/board');
+  assert.deepEqual(board.deployStops, [], 'a stop is the owner’s own act, not a failure to look at');
+});
+
+test('the owner rolls a good release back: its cards lose the shipped mark and the label', async (t) => {
+  const card = {
+    number: 5,
+    title: 'Checkout flow',
+    code: 'BOOK-02',
+    url: 'https://github.com/me/app/issues/5',
+    change: 'issue-5-checkout-flow',
+    branch: 'feature/issue-5-checkout-flow',
+    worktree: '/nowhere',
+    stage: 'done',
+    sessions: {},
+    timeline: [],
+    fixRounds: 0,
+    cost: 0,
+    pr: 12,
+  };
+  const config = { deploy: { targets: [{ name: 'API', command: 'true', envs: ['production'] }] } };
+  const f = await factory(
+    {},
+    { config, cards: { 5: card }, issues: [{ number: 5, title: 'BOOK-02: Checkout flow', labels: [] }] },
+  );
+  t.after(f.close);
+  const go = async () => {
+    const plan = await f.api('GET', '/api/deploy/plan?target=api&env=production');
+    const r = await f.api('POST', '/api/deploy', { target: 'api', env: 'production', sha: plan.source, confirm: true });
+    return ended(f, r.id);
+  };
+  const first = await go();
+  merge(f, 12, 'Checkout flow', { 'orders.py': 'x' });
+  const second = await go();
+  await f.eventually(() => f.ghState().issues[0].labels.includes('shipped'));
+  const env = (await f.api('GET', '/api/deploy')).targets[0].envs[0];
+  assert.deepEqual(env.rollback.live, second.id);
+  assert.equal(env.rollback.to, first.sha);
+  assert.deepEqual(
+    env.rollback.takesBack.map((x) => x.n),
+    [5],
+  );
+  const say = (body) => f.api('POST', '/api/deploy/rollback', { target: 'api', env: 'production', ...body });
+  assert.match((await say({ live: second.id })).error, /confirm box/);
+  assert.match((await say({ live: first.id, confirm: true })).error, /runs another release now/);
+  const r = await say({ live: second.id, confirm: true });
+  const back = await ended(f, r.id);
+  assert.equal(back.status, 'ok', back.reason);
+  assert.equal(back.sha, first.sha);
+  const c = (await f.api('GET', '/api/board')).cards.find((x) => x.number === 5);
+  assert.equal(c.shipped, null);
+  await f.eventually(() => !f.ghState().issues[0].labels.includes('shipped'));
+  assert.match(f.comments(5).at(-1), /^\*\*Factory · taken back from API production\*\*/);
+});
+
+test('a workflow target rolls back with its rollback inputs, and Stop cancels its run', async (t) => {
+  const config = {
+    deploy: {
+      targets: [
+        {
+          name: 'Web',
+          kind: 'workflow',
+          workflow: 'web.yml',
+          inputs: { release: '' },
+          envs: ['production'],
+          rollback: { inputs: { release: '{sha}' } },
+        },
+      ],
+    },
+  };
+  const f = await factory({}, { config, env: { FACTORY_WORKFLOW_POLL_MS: '30' } });
+  t.after(f.close);
+  f.setGh((s) => {
+    s.workflows = { 'web.yml': { conclusions: ['success', 'failure', 'success'] } };
+  });
+  const go = async () => {
+    const plan = await f.api('GET', '/api/deploy/plan?target=web&env=production');
+    const r = await f.api('POST', '/api/deploy', { target: 'web', env: 'production', sha: plan.source, confirm: true });
+    return ended(f, r.id);
+  };
+  const first = await go();
+  assert.equal(first.status, 'ok', first.reason);
+  merge(f, 3, 'New page', { 'page.html': 'x' });
+  const bad = await go();
+  assert.equal(bad.status, 'failed');
+  const back = await ended(f, bad.rollback);
+  assert.equal(back.status, 'ok', back.reason);
+  assert.deepEqual(
+    f.ghState().runs.map((x) => x.inputs),
+    [{ release: '' }, { release: '' }, { release: first.sha }],
+  );
+  // Stop: a long run is cancelled on GitHub.
+  f.setGh((s) => {
+    s.workflows = { 'web.yml': { polls: 1000 } };
+  });
+  const plan = await f.api('GET', '/api/deploy/plan?target=web&env=production');
+  const r = await f.api('POST', '/api/deploy', { target: 'web', env: 'production', sha: plan.source, confirm: true });
+  await f.eventually(async () => (await f.api('GET', `/api/deploy/log?id=${r.id}`)).runUrl);
+  await f.api('POST', '/api/deploy/stop', { id: r.id });
+  const stopped = await ended(f, r.id);
+  assert.equal(stopped.status, 'stopped');
+  await f.eventually(() => f.ghState().runs.at(-1).cancelled);
 });

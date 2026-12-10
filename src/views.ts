@@ -15,6 +15,7 @@ import { driving, publishCommandFor, specPath } from './pipeline.js';
 import { liveRefusal } from './journey.js';
 import { resumeCommand } from './stops.js';
 import { inFlight, waitLine } from './concurrency.js';
+import { turnDeploys } from './deployer.js';
 
 // ---------- what the page reads ----------
 export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
@@ -131,6 +132,8 @@ export function boardView() {
     // Why GitHub couldn't be read (null when it could), and whether it ever was since the start.
     loadError,
     loaded,
+    // OPS-08: failed deploys the owner hasn't set aside, each with what users kept. They count on Your turn.
+    deployStops: turnDeploys(),
     // Triage: whether the Planner is rating the Inbox, how many cards still lack a priority, size or type, and its last table.
     triage: {
       running: triaging,

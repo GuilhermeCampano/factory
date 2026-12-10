@@ -22,7 +22,18 @@ import { epicDoc } from './epicdoc.js';
 import { estimate, sayEstimate, spendBySetting, type Setting } from './costs.js';
 import { inboxCards, loadError, read, tick } from './loop.js';
 import { triage } from './triage.js';
-import { deployLog, deployTargets, deployView, isDeploying, nextFor, startDeploy } from './deployer.js';
+import {
+  deployLog,
+  deployTargets,
+  deployView,
+  handled,
+  isDeploying,
+  nextFor,
+  rollbackPlan,
+  startDeploy,
+  startRollback,
+  stopDeploy,
+} from './deployer.js';
 import { refusal } from './deploy.js';
 import { untriaged } from './rating.js';
 
@@ -384,6 +395,37 @@ export const routes: Record<string, Handler> = {
     const why = refusal({ confirm: body.confirm, target: t, env, busy: isDeploying(t.id), sha, next: plan.source });
     if (why) return json(res, 409, { error: why });
     const d = startDeploy(t, env, { sha: plan.source, ships: plan.pending ?? [], migrations: plan.migrations });
+    json(res, 200, { ok: true, id: d.id });
+  },
+  // OPS-08: the owner stops a running deploy; what already ran stays done.
+  'POST /api/deploy/stop': async (req, res) => {
+    const body = await readBody(req);
+    if (!stopDeploy(typeof body.id === 'string' ? body.id : ''))
+      return json(res, 409, { error: 'That deploy is not running.' });
+    json(res, 200, { ok: true });
+  },
+  // The owner read a failed deploy: it leaves Your turn.
+  'POST /api/deploy/handled': async (req, res) => {
+    const body = await readBody(req);
+    if (!handled(typeof body.id === 'string' ? body.id : ''))
+      return json(res, 409, { error: 'No such failed deploy.' });
+    json(res, 200, { ok: true });
+  },
+  // The owner rolls an environment back to the release before the one it runs: from the confirm box, and only while
+  // the release the box showed is still the live one.
+  'POST /api/deploy/rollback': async (req, res) => {
+    const body = await readBody(req);
+    const t = deployTargets().targets.find((x) => x.id === body.target);
+    const env = typeof body.env === 'string' ? body.env : '';
+    if (body.confirm !== true) return json(res, 409, { error: 'A rollback starts only from its confirm box.' });
+    if (!t?.envs.includes(env)) return json(res, 404, { error: 'No such target or environment.' });
+    if (isDeploying(t.id))
+      return json(res, 409, { error: `${t.name} is deploying now: wait for it, or stop it first.` });
+    const plan = rollbackPlan(t, env);
+    if (!plan) return json(res, 409, { error: `${t.name} ${env} has nothing Factory can roll back to.` });
+    if (plan.live !== body.live)
+      return json(res, 409, { error: `${t.name} ${env} runs another release now: look at the page again.` });
+    const d = startRollback(t, env, plan.live);
     json(res, 200, { ok: true, id: d.id });
   },
   'POST /api/answer': async (req, res, n) => {

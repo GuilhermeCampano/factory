@@ -3742,6 +3742,10 @@
         padding: 2px 18px 0;
         color: var(--sub2);
       }
+      .env .acts > .link {
+        display: inline-flex;
+        align-items: center;
+      }
       .env .acts {
         display: flex;
         flex-wrap: wrap;
@@ -3890,6 +3894,19 @@
       }
       .ddb b {
         color: var(--red);
+      }
+      .env .dbar {
+        display: grid;
+        gap: 4px;
+        margin: 4px 0 8px;
+      }
+      .env .dbar > span {
+        display: block;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--D);
+        min-width: 6px;
+        transition: width 0.6s ease;
       }
       .dbox .ships {
         display: flex;
@@ -4387,6 +4404,8 @@
         );
       }
 
+      // Everything on Your turn: the cards that wait on you, and the failed deploys you haven't set aside (OPS-08).
+      const turnCount = () => board.cards.filter(onDesk).length + (board.deployStops?.length || 0);
       function deskEl(c) {
         const w = c.waiting;
         const title = !w ? `Merge PR #${c.pr}` : w.kind === 'approve' ? 'Approve the plan' : w.title;
@@ -4408,6 +4427,29 @@
               ),
             ),
             h('span', { class: 'ring', 'aria-hidden': 'true' }, glyph),
+          ),
+        );
+      }
+
+      // A failed deploy on Your turn: what failed, what users kept, and a way to the target's page.
+      function deployDeskEl(d) {
+        return navRow(
+          `dd-${d.id}`,
+          `#/deploy/${d.target}`,
+          h(
+            'span',
+            { class: 'pill plate', style: 'align-items: center; gap: 12px; padding: 12px 16px 12px 24px' },
+            h(
+              'span',
+              { class: 'grow' },
+              h(
+                'strong',
+                { style: 'display: block; font-size: 18px; line-height: 1.25' },
+                `The deploy to ${d.targetName} ${d.env} failed`,
+              ),
+              h('span', { class: 'sub', style: 'display: block; font-size: 14px' }, d.kept),
+            ),
+            h('span', { class: 'ring', 'aria-hidden': 'true' }, '✕'),
           ),
         );
       }
@@ -4714,7 +4756,7 @@
         $('epicscount').hidden = !board.epics?.length;
         $('epicscount').textContent = board.epics?.length || '';
         paintNav();
-        const n = board.cards.filter(onDesk).length;
+        const n = turnCount();
         $('turn').classList.toggle('zero', !n);
         $('turncount').textContent = n;
         $('menubadge').hidden = !n;
@@ -6832,13 +6874,13 @@
         );
       function envEl(t, e, i) {
         const r = e.running,
-          bad = !r && e.last?.status === 'failed' ? e.last : null,
+          bad = !r && e.failed ? e.failed : null,
           prev = t.envs[i - 1];
         let what;
         if (r) {
           const k = r.steps.findIndex((s) => s.status === 'now');
-          what = `Deploying. Step ${Math.max(1, k + 1)} of ${r.steps.length}.`;
-        } else if (bad) what = bad.reason || 'The last deploy failed.';
+          what = `${r.rollbackOf ? 'Rolling back' : 'Deploying'}. Step ${Math.max(1, k + 1)} of ${r.steps.length}.`;
+        } else if (bad) what = [h('b', {}, bad.reason || 'The last deploy failed.'), ' ', e.kept];
         else if (!e.sha)
           what =
             i === 0
@@ -6895,7 +6937,12 @@
           : null;
         const canShip = !r && !t.busy && e.source && e.source !== e.sha;
         const acts = r
-          ? [h('a', { class: 'link', href: `#/deploy/log/${r.id}` }, 'Watch the log')]
+          ? [
+              bl(
+                h('button', { class: 'btn two small', type: 'button', onclick: () => stopEnv(t, e, r) }, 'Stop deploy'),
+              ),
+              h('a', { class: 'link', href: `#/deploy/log/${r.id}` }, 'Watch the log'),
+            ]
           : [
               canShip
                 ? bl(
@@ -6909,7 +6956,40 @@
               !e.source && i > 0 ? h('span', { class: 'sub' }, `Deploy ${prev.name} first.`) : null,
               !canShip && e.sha && !bad ? h('span', { class: 'sub' }, 'Nothing new to ship.') : null,
               bad ? h('a', { class: 'link', href: `#/deploy/log/${bad.id}` }, 'Read the log') : null,
+              bad && !bad.handled
+                ? h('button', { class: 'link', type: 'button', onclick: () => setAside(bad) }, 'Mark as handled')
+                : null,
+              e.rollback && !t.busy
+                ? h(
+                    'button',
+                    { class: 'link', type: 'button', onclick: () => rollEnv(t, e) },
+                    `Roll back to ${short(e.rollback.to)}`,
+                  )
+                : null,
             ];
+        // How far along a deploy is, from how long the last good one took; none for a first deploy.
+        const bar =
+          r && r.expectMs
+            ? h(
+                'div',
+                {
+                  class: 'dbar',
+                  role: 'progressbar',
+                  'aria-label': 'Deploy progress',
+                  'aria-valuemin': '0',
+                  'aria-valuemax': '100',
+                  'aria-valuenow': String(Math.min(99, Math.round(((Date.now() - r.at) / r.expectMs) * 100))),
+                },
+                h('span', { style: `width: ${Math.min(99, ((Date.now() - r.at) / r.expectMs) * 100).toFixed(1)}%` }),
+                h(
+                  'small',
+                  { class: 'sub' },
+                  Date.now() - r.at < r.expectMs
+                    ? `About ${took(r.expectMs - (Date.now() - r.at))} left, going by the last deploy`
+                    : 'Taking longer than the last deploy',
+                ),
+              )
+            : null;
         return h(
           'section',
           { class: `plate env lift ${r ? 'going' : bad ? 'bad' : ''}`, 'aria-label': cap(e.name) },
@@ -6931,9 +7011,88 @@
             r ? h('span', { class: 'to' }, `to ${short(r.sha)}`) : null,
           ),
           h('p', { class: 'what' }, what),
+          bar,
           steps,
           h('div', { class: 'acts' }, acts),
         );
+      }
+      async function stopEnv(t, e, r) {
+        const ok = await confirmBox(
+          `Stop the deploy of ${short(r.sha)} to ${t.name} ${e.name}? The step running now is cut off; what already ran stays done, and nothing rolls back by itself.`,
+          'Stop deploy',
+          'Let it run',
+        );
+        if (!ok) return;
+        // api() shows the refusal itself
+        if (!(await api('/api/deploy/stop', { id: r.id }).catch(() => null))) return;
+        flash(`Stopped the deploy to ${t.name} ${e.name}.`);
+      }
+      async function setAside(d) {
+        if (!(await api('/api/deploy/handled', { id: d.id }).catch(() => null))) return;
+        flash(`The failed deploy to ${d.targetName} ${d.env} left Your turn.`);
+      }
+      // The box before a rollback: which release comes back, and the cards that leave the environment with it.
+      async function rollEnv(t, e) {
+        const back = e.rollback,
+          d = $('dbox'),
+          cards = back.takesBack || [];
+        d.replaceChildren(
+          h(
+            'form',
+            { method: 'dialog' },
+            h('h2', { id: 'dbox-title' }, `Roll ${e.name} back to ${short(back.to)}?`),
+            h(
+              'p',
+              { class: 'lede2' },
+              `${t.name} ${e.name} runs ${short(back.from)} now. ${t.kind === 'workflow' ? `Starts ${t.workflow} with its rollback inputs.` : 'Runs its command in a clean copy of that commit.'}`,
+            ),
+            h(
+              'div',
+              { class: 'body' },
+              h(
+                'div',
+                { class: 'ships' },
+                h('b', {}, cards.length ? `Taken back (${cards.length})` : 'No cards leave with it'),
+                cards
+                  .slice(0, 6)
+                  .map((c) =>
+                    h(
+                      'div',
+                      {},
+                      h('span', { class: 'ticket' }, c.code || `#${c.n}`),
+                      h('span', { class: 'cut' }, c.title || c.subject),
+                    ),
+                  ),
+                cards.length > 6 ? h('p', { class: 'sub' }, `and ${cards.length - 6} more`) : null,
+              ),
+              h(
+                'p',
+                { class: 'ddb' },
+                'Only the code goes back: a database change that shipped stays. The cards lose their shipped mark here.',
+              ),
+              h(
+                'div',
+                { class: 'acts' },
+                bl(h('button', { class: 'btn red', value: 'yes' }, `Roll back ${e.name}`)),
+                bl(h('button', { class: 'btn two', value: 'no', autofocus: true }, 'Not now')),
+              ),
+            ),
+          ),
+        );
+        d.returnValue = '';
+        d.showModal();
+        const yes = await new Promise((ok) =>
+          d.addEventListener('close', () => ok(d.returnValue === 'yes'), { once: true }),
+        );
+        if (!yes) return;
+        const res = await api('/api/deploy/rollback', {
+          target: t.id,
+          env: e.name,
+          live: back.live,
+          confirm: true,
+        }).catch(() => null);
+        if (!res) return;
+        flash(`Rolling ${t.name} ${e.name} back to ${short(back.to)}.`);
       }
       async function shipEnv(t, e) {
         // The box reads the plan again: what ships is what the base branch holds now, not when the page loaded.
@@ -7890,7 +8049,8 @@
       // ---------- Your turn: everything waiting on you, in one side menu ----------
       function turnSide() {
         const mine = board.cards.filter(onDesk),
-          n = mine.length;
+          stops = board.deployStops || [],
+          n = mine.length + stops.length;
         const wait = board.githubWaitsUntil
           ? ` GitHub rate limit: next read at ${new Date(board.githubWaitsUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
           : '';
@@ -7916,7 +8076,12 @@
           'div',
           SBODY(),
           n
-            ? h('div', { class: 'stack', style: 'gap: 8px; margin-left: -16px' }, mine.map(deskEl))
+            ? h(
+                'div',
+                { class: 'stack', style: 'gap: 8px; margin-left: -16px' },
+                stops.map(deployDeskEl),
+                mine.map(deskEl),
+              )
             : h(
                 'div',
                 { class: 'stack', style: 'gap: 12px' },
@@ -7974,7 +8139,7 @@
 
       // ---------- the Menu: a grid of tiles, each saying what is behind it right now ----------
       function tilesNow() {
-        const n = board.cards.filter(onDesk).length,
+        const n = turnCount(),
           moving = board.cards.filter((c) => !['Inbox', 'Done'].includes(c.column)).length;
         const busy = board.crew.filter((a) => a.card != null).length,
           epics = board.epics || [];
@@ -8898,7 +9063,7 @@
           ? 'Auto is on: the Planner takes the top Inbox card when it’s free'
           : 'Auto is off: cards start when you start them';
         if ($('launcher').open) paintLauncher();
-        const desk = board.cards.filter(onDesk).length;
+        const desk = turnCount();
         document.title = desk ? `(${desk}) Factory` : 'Factory';
         await render();
       }

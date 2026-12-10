@@ -24,6 +24,13 @@ export interface Target {
   envs: string[];
   /** A target that ships after another (Saolora: Web after API): the confirm box warns while that one has work waiting. */
   after?: string;
+  /** Checked after the deploy (OPS-08): `url` ({env} filled in) must answer 2xx within `wait` seconds. */
+  health?: { url: string; wait: number };
+  /** What a failed deploy does: go back to what ran before (default), or stop and tell the owner. */
+  onFail: 'rollback' | 'stop';
+  /** A workflow target's way back: the same workflow with these inputs, {sha} being the release to restore
+   * (Saolora's Deploy Web: `release: "{sha}"`). A command target rolls back by running its command at that commit. */
+  rollback?: { inputs: Record<string, string> };
 }
 export interface DeployConfig {
   targets?: unknown[];
@@ -60,7 +67,15 @@ export interface Deploy {
   by: 'you';
   at: number;
   end: number | null;
-  status: 'running' | 'ok' | 'failed';
+  status: 'running' | 'ok' | 'failed' | 'stopped';
+  /** A rollback: the deploy it undoes (a failed one, or a live one the owner took back). */
+  rollbackOf?: string;
+  /** The rollback a failed deploy started, by id. */
+  rollback?: string;
+  /** The owner read a failed deploy and set it aside: it leaves Your turn. */
+  handled?: boolean;
+  /** How long the last good deploy of this environment took, for the live bar. */
+  expectMs?: number | null;
   reason: string;
   steps: Step[];
   /** What the confirm box listed: the cards and migrations this deploy ships. */
@@ -76,6 +91,7 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 30);
+const urlOk = (u: string) => /^https:\/\/\S+$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(u);
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 export const short = (sha: string | null | undefined) => (sha ?? '').slice(0, 7);
 export const envKey = (target: string, env: string) => `${target}/${env}`;
@@ -122,6 +138,19 @@ export function checkTargets(list: unknown): { errors: Record<string, string>; t
       );
     const paths = (Array.isArray(t.paths) ? t.paths : []).map(str).filter(Boolean);
     const after = str(t.after);
+    const hraw = (t.health && typeof t.health === 'object' ? t.health : {}) as Record<string, unknown>;
+    const health = { url: str(hraw.url), wait: hraw.wait === undefined ? 60 : Number(hraw.wait) };
+    if (health.url && !urlOk(health.url)) e('health.url', 'Start the URL with https:// (http:// only for localhost).');
+    if (!Number.isInteger(health.wait) || health.wait < 5 || health.wait > 900)
+      e('health.wait', 'From 5 to 900 seconds.');
+    const onFail = t.onFail === 'stop' ? 'stop' : 'rollback';
+    const rraw = (t.rollback && typeof t.rollback === 'object' ? t.rollback : null) as Record<string, unknown> | null;
+    const rinputs: Record<string, string> = {};
+    if (rraw?.inputs && typeof rraw.inputs === 'object')
+      for (const [k, v] of Object.entries(rraw.inputs as Record<string, unknown>))
+        if (typeof v === 'string') rinputs[k] = v;
+    if (rraw && !Object.values(rinputs).some((v) => v.includes('{sha}')))
+      e('rollback', 'Give the rollback an input with {sha}: the release to go back to.');
     targets.push({
       id,
       name,
@@ -130,6 +159,9 @@ export function checkTargets(list: unknown): { errors: Record<string, string>; t
       paths,
       envs,
       ...(after ? { after: slug(after) } : {}),
+      ...(health.url ? { health } : {}),
+      onFail,
+      ...(kind === 'workflow' && rraw ? { rollback: { inputs: rinputs } } : {}),
     });
   });
   targets.forEach((t, i) => {
@@ -139,7 +171,10 @@ export function checkTargets(list: unknown): { errors: Record<string, string>; t
   return { errors, targets };
 }
 
-/** The steps of a deploy, before it starts. */
+/** Whether the factory can take this target back to an earlier release: a command reruns there, a workflow needs `rollback`. */
+export const canRollBack = (t: Target) => t.kind === 'command' || !!t.rollback;
+
+/** The steps of a deploy, before it starts. A rollback of a workflow target runs its `rollback` inputs. */
 export function stepsFor(t: Target, env: string, sha: string): Step[] {
   const steps: Omit<Step, 'status'>[] = [];
   if (t.kind === 'command') {
@@ -150,6 +185,7 @@ export function stepsFor(t: Target, env: string, sha: string): Step[] {
       .filter(Boolean))
       steps.push({ name: sub(line, env, sha), run: sub(line, env, sha) });
   } else steps.push({ name: `Start ${t.workflow ?? ''}` }, { name: 'Wait for the workflow run' });
+  if (t.health) steps.push({ name: `Health check ${sub(t.health.url, env)}` });
   return steps.map((s) => ({ ...s, status: 'todo' }));
 }
 
@@ -206,3 +242,48 @@ export function refusal(a: {
 
 /** A failed step's output as one short line: the last lines, at most 600 characters. */
 export const reasonOf = (text: string) => text.trim().split('\n').slice(-3).join(' ').slice(0, 600);
+
+/** What a failed deploy's message adds about what users got: the rollback's outcome, or that nothing went back. */
+export function keptLine(a: {
+  env: string;
+  prevSha: string | null;
+  rollback?: Deploy['status'];
+  canRollBack: boolean;
+  onFail: string;
+}): string {
+  const Env = a.env.charAt(0).toUpperCase() + a.env.slice(1);
+  if (!a.prevSha) return `${Env} had no earlier release from Factory to go back to.`;
+  if (a.rollback === 'ok') return `${Env} went back to ${short(a.prevSha)}, so users kept the version they had.`;
+  if (a.rollback === 'failed') return `The rollback to ${short(a.prevSha)} failed too: check ${a.env} now.`;
+  if (a.rollback === 'running') return `Rolling ${a.env} back to ${short(a.prevSha)}.`;
+  if (a.onFail === 'stop')
+    return `The target stops on a failure: ${a.env} may run the new release. Roll back from here if it should not.`;
+  if (!a.canRollBack) return `Factory can't roll this target back: its workflow has no rollback inputs.`;
+  return '';
+}
+
+/** The failed deploys that wait for the owner: per environment, the newest deploy, when it failed and isn't handled. */
+export function deployStops(deploys: Deploy[]): Deploy[] {
+  const seen = new Set<string>(),
+    out: Deploy[] = [];
+  for (const d of deploys) {
+    const key = envKey(d.target, d.env);
+    if (seen.has(key)) continue;
+    // A rollback that worked settles the failure it undid: the newest one that matters is the failure itself.
+    if (d.rollbackOf && d.status === 'ok') {
+      const undone = deploys.find((x) => x.id === d.rollbackOf);
+      if (undone?.status === 'failed' && !undone.handled) out.push(undone);
+      seen.add(key);
+      continue;
+    }
+    seen.add(key);
+    if (d.status === 'failed' && !d.handled) out.push(d);
+  }
+  return out;
+}
+
+/** The health check's verdict from its probes: passed, or the reason it failed. */
+export function healthReason(url: string, wait: number, last: { status: number; text: string }, tries: number): string {
+  const said = last.status ? `answered ${String(last.status)}` : `didn’t answer (${last.text})`;
+  return `The health check failed: ${url} ${said} ${tries === 1 ? 'once' : `${String(tries)} times`} in ${String(wait)} seconds.`;
+}
