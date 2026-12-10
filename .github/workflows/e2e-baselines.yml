@@ -1,0 +1,71 @@
+# Actions → Refresh e2e baselines, on a PR's branch: remakes the screenshot baselines of e2e/visual.spec.mjs in
+# the same Playwright image as CI, commits the ones that changed to that branch, then starts CI on it again.
+# Review the changed images in the PR before merging. Never refresh them by hand: another Chromium draws text
+# a pixel or two differently, and every run would fail.
+name: Refresh e2e baselines
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baselines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shoot:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - run: npx tsc
+      - run: npx playwright test e2e/visual.spec.mjs --update-snapshots=changed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baselines
+          path: e2e/visual.spec.mjs-snapshots/
+          retention-days: 1
+
+  commit:
+    needs: shoot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: baselines
+          path: e2e/visual.spec.mjs-snapshots/
+      - name: Commit the changed baselines
+        id: commit
+        run: |
+          git add e2e/visual.spec.mjs-snapshots/
+          if git diff --cached --quiet; then
+            echo "The baselines already match."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --cached --stat
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Refresh e2e baselines"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      # A push made with this workflow's token starts no workflow, so start CI on the branch by hand.
+      - if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref "$GITHUB_REF_NAME"

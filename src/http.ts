@@ -78,11 +78,40 @@ export const readBody = (req: http.IncomingMessage) =>
       }
     });
   });
-// Mermaid, from the factory's own install: diagrams draw with no network, and nothing is loaded from a CDN.
+// Mermaid and the fonts, from the factory's own install: the board draws the same with no network, and nothing
+// is loaded from a CDN.
 const require = createRequire(import.meta.url);
 export const VENDOR: Record<string, string> = {
   '/vendor/mermaid.min.js': require.resolve('mermaid/dist/mermaid.min.js'),
 };
+const FONT_PACKAGES: Record<string, string[]> = {
+  'atkinson-hyperlegible-next': ['400', '700', '800'],
+  'atkinson-hyperlegible-mono': ['400'],
+};
+const fontDir = (pkg: string) => path.dirname(require.resolve(`@fontsource/${pkg}/package.json`));
+let fontCss = '';
+/** One stylesheet with every weight the board uses, its files served from /vendor/fonts/<package>/. */
+export function fontsCss(): string {
+  if (!fontCss)
+    fontCss = Object.entries(FONT_PACKAGES)
+      .flatMap(([pkg, weights]) =>
+        weights.map((w) =>
+          fs
+            .readFileSync(path.join(fontDir(pkg), `${w}.css`), 'utf8')
+            .replaceAll('url(./files/', `url(/vendor/fonts/${pkg}/`),
+        ),
+      )
+      .join('\n');
+  return fontCss;
+}
+/** A font file of one of FONT_PACKAGES, or null: the name is checked, so no path leaves the package. */
+export function fontFile(pathname: string): string | null {
+  const m = /^\/vendor\/fonts\/([a-z-]+)\/([a-z0-9-]+\.woff2?)$/.exec(pathname);
+  const [, pkg, name] = m ?? [];
+  if (!pkg || !name || !(pkg in FONT_PACKAGES)) return null;
+  const file = path.join(fontDir(pkg), 'files', name);
+  return fs.existsSync(file) ? file : null;
+}
 export const STATIC: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
   '/evidence': ['evidence.html', 'text/html'],
@@ -283,6 +312,18 @@ export async function handle(req: http.IncomingMessage, res: http.ServerResponse
   if (vendor) {
     res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'max-age=86400' });
     return fs.createReadStream(vendor).pipe(res);
+  }
+  if (url.pathname === '/vendor/fonts.css') {
+    res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'max-age=86400' });
+    return res.end(fontsCss());
+  }
+  const font = url.pathname.startsWith('/vendor/fonts/') ? fontFile(url.pathname) : null;
+  if (font) {
+    res.writeHead(200, {
+      'content-type': font.endsWith('.woff2') ? 'font/woff2' : 'font/woff',
+      'cache-control': 'max-age=86400',
+    });
+    return fs.createReadStream(font).pipe(res);
   }
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
