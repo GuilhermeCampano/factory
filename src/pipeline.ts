@@ -33,6 +33,8 @@ import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
 import { describeStack, isStack, startStack, type Running } from './devstack.js';
 import { agentEnv } from './limits.js';
+import { runWorkflow } from './workflows.js';
+import { describeResults, workflowsFor } from './handoffs.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 // ---------- the pipeline ----------
@@ -337,6 +339,31 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   },
   async handoff(c) {
     await recordRunResult(c);
+    // Hand-off workflows (factory.json `handoff.workflows`) run on the branch first; one that fails stops the card.
+    // "retry" runs the ones not passed yet again; "skip" hands over without them.
+    const skip = /^\s*skip\b/i.test(c.answer ?? '');
+    c.answer = null;
+    const done = (c.handoffRuns ??= []);
+    if (!skip)
+      for (const w of workflowsFor(cfg.handoff?.workflows ?? [], await changedFiles(c))) {
+        if (done.some((d) => d.workflow === w.workflow && d.conclusion === 'success')) continue;
+        const r = await runWorkflow(c, w);
+        c.handoffRuns = [...done.filter((d) => d.workflow !== w.workflow), r];
+        save();
+        if (r.conclusion !== 'success') {
+          record('factory', `The hand-off workflow ${w.workflow} ended ${r.conclusion}.`, {
+            card: c.number,
+            kind: 'error',
+          });
+          return stop(c, `hand-off workflow failed: ${w.workflow}`, [
+            {
+              text: `${w.workflow} ended ${r.conclusion}${r.url ? `: ${r.url}` : ''}.\n\nFix it and reply "retry", or reply "skip" to hand the PR over without it.`,
+              options: [],
+            },
+          ]);
+        }
+      }
+    const ran = c.handoffRuns ?? [];
     const pr = String(c.pr);
     const body = (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(
       /\n## Evidence[\s\S]*$/,
@@ -348,13 +375,13 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       pr,
       ...repo,
       '--body',
-      `${body}\n\n## Evidence\n\n${c.evidence || ''}\n\nScreenshots and every case's proof: the evidence page on the factory board (\`/evidence?n=${c.number}\`).`,
+      `${body}\n\n## Evidence\n\n${c.evidence || ''}\n\nScreenshots and every case's proof: the evidence page on the factory board (\`/evidence?n=${c.number}\`).${ran.length ? `\n\n### Hand-off workflows\n\n${describeResults(ran)}` : ''}`,
     );
     await gh('pr', 'ready', pr, ...repo);
     await commentOnce(
       c.number,
       `ready:${pr}:${String(c.fixRounds)}`,
-      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.`,
+      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}`,
     );
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
     move(c, 'merge');
