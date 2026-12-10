@@ -119,6 +119,7 @@ export const ANSWER = {
           text: { type: 'string' },
           options: { type: 'array', items: { type: 'string' } },
           recommended: { type: 'integer' },
+          step: { type: 'string', enum: ['ux', 'architecture'] },
         },
       },
     },

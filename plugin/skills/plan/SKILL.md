@@ -26,6 +26,7 @@ Answer every open point yourself from the issue, the docs, earlier specs and the
 - **contradiction:** the issue disagrees with a source, or two sources disagree and the prompt gives no order between them (quote both). Two listed sources that disagree are settled by their order: plan to the higher one and name the other under `## Assumptions`.
 - **risk:** the only way forward knowingly accepts a security, privacy, data-loss, cost or irreversible risk
 - **scope:** it needs more than the issue asks, such as another layer, a new route or a migration
+- **design:** the story belongs to an epic, and a decision its UX (screens, states, layout, behaviour) or its architecture (data, contracts, a structural choice) should have made is missing. Give it `step: ux` or `step: architecture`. It goes back to the epic's planning, not into this spec: answer `questions` and write no spec for it
 
 Each question has lettered options, each with a one-line consequence, and the one you recommend. If someone is in this session, ask them. If not, write the spec assuming the recommended answers, list them under `## Assumptions`, and return the questions.
 

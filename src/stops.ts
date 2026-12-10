@@ -8,8 +8,17 @@ import { reloadBudgets } from './config.js';
 import { record } from './activity.js';
 import { splitCard } from './slices.js';
 
+/** The command that resumes an epic's planning at the step a design question belongs to. */
+export const resumeCommand = (e: { slug: string; step: string }) => `/factory:idea ${e.slug} --step ${e.step}`;
+
 // ---------- stops: what lands on the owner's desk ----------
-export async function stop(c: Card, title: string, questions: Question[] = [], kind: Waiting['kind'] = 'questions') {
+export async function stop(
+  c: Card,
+  title: string,
+  questions: Question[] = [],
+  kind: Waiting['kind'] = 'questions',
+  extra: Pick<Waiting, 'epic'> = {},
+) {
   // Agents sometimes letter their own options ("(a) …"); the board and the comment add the letters.
   questions = questions.map((q) => ({
     ...q,
@@ -19,7 +28,7 @@ export async function stop(c: Card, title: string, questions: Question[] = [], k
     (q, i) =>
       `${i + 1}. ${q.type ? `[${q.type}] ` : ''}${q.text}\n${(q.options || []).map((o, j) => `   ${String.fromCharCode(97 + j)}) ${o}${j === q.recommended ? ' (recommended)' : ''}`).join('\n')}`,
   );
-  c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString(), lines };
+  c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString(), lines, ...extra };
   save();
   record(
     c.lastAgent ?? 'factory',
@@ -37,7 +46,11 @@ export async function postStop(c: Card) {
   await commentOnce(
     c.number,
     `stop:${w.at}`,
-    `Factory · needs you · ${w.title}\n\n${(w.lines ?? []).join('\n\n')}\n\nReply on the board or in a comment, e.g. \`1b 2a\`, \`all recommended\` or \`approve\`.`,
+    `Factory · needs you · ${w.title}\n\n${(w.lines ?? []).join('\n\n')}\n\n${
+      w.epic
+        ? `This goes back to the epic's planning: run \`${resumeCommand(w.epic)}\` in Claude Code. When that step is done it answers here and the card is planned again. Or answer here yourself.`
+        : 'Reply on the board or in a comment, e.g. `1b 2a`, `all recommended` or `approve`.'
+    }`,
   );
   await label(c.number, true);
 }

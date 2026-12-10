@@ -26,6 +26,7 @@ import {
 import { tick } from './loop.js';
 import { contextBlock, defaultSources } from './context.js';
 import { codesFor } from './slices.js';
+import { backToPlanning } from './design.js';
 import { splitQuestion } from './slicing.js';
 import { record, type Who } from './activity.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
@@ -165,6 +166,8 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         'split',
       );
     }
+    // A missing UX or architecture decision goes back to the epic's planning, not to this card's stop.
+    if (r.status === 'questions' && (await backToPlanning(c, r.questions || []))) return;
     if (r.status !== 'ready') return stop(c, r.status === 'blocked' ? 'blocked' : 'plan questions', r.questions || []);
     if (r.impact === 'high' && !c.approved) {
       return stop(

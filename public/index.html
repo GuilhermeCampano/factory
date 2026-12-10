@@ -4665,6 +4665,20 @@
           ),
           h('h3', {}, w.title),
           w.kind === 'approve' ? planBlock(c) : null,
+          w.kind === 'design' && w.epic
+            ? h(
+                'div',
+                { class: 'stack', style: 'gap: 8px' },
+                h(
+                  'p',
+                  {},
+                  `The epic's ${w.epic.step === 'ux' ? 'UX' : 'architecture'} should settle this, so it went back to `,
+                  h('a', { href: `#/epic/${w.epic.number}` }, 'its planning'),
+                  '. Run this in Claude Code; when the step is done it answers here and the card is planned again.',
+                ),
+                cmdRow(`/factory:idea ${w.epic.slug} --step ${w.epic.step}`),
+              )
+            : null,
           groups,
           h(
             'div',
@@ -5880,6 +5894,28 @@
           ),
         );
       }
+      // Its stories' questions that went back to its planning: what each asks, and the command that settles it.
+      function designList(d) {
+        return h(
+          'div',
+          { class: 'stack', style: 'gap: 8px', id: 'design' },
+          h('h4', {}, 'Back to planning'),
+          d.design.map((x) =>
+            h(
+              'div',
+              { class: 'slant plate stack', style: 'gap: 8px; padding: 12px 20px' },
+              h(
+                'a',
+                { href: `#/card/${x.number}` },
+                x.code ? h('span', { class: 'ticket', style: 'margin-right: 8px' }, x.code) : null,
+                h('strong', {}, x.title),
+              ),
+              x.questions.map((q) => h('p', { class: 'sub' }, q)),
+              cmdRow(x.command),
+            ),
+          ),
+        );
+      }
       // The epic's features: stories that only make sense together, each with its journey and how far it has got.
       function featureList(d) {
         const code = (n) => d.stories.find((x) => x.number === n)?.code || `#${n}`;
@@ -5944,6 +5980,7 @@
                 .join(', '),
             ),
           ),
+          d.design?.length ? designList(d) : null,
           d.features?.length ? featureList(d) : null,
           h(
             'div',
