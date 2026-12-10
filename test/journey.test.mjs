@@ -144,6 +144,8 @@ test('a failing journey stops; a fix card is opened, and the journey runs again 
   assert.ok(fix, 'the fix card was opened');
   assert.match(fix.body, /Feature: #5$/);
   assert.ok(f.comments(5).some((b) => b.includes(`- J2: fix card #${fix.number}`)));
+  assert.ok(!f.ghState().issues.find((i) => i.number === 5).closed, 'a fix card is open: the feature stays open');
+  assert.ok(!f.ghState().issues.find((i) => i.number === 1).closed, 'and so does its epic');
 
   // The fix merges (its issue closes): the journey runs again and passes this time.
   f.setGh((s) => (s.issues = s.issues.filter((i) => i.number !== fix.number)));
@@ -153,6 +155,15 @@ test('a failing journey stops; a fix card is opened, and the journey runs again 
   await f.until('done', 5);
   assert.match(f.sessions().filter((s) => s.agent === 'verifier')[1].prompt, /Job: journey \(run 2\)/);
   await f.eventually(() => f.comments(5).some((b) => b.startsWith('Factory · journey proved · run 2')));
+  // SYNC-03: the journey passed, so the feature closes; with every story merged, the epic follows at the next read.
+  await f.eventually(() => f.ghState().issues.find((i) => i.number === 5).closed === true);
+  await f.api('POST', '/api/auto', { on: false });
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(() => f.ghState().issues.find((i) => i.number === 1).closed === true, 10000);
+  assert.match(
+    f.comments(1).at(-1),
+    /^Factory · every story is merged\n\n- #2 PAY-01 Card charge\n- #3 PAY-02 Payout schedule/,
+  );
   await f.api('POST', '/api/auto', { on: false });
 });
 

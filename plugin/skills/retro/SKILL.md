@@ -28,8 +28,9 @@ merged (the epic's page offers it then). Read the format first: `factory format 
    as `D<n>` in the epic.
 6. **Issues.** Make each kept action item an issue (`gh issue create`, with `inboxLabel` from factory.json if it sets
    one), titled with the change, whose body names the file to change, the finding and a link to the retro. Write its
-   number at the end of the item's line (`… Answers R1. #41`). Set `status: approved`, run `factory validate` on the
-   retro, and commit with `docs(epic-<slug>): retro`.
+   number at the end of the item's line (`… Answers R1. #41`). Set the retro's `status: approved` and the epic's
+   `status: done` (the factory closed the epic issue once every story merged), run `factory validate` on both, and
+   commit with `docs(epic-<slug>): retro`.
 
 The step's row in the epic's steps table is `Retro`, its artifact the retro, its outcome the acceptance and
 `<n> action items`.

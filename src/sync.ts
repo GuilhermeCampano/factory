@@ -4,7 +4,7 @@ import { gh, repo } from './github.js';
 import { stop } from './stops.js';
 import { emit, save } from './state.js';
 import { move } from './transitions.js';
-import { errText, type Card } from './types.js';
+import { errText, type Card, type Epic, type Feature } from './types.js';
 import type { GhPr } from './snapshot.js';
 
 /** The options of the stop a closed pull request makes, in the order the owner answers them. */
@@ -101,5 +101,57 @@ export async function closeSplitParents(cards: Card[], open: Set<number>): Promi
     } catch (e) {
       record('factory', `Couldn't close it once its slices closed: ${errText(e)}`, { card: c.number, kind: 'error' });
     }
+  }
+}
+
+/** The epic's slug, from the link to its file the hand-off writes in the epic issue's body. */
+export const epicSlug = (body: string) => /docs\/(?:epics|ideas)\/([\w.-]+)\.md/.exec(body)?.[1] ?? '';
+
+/**
+ * An epic whose stories are all closed, and whose features have all proved their journey (their issues closed), is
+ * finished: the factory comments the list and closes the epic issue, pointing at the retro.
+ */
+export async function closeDoneEpics(epicList: Epic[], featureList: Feature[]): Promise<void> {
+  for (const e of epicList) {
+    if (!e.stories.length || e.stories.some((s) => !s.closed)) continue;
+    const mine = new Set(e.stories.map((s) => s.number));
+    const waiting = featureList.filter((f) => f.stories.some((n) => mine.has(n)));
+    if (waiting.length) continue; // a feature still open: its journey has not passed yet
+    const slug = epicSlug(e.body);
+    const list = e.stories.map((s) => `- #${String(s.number)}${s.code ? ` ${s.code}` : ''} ${s.title}`).join('\n');
+    try {
+      await gh(
+        'issue',
+        'close',
+        String(e.number),
+        ...repo,
+        '--reason',
+        'completed',
+        '--comment',
+        `Factory · every story is merged\n\n${list}\n\n${
+          slug
+            ? `Run the retro next: \`/factory:idea ${slug} --step retro\` in Claude Code. It writes \`docs/epics/${slug}/retro.md\` and sets the epic's status to done.`
+            : 'Run the retro next with `/factory:idea <slug> --step retro`.'
+        }`,
+      );
+      record('factory', `Closed the epic ${e.code ? `${e.code} ` : ''}${e.title}: every story is merged.`, {
+        card: e.number,
+      });
+    } catch (err) {
+      record('factory', `Couldn't close the epic #${String(e.number)}: ${errText(err)}`, {
+        card: e.number,
+        kind: 'error',
+      });
+    }
+  }
+}
+
+/** A feature's journey passed, or the owner settled it with no fix card left to merge: its issue closes. */
+export async function closeFeature(c: Card): Promise<void> {
+  try {
+    await gh('issue', 'close', String(c.number), ...repo, '--reason', 'completed');
+    record('factory', 'Closed the feature: its journey is settled.', { card: c.number });
+  } catch (e) {
+    record('factory', `Couldn't close the feature: ${errText(e)}`, { card: c.number, kind: 'error' });
   }
 }

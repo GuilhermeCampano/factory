@@ -15,7 +15,7 @@ steps wrote. The board shows it as the epic's page.
 | `format` | yes | `factory/epic@1` | |
 | `code` | yes | 2 to 5 capitals, unique among epics | prefixes the epic's issue titles (`PAY:`) and its stories' (`PAY-01:`) |
 | `title` | yes | text | the epic's name |
-| `status` | yes | `forging`, `prd`, `ux`, `mockups`, `architecture`, `stories`, `ready`, `building`, `done`, `dropped` | the step it is on; never a PR's or a merge's state, which goes stale |
+| `status` | yes | `forging`, `prd`, `ux`, `mockups`, `architecture`, `stories`, `ready`, `building`, `done`, `dropped` | the step it is on; never a PR's or a merge's state, which goes stale. The hand-off leaves it `ready`; while stories are built the epic issue and the Project show the progress (the factory closes the issue once every story is merged and every feature's journey passed); the retro step sets `done`. `building` is accepted but nothing writes it |
 | `impact` | yes | `high`, `medium`, `low` | the highest impact of its stories |
 | `issue` | once created | `#<n>` | the parent issue, labelled `epic` |
 | `created` | yes | `YYYY-MM-DD` | |

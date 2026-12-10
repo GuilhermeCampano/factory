@@ -1,4 +1,5 @@
 // The pipeline: one function per stage (plan, build, review, verify, handoff), and drive(), which runs a card through them.
+import { closeFeature } from './sync.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { errText, type Answer, type Card, type Stage } from './types.js';
@@ -473,6 +474,8 @@ async function settleJourney(c: Card, pick: number[]) {
   move(c, 'done');
   c.doneAt = Date.now();
   await dropWorktree(c);
+  // With fix cards open the feature stays open: the journey runs again once they merge.
+  if (!made.length) await closeFeature(c);
 }
 export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   async plan(c) {
@@ -724,6 +727,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       move(c, 'done');
       c.doneAt = Date.now();
       await dropWorktree(c);
+      await closeFeature(c);
       return;
     }
     j.failing = failed.map((x) => ({
