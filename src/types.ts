@@ -219,6 +219,8 @@ export interface Card {
   reviewFrom?: string;
   /** The evidence page's link in the evidence artifact, once the owner published it (EVD-03). */
   evidenceUrl?: string;
+  /** Where the card shipped (OPS-03): one entry per environment a deploy reached, the target's last one marked `last`. */
+  shipped?: Shipped[];
   /** Set on a feature's journey card only. */
   journey?: Journey;
   /** The PR head and problems last sent back to the Builder (src/cifix.ts), so one failing head starts one round. */
@@ -257,6 +259,17 @@ export interface State {
   envs?: Record<string, { sha: string; at: number; deployId: string }>;
   /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
   triaged?: number[];
+}
+export interface Shipped {
+  target: string;
+  targetName: string;
+  env: string;
+  /** The target's last environment (production): the card is live for its users. */
+  last: boolean;
+  sha: string;
+  at: number;
+  deployId: string;
+  runUrl?: string;
 }
 export interface OpenRound {
   reviewers: 'solo' | string[];

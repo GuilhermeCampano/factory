@@ -7,6 +7,19 @@ import { execSync } from 'node:child_process';
 
 const dir = process.env.FAKE_GH;
 const file = path.join(dir, 'state.json');
+// The factory may call gh for several cards at once, as the real gh allows: each call holds a lock from its read to
+// its exit, so two calls never write over each other's change.
+const lock = path.join(dir, 'state.lock');
+for (let i = 0; ; i++) {
+  try {
+    fs.mkdirSync(lock);
+    break;
+  } catch (e) {
+    if (e.code !== 'EEXIST' || i > 2000) throw e;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+  }
+}
+process.on('exit', () => fs.rmSync(lock, { recursive: true, force: true }));
 const s = JSON.parse(fs.readFileSync(file, 'utf8'));
 const a = process.argv.slice(2);
 fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify(a) + '\n');

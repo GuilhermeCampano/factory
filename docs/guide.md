@@ -203,5 +203,7 @@ Targets live in `factory.json` under `deploy.targets`. Each one runs a command o
 - A `workflow` target is started with `workflow_dispatch` on the base branch, with its `inputs` (`{env}`, `{sha}` filled in), and followed job by job until it ends. With more than one environment it needs an input carrying `{sha}`.
 - `paths` limits what counts as shipping to the target; `after` names a target that ships first (the box warns while it has work waiting); `deploy.migrations` lists the globs of database changes (default: `migrations/`, `migrate/`, `*.sql`, `schema.prisma`).
 
+When a deploy ends well, every card it took (the merged PRs the factory built, since the environment's last deploy) is marked shipped: its Done card says where ("Shipped to production"), its issue gets a "Factory · shipped to …" comment with the run's link, and the `shipped` label once it reaches the target's last environment.
+
 Each deploy's log is in `.factory/deploys/<id>.log` and on the board.
 

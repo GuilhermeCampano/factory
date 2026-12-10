@@ -4236,9 +4236,11 @@
                       : c.stage === 'split'
                         ? `Split into ${(c.sliceIssues || []).map((d) => `#${d}`).join(', ')}`
                         : c.column === 'Done'
-                          ? c.pr
-                            ? `PR #${c.pr} merged`
-                            : 'Merged'
+                          ? c.shipped
+                            ? `Shipped to ${c.shipped.last ? c.shipped.env : `${c.shipped.targetName} ${c.shipped.env}`}`
+                            : c.pr
+                              ? `PR #${c.pr} merged`
+                              : 'Merged'
                           : '';
       }
       // How the run went, once it took more than one pass: the review loops and the fix rounds.

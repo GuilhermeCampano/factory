@@ -103,6 +103,8 @@ export function summary(i: Item) {
     cost: c?.cost || 0,
     fixRounds: c?.fixRounds || 0,
     doneAt: c?.doneAt || 0,
+    // The newest environment it reached that is a target's last one (production), or else its newest one.
+    shipped: c?.shipped?.length ? ([...c.shipped].reverse().find((x) => x.last) ?? c.shipped.at(-1)) : null,
     reviews: c?.timeline.filter((x) => x.agent === 'reviewer').length || 0,
     // A feature's journey card: what the board tags it with.
     journey: c?.journey ? { stories: c.journey.stories, runs: c.journey.runs } : null,
