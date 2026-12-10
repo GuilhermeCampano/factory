@@ -475,3 +475,31 @@ test('a card shows its last line and newest screenshot, and a screenshot opens f
     f.close();
   }
 });
+
+test('a phone shows one station at a time, picked from the track or by swiping', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'the station track is the phone board');
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    const track = page.getByRole('navigation', { name: 'Stations' });
+    await expect(track.locator('[aria-current]')).toContainText('Inbox');
+    await expect(page.locator('#crew')).toBeHidden();
+    const shown = (name) =>
+      page.locator('#boardmain').evaluate((box, n) => {
+        const sec = box.querySelector(`#cols > section[aria-label="${n}"]`);
+        return Math.abs(box.scrollLeft - sec.offsetLeft) < 2;
+      }, name);
+    await track.getByRole('button', { name: /^Plan/ }).click();
+    await expect.poll(() => shown('Plan')).toBe(true);
+    await expect(track.locator('[aria-current]')).toContainText('Plan');
+    await expect(page.locator('#cols > section[aria-label="Plan"] .stagent')).toContainText('Planner');
+    // A swipe to the next station lights it in the track.
+    await page.locator('#boardmain').evaluate((box) => {
+      box.scrollTo({ left: box.scrollLeft + box.clientWidth, behavior: 'instant' });
+    });
+    await expect(track.locator('[aria-current]')).toContainText('Build');
+    await expectNoAxeViolations(page);
+  } finally {
+    f.close();
+  }
+});
