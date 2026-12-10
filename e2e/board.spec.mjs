@@ -32,6 +32,15 @@ const issues = [
 
 // WCAG 2.1 A and AA on what the page shows now.
 async function expectNoAxeViolations(page) {
+  // Settled colours only: a tab or station fading in reads as low contrast halfway through its transition.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
