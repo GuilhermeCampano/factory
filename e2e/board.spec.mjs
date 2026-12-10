@@ -32,6 +32,15 @@ const issues = [
 
 // WCAG 2.1 A and AA on what the page shows now.
 async function expectNoAxeViolations(page) {
+  // Settled colours only: a tab or station fading in reads as low contrast halfway through its transition.
+  await page.evaluate(() =>
+    Promise.all(
+      globalThis.document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
@@ -67,6 +76,45 @@ test('a stop is answered by keyboard alone', async ({ page }, info) => {
     await page.keyboard.press('Enter');
     await f.until('merge');
     await expect(send).toHaveCount(0); // the stop is gone from the open card
+  } finally {
+    f.close();
+  }
+});
+
+// A live update used to rebuild every card, so the one under the mouse dropped and lifted again (a flicker on each
+// update). Preact patches the board in place: every row stays the same element, and so does what you typed.
+test('a live update patches the board in place, and keeps a half-written message', async ({ page }) => {
+  const f = await stoppedBoard();
+  // The server tells the board to read itself again (as after any change), and the board does.
+  const update = async () => {
+    const read = page.waitForResponse((r) => r.url().endsWith('/api/board'));
+    await page.evaluate(() =>
+      fetch('/api/auto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"on":false}' }),
+    );
+    await read;
+    await page.waitForTimeout(100); // drawn
+  };
+  try {
+    await page.goto(f.url);
+    const rows = page.locator('#cols .row, #crew .row');
+    await expect(page.locator('#nav-c2')).toBeVisible();
+    const count = await rows.count();
+    expect(count).toBeGreaterThan(2);
+    await page.locator('#nav-c2').hover();
+    await rows.evaluateAll((els) => els.forEach((el) => (el.dataset.seen = 'before')));
+    await update();
+    await expect(rows).toHaveCount(count);
+    expect(await rows.evaluateAll((els) => els.filter((el) => el.dataset.seen !== 'before').length)).toBe(0);
+    expect(await page.locator('#nav-c2').evaluate((a) => a.matches(':hover'))).toBe(true);
+
+    // The side menu too: a message half written to the Planner stays through an update.
+    await page.locator('#nav-c1').click();
+    const side = page.locator('#side');
+    await side.getByRole('button', { name: 'Show the session, plan and evidence' }).click();
+    await side.locator('#msg').fill('keep the old heading');
+    await update();
+    await expect(side.locator('#msg')).toHaveValue('keep the old heading');
+    await expect(side.locator('#msg')).toBeFocused();
   } finally {
     f.close();
   }

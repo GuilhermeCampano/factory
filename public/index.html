@@ -11,6 +11,10 @@
       if (localStorage.getItem('factory-theme') === 'dark') document.documentElement.classList.add('dark');
     </script>
     <link href="/vendor/fonts.css" rel="stylesheet" />
+    <!-- Preact comes with the factory (served at /vendor from its own install, pinned in package.json), never a CDN. -->
+    <script type="importmap">
+      { "imports": { "preact": "/vendor/preact.mjs", "preact/hooks": "/vendor/preact-hooks.mjs" } }
+    </script>
     <style>
       /* The command menu look: navy ink on pale blue. Red only means "waiting on you"; yellow only means merged. */
       :root {
@@ -4217,19 +4221,24 @@
     <dialog class="dbox" id="dbox" aria-labelledby="dbox-title"></dialog>
     <div id="toast" popover="manual" role="status"><span></span></div>
 
-    <script>
+    <script type="module">
+      // The board's views are Preact components and functions that return Preact elements. Each part of the page is
+      // one Preact root (the crew, the stations, a page, the side menu, a dialog), drawn again from the state below
+      // whenever it changes: Preact patches only what changed, so a live update never rebuilds a card you are on.
+      import { cloneElement, h as vnode, render as mount } from 'preact';
+      import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+
       // ---------- helpers ----------
       const $ = (id) => document.getElementById(id);
-      const h = (tag, attrs = {}, ...kids) => {
-        const e = document.createElement(tag);
-        for (const [k, v] of Object.entries(attrs || {})) {
-          if (v == null || v === false) continue;
-          if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-          else e.setAttribute(k, v === true ? '' : v);
-        }
-        for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
-        return e;
+      // h(tag, attrs, ...children): a Preact element. An attribute that is null or false is left off, as on a plain
+      // element; on* attributes are listeners; key and ref are Preact's own.
+      const h = (tag, attrs, ...kids) => {
+        const props = {};
+        for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) props[k] = v;
+        return vnode(tag, props, ...kids);
       };
+      // Draw a part of the page: the root's children become what `view` describes, patched in place.
+      const paint = (root, view) => mount(view, root);
       // A side menu's scrolling body: a named region keyboard users can focus and scroll (axe: scrollable-region-focusable).
       const SBODY = () => ({ class: 'sbody', tabindex: '0', role: 'region', 'aria-labelledby': 'side-title' });
       // ---------- icons: a 24 grid, stroked ----------
@@ -4269,14 +4278,28 @@
         lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
         repo: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 4.5-6 3.5-11 7.8"/>',
       };
-      function ic(name, size = 22, w = 2.2) {
-        const t = document.createElement('template');
-        t.innerHTML = `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] || ''}</svg>`;
-        return t.content.firstChild;
-      }
-      document
-        .querySelectorAll('i[data-ic]')
-        .forEach((i) => i.replaceWith(ic(i.dataset.ic, Number(i.dataset.s) || 20)));
+      // A stroked icon. Its shapes are the fixed strings above, never data, so setting them as markup is safe.
+      const svgIcon = (cls, paths, size, w) =>
+        vnode('svg', {
+          class: cls,
+          width: size,
+          height: size,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': w,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'aria-hidden': 'true',
+          dangerouslySetInnerHTML: { __html: paths },
+        });
+      const ic = (name, size = 22, w = 2.2) => svgIcon('ic', ICON[name] || '', size, w);
+      // The page's own markup (the header and the tab bar) names its icons as <i data-ic>: each becomes its svg.
+      document.querySelectorAll('i[data-ic]').forEach((i) => {
+        const box = document.createElement('span');
+        mount(ic(i.dataset.ic, Number(i.dataset.s) || 20), box);
+        i.replaceWith(box.firstChild);
+      });
       const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
       const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
       async function copyText(text) {
@@ -4339,13 +4362,19 @@
       };
       const av = (key, size = '') =>
         h('span', { class: `av ${size} ${AGENT[key].k}`, title: AGENT[key].name, 'aria-hidden': 'true' }, AGENT[key].k);
-      const CHEV =
-        '<svg class="chev" aria-hidden="true" width="14" height="20" viewBox="0 0 14 20"><path d="M3 3 L11 10 L3 17" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      const chev = () => {
-        const t = document.createElement('template');
-        t.innerHTML = CHEV;
-        return t.content.firstChild;
-      };
+      const chev = () =>
+        vnode(
+          'svg',
+          { class: 'chev', 'aria-hidden': 'true', width: 14, height: 20, viewBox: '0 0 14 20' },
+          vnode('path', {
+            d: 'M3 3 L11 10 L3 17',
+            stroke: 'currentColor',
+            'stroke-width': 4,
+            fill: 'none',
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+          }),
+        );
       const bl = (btn) => h('span', { class: 'bl' }, btn);
       const mins = (ms) => `${Math.max(1, Math.round(ms / 60000))} min`;
       // On your desk: a stop to answer, or a PR to merge once CI passed on its latest commit (the server's `ready`).
@@ -4370,7 +4399,7 @@
         if (!seen || seen[c.number] === c.column) return;
         seen[c.number] = c.column;
         saveSeen();
-        document.querySelector(`.row[data-n="${c.number}"] .new`)?.remove();
+        paintBoard(); // its New mark goes
       }
 
       // ---------- the board ----------
@@ -4414,9 +4443,14 @@
           .join(', ');
       }
       const pct = (p) => (p ? `${Math.round((100 * p.done) / p.total)}%` : '0%');
-      // One nav row: a chevron and a link the cursor can sit on.
-      const navRow = (id, href, plate, attrs = {}) =>
-        h('div', { class: 'row', ...attrs }, chev(), h('a', { class: 'lift', id: `nav-${id}`, href }, plate));
+      // One nav row: a chevron and a link the cursor can sit on. The row under the cursor is drawn on (setCur moves it).
+      const navRow = (id, href, plate, attrs = {}, link = {}) =>
+        h(
+          'div',
+          { key: id, ...attrs, class: `row${id === cur ? ' on' : ''}` },
+          chev(),
+          h('a', { class: 'lift', id: `nav-${id}`, href, ...link }, plate),
+        );
 
       function cardEl(c) {
         const desk = onDesk(c);
@@ -4424,7 +4458,8 @@
         const who = c.working || c.queued ? c.agent : null;
         const note = noteOf(c),
           trail = trailOf(c);
-        const el = navRow(
+        const inbox = c.column === 'Inbox';
+        return navRow(
           `c${c.number}`,
           `#/card/${c.number}`,
           h(
@@ -4469,24 +4504,24 @@
             proofLine(c),
           ),
           { 'data-n': c.number },
+          inbox
+            ? {
+                draggable: true,
+                title: 'Drag, or Alt + arrow keys, to reorder',
+                ondragstart: (e) => {
+                  e.dataTransfer.setData('text/plain', c.number);
+                  e.currentTarget.parentElement.classList.add('dragging');
+                },
+                ondragend: (e) => e.currentTarget.parentElement.classList.remove('dragging'),
+                onkeydown: (e) => {
+                  if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                    e.preventDefault();
+                    reorder(c.number, e.key === 'ArrowUp' ? -1 : 1);
+                  }
+                },
+              }
+            : {},
         );
-        if (c.column === 'Inbox') {
-          const a = el.querySelector('a');
-          a.draggable = true;
-          a.addEventListener('dragstart', (e) => {
-            e.dataTransfer.setData('text/plain', c.number);
-            el.classList.add('dragging');
-          });
-          a.addEventListener('dragend', () => el.classList.remove('dragging'));
-          a.title = 'Drag, or Alt + arrow keys, to reorder';
-          a.addEventListener('keydown', (e) => {
-            if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-              e.preventDefault();
-              reorder(c.number, e.key === 'ArrowUp' ? -1 : 1);
-            }
-          });
-        }
-        return el;
       }
 
       function inboxOrder() {
@@ -4730,16 +4765,17 @@
             h('span', { class: 'sk', style: `width: ${w}%; height: 14px` }),
             h('span', { class: 'sk', style: 'width: 45%; height: 12px' }),
           );
-        $('crew').replaceChildren(...Array.from({ length: 4 }, plate));
+        paint($('crew'), Array.from({ length: 4 }, plate));
         $('sttrack').hidden = false;
-        $('sttrack').replaceChildren(h('span', { class: 'sk', style: 'flex: 1; height: 40px; border-radius: 999px' }));
+        paint($('sttrack'), h('span', { class: 'sk', style: 'flex: 1; height: 40px; border-radius: 999px' }));
         $('cols').hidden = false;
         $('boardnote').hidden = true;
-        $('cols').replaceChildren(
-          ...['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'].map((name, i) =>
+        paint(
+          $('cols'),
+          ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'].map((name, i) =>
             h(
               'section',
-              { 'aria-label': name, 'aria-busy': 'true' },
+              { key: name, 'aria-label': name, 'aria-busy': 'true' },
               h('div', { class: 'colhead' }, h('h3', {}, name)),
               h('p', { class: 'soft2 colhint' }, HINT[name]),
               h(
@@ -4750,7 +4786,7 @@
             ),
           ),
         );
-        $('help').replaceChildren(
+        sayHelp(
           h(
             'span',
             { class: 'loadpill' },
@@ -4758,14 +4794,15 @@
             'Reading issues and pull requests from GitHub',
           ),
         );
-        $('keyhints').replaceChildren(h('span', {}, 'Usually under 3 seconds'));
+        paint($('keyhints'), h('span', {}, 'Usually under 3 seconds'));
       }
       // What the bottom bar offers, for where you are.
       function paintKeys() {
         const k = (key, label) => h('span', {}, h('kbd', {}, key), label);
         const st = pageKey ? null : boardState();
-        $('keyhints').replaceChildren(
-          ...(st === 'error'
+        paint(
+          $('keyhints'),
+          (st === 'error'
             ? [k('R', 'Try again'), k('M', 'Menu')]
             : st === 'empty'
               ? [k('N', 'New issue'), k('M', 'Menu')]
@@ -4825,15 +4862,20 @@
         return busy || board.columns[0];
       }
       function paintTrack() {
-        const names = board.columns;
-        if (!names.includes(station)) station = firstStation();
-        $('sttrack').replaceChildren(
-          ...names.map((name) => {
+        if (!board.columns.includes(station)) station = firstStation();
+        drawTrack();
+        if (phone.matches) showStation(station, false);
+      }
+      function drawTrack() {
+        paint(
+          $('sttrack'),
+          board.columns.map((name) => {
             const cards = board.cards.filter((c) => c.column === name);
             const yours = cards.some(onDesk);
             return h(
               'button',
               {
+                key: name,
                 type: 'button',
                 'data-station': name,
                 'aria-current': name === station ? 'true' : null,
@@ -4853,7 +4895,6 @@
             );
           }),
         );
-        if (phone.matches) showStation(station, false);
       }
       // Scroll the board to a station and light it in the track.
       function showStation(name, smooth) {
@@ -4868,16 +4909,11 @@
         lightTrack();
       }
       function lightTrack() {
-        for (const b of $('sttrack').children) {
-          const on = b.dataset.station === station;
-          if (on) b.setAttribute('aria-current', 'true');
-          else b.removeAttribute('aria-current');
-          if (on && phone.matches) {
-            const t = $('sttrack');
-            const left = b.offsetLeft - (t.clientWidth - b.offsetWidth) / 2;
-            t.scrollTo({ left, behavior: 'instant' });
-          }
-        }
+        drawTrack();
+        const t = $('sttrack'),
+          b = t.querySelector('[aria-current]');
+        if (b && phone.matches)
+          t.scrollTo({ left: b.offsetLeft - (t.clientWidth - b.offsetWidth) / 2, behavior: 'instant' });
       }
       // A swipe lands on a station: light it in the track.
       let swipeT;
@@ -4896,9 +4932,11 @@
       });
       phone.addEventListener('change', () => phone.matches && showStation(station, false));
 
+      // The board on every update: Preact keeps each card, agent and station that is still there and patches what
+      // changed in it, so the row you hover or sit on stays the same element (no flicker, focus kept).
       function renderBoard() {
         const had = document.activeElement?.id;
-        $('crew').replaceChildren(...board.crew.map(crewEl));
+        paint($('crew'), board.crew.map(crewEl));
         $('epicscount').hidden = !board.epics?.length;
         $('epicscount').textContent = board.epics?.length || '';
         paintNav();
@@ -4912,29 +4950,38 @@
         $('cols').hidden = !!st;
         $('sttrack').hidden = !!st;
         $('boardnote').hidden = !st;
-        $('boardnote').replaceChildren(
-          st === 'error' ? errorNotice(board.loadError) : st === 'empty' ? emptyNotice() : st ? waitNotice() : '',
+        paint(
+          $('boardnote'),
+          st === 'error' ? errorNotice(board.loadError) : st === 'empty' ? emptyNotice() : st ? waitNotice() : null,
         );
-        $('cols').replaceChildren(
-          ...board.columns.map((name) => {
+        paint(
+          $('cols'),
+          board.columns.map((name) => {
             const cards = board.cards.filter((c) => c.column === name);
             const list = h(
               'div',
-              { class: 'stack', style: 'gap: 8px' },
+              name === 'Inbox'
+                ? {
+                    class: 'stack',
+                    style: 'gap: 8px',
+                    ondragover: (e) => e.preventDefault(),
+                    ondrop: (e) => {
+                      e.preventDefault();
+                      const target = e.target.closest('.row[data-n]');
+                      reorder(
+                        Number(e.dataTransfer.getData('text/plain')),
+                        0,
+                        target ? Number(target.dataset.n) : null,
+                      );
+                    },
+                  }
+                : { class: 'stack', style: 'gap: 8px' },
               cards.length ? cards.map(cardEl) : h('p', { class: 'sub colnone' }, NONE[name]),
             );
-            if (name === 'Inbox') {
-              list.addEventListener('dragover', (e) => e.preventDefault());
-              list.addEventListener('drop', (e) => {
-                e.preventDefault();
-                const target = e.target.closest('.row[data-n]');
-                reorder(Number(e.dataTransfer.getData('text/plain')), 0, target ? Number(target.dataset.n) : null);
-              });
-            }
             const st = STATION[name];
             return h(
               'section',
-              { 'aria-label': name, style: 'min-width: 0' },
+              { key: name, 'aria-label': name, style: 'min-width: 0' },
               h(
                 'div',
                 { class: 'colhead' },
@@ -4954,12 +5001,16 @@
           }),
         );
         paintTrack();
-        if (had?.startsWith('nav-')) $(had)?.focus({ preventScroll: true });
+        // A card that moved to another station is a new element there: the keyboard follows it.
+        if (had?.startsWith('nav-') && document.activeElement?.id !== had) $(had)?.focus({ preventScroll: true });
         paintKeys();
         setCur(cur);
       }
+      // The board again from what it holds, with no new read: a card seen, a live line from an agent.
+      const paintBoard = () => board && boardState() !== 'loading' && renderBoard();
 
       // Triage: the Planner rates every Inbox card that lacks a priority, size or type, in one session.
+      let triaging = false;
       function triageBar() {
         const t = board.triage;
         if (!t || (!t.running && !t.untriaged)) return null;
@@ -4975,9 +5026,13 @@
                   {
                     class: 'btn two small',
                     type: 'button',
-                    onclick: async (e) => {
-                      e.currentTarget.disabled = true;
+                    disabled: triaging,
+                    onclick: async () => {
+                      triaging = true;
+                      paintBoard();
                       const r = await api('/api/triage', {}).catch(() => null);
+                      triaging = false;
+                      paintBoard();
                       if (r?.error) flash(r.error);
                       else if (r) flash(`Triaged ${plural(r.rows.length, 'card')}. Drag a card to overrule it.`);
                     },
@@ -5033,30 +5088,35 @@
           return `#${c.number} is in the Inbox. ${board.auto ? 'The Planner takes the top card when it’s free.' : 'Auto is off: open it to start it.'} Alt + ↑↓ reorders.`;
         return `#${c.number}: ${noteOf(c)}.`;
       }
-      let typeT;
+      // The help line at the bottom: a sentence, or the loading pill. helpNow is the sentence it shows or is typing.
+      let typeT,
+        helpNow = null;
+      function sayHelp(content) {
+        clearInterval(typeT);
+        helpNow = typeof content === 'string' ? content : null;
+        paint($('help'), content);
+      }
       function setCur(id) {
         const ids = [...document.querySelectorAll('a[id^="nav-"]')].map((a) => a.id.slice(4));
         if (!$('offline').hidden) return;
         if (!ids.includes(id)) id = ids.find((x) => x[0] === 'd') || ids[0];
-        document.querySelectorAll('.row.on').forEach((r) => r.classList.remove('on'));
-        if ($('help').childNodes.length !== 1 || $('help').firstChild.nodeType !== 3)
-          $('help').replaceChildren(document.createTextNode(' ')); // after the loading pill
-        if (id) $(`nav-${id}`).parentElement.classList.add('on');
+        // Views draw the cursor's row on from `cur`; between draws it moves here.
+        const row = id ? $(`nav-${id}`).parentElement : null;
+        document.querySelectorAll('.row.on').forEach((r) => r !== row && r.classList.remove('on'));
+        row?.classList.add('on');
         // On a page, the cursor left on the board says nothing: the page's own line does.
-        const text = id && (!pageKey || $(`nav-${id}`).closest('#page')) ? helpFor(id) : pageHelp(),
-          node = $('help').firstChild;
-        if (id === cur && node.nodeValue === text) return;
+        const text = id && (!pageKey || $(`nav-${id}`).closest('#page')) ? helpFor(id) : pageHelp();
+        if (id === cur && helpNow === text) return;
         cur = id;
         // The help line types itself out when it changes, like a game's description box
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return sayHelp(text);
+        if (helpNow == null) sayHelp(' '); // the loading pill goes at once
         clearInterval(typeT);
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          node.nodeValue = text;
-          return;
-        }
+        helpNow = text;
         let i = 0;
         typeT = setInterval(() => {
           i += 3;
-          node.nodeValue = text.slice(0, i) || ' ';
+          paint($('help'), text.slice(0, i) || ' ');
           if (i >= text.length) clearInterval(typeT);
         }, 16);
       }
@@ -5146,7 +5206,8 @@
               h('span', { class: 'pill plate' }, label),
             ),
           );
-        d.replaceChildren(
+        paint(
+          d,
           h(
             'form',
             { method: 'dialog' },
@@ -5164,69 +5225,52 @@
       });
 
       // ---------- a card's turn: a question, a plan to approve, a PR to merge ----------
-      function askBox(c) {
-        const w = c.waiting;
-        const picks = {};
-        const answer = h('textarea', {
-          id: 'own',
-          placeholder: w.kind === 'approve' ? 'approve, or what to change' : 'Typing here replaces the choices above',
+      // A question's answer stays while the board updates around it; a new stop (another title or questions) starts afresh.
+      const askBox = (c) =>
+        h(AskBox, {
+          c,
+          key: `${c.number} ${c.waiting.kind} ${c.waiting.title} ${c.waiting.questions.map((q) => q.text).join(' ')}`,
         });
-        const fill = () => {
-          if (w.kind === 'approve') {
-            answer.value = picks[0] === 'a' ? 'approve' : '';
-            return;
-          }
-          answer.value = Object.entries(picks)
-            .filter(([, v]) => v)
-            .map(([i, v]) => `${+i + 1}${v}`)
-            .join(' ');
+      const letter = (j) => String.fromCharCode(97 + j);
+      // The choices filled in as an answer: "approve", or "1a 2b".
+      const pickText = (w, picks) =>
+        w.kind === 'approve'
+          ? picks[0] === 'a'
+            ? 'approve'
+            : ''
+          : Object.entries(picks)
+              .filter(([, v]) => v)
+              .map(([i, v]) => `${+i + 1}${v}`)
+              .join(' ');
+      function AskBox({ c }) {
+        const w = c.waiting;
+        // Each question starts on its recommended option.
+        const [picks, setPicks] = useState(() =>
+          Object.fromEntries(
+            w.questions.map((q, i) => [i, q.options?.length && q.recommended != null ? letter(q.recommended) : null]),
+          ),
+        );
+        const [answer, setAnswer] = useState(() => pickText(w, picks));
+        const [sending, setSending] = useState(false);
+        const answerRef = useRef(null);
+        const pick = (i, j) => {
+          const next = { ...picks, [i]: letter(j) };
+          setPicks(next);
+          setAnswer(pickText(w, next));
         };
-        const groups = w.questions.map((q, i) => {
-          picks[i] = q.options?.length && q.recommended != null ? String.fromCharCode(97 + q.recommended) : null;
-          const opts = h('div', { class: 'opts', role: 'radiogroup', 'aria-label': `Question ${i + 1}` });
-          const paint = () =>
-            opts.querySelectorAll('.row').forEach((r, j) => {
-              const on = picks[i] === String.fromCharCode(97 + j);
-              r.classList.toggle('on', on);
-              r.querySelector('button').setAttribute('aria-checked', String(on));
-              r.querySelector('.plate').classList.toggle('sel', on);
-            });
-          (q.options || []).forEach((o, j) =>
-            opts.append(
-              h(
-                'div',
-                { class: 'row' },
-                chev(),
-                h(
-                  'button',
-                  {
-                    class: 'lift',
-                    type: 'button',
-                    role: 'radio',
-                    onclick: () => {
-                      picks[i] = String.fromCharCode(97 + j);
-                      paint();
-                      fill();
-                    },
-                  },
-                  h(
-                    'span',
-                    { class: 'slant plate opt' },
-                    h('span', { class: 'grow' }, h('strong', {}, `${String.fromCharCode(97 + j)}) `), inline(o)),
-                    j === q.recommended
-                      ? h(
-                          'span',
-                          { class: 'tabc pill', style: 'clip-path: none; font-size: 12px; padding: 0 12px' },
-                          'Recommended',
-                        )
-                      : null,
-                  ),
-                ),
-              ),
-            ),
+        const send = async () => {
+          if (!answer.trim()) return answerRef.current.focus();
+          setSending(true);
+          const ok = await api(`/api/answer?n=${c.number}`, { text: answer.trim() }).then(
+            () => true,
+            () => false,
           );
-          paint();
-          return h(
+          if (!ok) return setSending(false);
+          flash(`Answer sent. The ${AGENT[w.from]?.name || 'crew'} picks #${c.number} up again.`);
+          load();
+        };
+        const groups = w.questions.map((q, i) =>
+          h(
             'div',
             { class: 'stack' },
             w.questions.length > 1 || q.type
@@ -5238,25 +5282,43 @@
                 )
               : null,
             md(q.text),
-            q.options?.length ? opts : null,
-          );
-        });
-        fill();
-        const send = h(
-          'button',
-          {
-            class: 'btn',
-            onclick: async () => {
-              if (!answer.value.trim()) return answer.focus();
-              send.disabled = true;
-              await api(`/api/answer?n=${c.number}`, { text: answer.value.trim() }).catch(
-                () => (send.disabled = false),
-              );
-              flash(`Answer sent. The ${AGENT[w.from]?.name || 'crew'} picks #${c.number} up again.`);
-              load();
-            },
-          },
-          'Send the answer',
+            q.options?.length
+              ? h(
+                  'div',
+                  { class: 'opts', role: 'radiogroup', 'aria-label': `Question ${i + 1}` },
+                  q.options.map((o, j) => {
+                    const on = picks[i] === letter(j);
+                    return h(
+                      'div',
+                      { class: `row${on ? ' on' : ''}` },
+                      chev(),
+                      h(
+                        'button',
+                        {
+                          class: 'lift',
+                          type: 'button',
+                          role: 'radio',
+                          'aria-checked': String(on),
+                          onclick: () => pick(i, j),
+                        },
+                        h(
+                          'span',
+                          { class: `slant plate opt${on ? ' sel' : ''}` },
+                          h('span', { class: 'grow' }, h('strong', {}, `${letter(j)}) `), inline(o)),
+                          j === q.recommended
+                            ? h(
+                                'span',
+                                { class: 'tabc pill', style: 'clip-path: none; font-size: 12px; padding: 0 12px' },
+                                'Recommended',
+                              )
+                            : null,
+                        ),
+                      ),
+                    );
+                  }),
+                )
+              : null,
+          ),
         );
         const from = AGENT[w.from]?.name || 'crew';
         return h(
@@ -5290,12 +5352,19 @@
             'div',
             { class: 'stack' },
             h('label', { for: 'own' }, w.kind === 'approve' ? 'Your answer' : 'Or write your own answer'),
-            answer,
+            h('textarea', {
+              id: 'own',
+              ref: answerRef,
+              value: answer,
+              oninput: (e) => setAnswer(e.currentTarget.value),
+              placeholder:
+                w.kind === 'approve' ? 'approve, or what to change' : 'Typing here replaces the choices above',
+            }),
           ),
           h(
             'div',
             { style: 'display: flex; align-items: center; gap: 16px; flex-wrap: wrap' },
-            bl(send),
+            bl(h('button', { class: 'btn', disabled: sending, onclick: send }, 'Send the answer')),
             h('span', { class: 'sub' }, 'Also posted on the issue, so a reply there works too.'),
           ),
         );
@@ -5369,46 +5438,67 @@
           }),
         );
       }
-      function mergeBox(c) {
+      // A card's evidence page (the Verifier's cases): undefined while it loads, null when there is none or it failed.
+      // Read again on each board update, keeping what it showed until the new read lands. Callers key it by card.
+      function useEvidence(c) {
+        const [e, setE] = useState(undefined);
+        useEffect(() => {
+          if (!c.evidencePage) return setE(null);
+          let live = true;
+          api(`/api/evidence?n=${c.number}`).then(
+            (x) => live && setE(x),
+            () => live && setE(null),
+          );
+          return () => (live = false);
+        }, [c.number, c.evidencePage, loads]);
+        return e;
+      }
+      const mergeBox = (c) => h(MergeBox, { c, key: `merge ${c.number}` });
+      function MergeBox({ c }) {
         const ci = c.ci === 'passing' ? ['ok', '✓'] : c.ci === 'failing' ? ['', '✕'] : ['mid', '…'];
-        const score = h('span', {}, h('strong', {}, 'Verified: '), inline(c.verified || 'passed'));
-        const byHand = h('div', { class: 'stack', style: 'gap: 8px' });
-        if (c.evidencePage)
-          api(`/api/evidence?n=${c.number}`)
-            .then((e) => {
-              const cases = e.cases || [],
-                scored = cases.filter((x) => x.result !== 'manual'),
-                passed = scored.filter((x) => x.result === 'pass').length;
-              score.replaceChildren(
-                h('strong', {}, 'Verified: '),
+        const e = useEvidence(c);
+        const cases = e?.cases || [],
+          scored = cases.filter((x) => x.result !== 'manual'),
+          passed = scored.filter((x) => x.result === 'pass').length,
+          mine = cases.filter((x) => x.result === 'manual');
+        const score = h(
+          'span',
+          {},
+          h('strong', {}, 'Verified: '),
+          e
+            ? [
                 `${passed} of ${scored.length} cases proved. `,
                 h('a', { href: `/evidence?n=${c.number}`, target: '_blank' }, 'Evidence ↗'),
-              );
-              const mine = cases.filter((x) => x.result === 'manual');
-              if (mine.length)
-                byHand.append(
-                  h('h4', {}, 'Check these yourself before you merge'),
-                  h(
-                    'ul',
-                    { class: 'stack', style: 'gap: 8px' },
-                    mine.map((x) =>
+              ]
+            : inline(c.verified || 'passed'),
+        );
+        const byHand = h(
+          'div',
+          { class: 'stack', style: 'gap: 8px' },
+          mine.length
+            ? [
+                h('h4', {}, 'Check these yourself before you merge'),
+                h(
+                  'ul',
+                  { class: 'stack', style: 'gap: 8px' },
+                  mine.map((x) =>
+                    h(
+                      'li',
+                      { class: 'line' },
+                      h('span', { class: 'box', 'aria-hidden': 'true' }),
                       h(
-                        'li',
-                        { class: 'line' },
-                        h('span', { class: 'box', 'aria-hidden': 'true' }),
-                        h(
-                          'span',
-                          {},
-                          h('strong', {}, `${x.id} `),
-                          x.text,
-                          x.proof ? h('span', { class: 'sub' }, h('br'), inline(x.proof)) : null,
-                        ),
+                        'span',
+                        {},
+                        h('strong', {}, `${x.id} `),
+                        x.text,
+                        x.proof ? h('span', { class: 'sub' }, h('br'), inline(x.proof)) : null,
                       ),
                     ),
                   ),
-                );
-            })
-            .catch(() => {});
+                ),
+              ]
+            : null,
+        );
         return h(
           'section',
           { class: 'turn' },
@@ -5566,13 +5656,6 @@
             h('a', { href: c.evidenceUrl, target: '_blank', rel: 'noopener' }, 'the evidence page ↗'),
           );
         if (!c.publishCommand) return null;
-        const link = h('input', {
-          class: 'inp',
-          type: 'url',
-          id: `publink-${c.number}`,
-          placeholder: 'https://claude.ai/…',
-          'aria-describedby': `pubhelp-${c.number}`,
-        });
         return h(
           'section',
           { class: 'publish stack', style: 'gap: 12px', 'aria-label': 'Publish the evidence' },
@@ -5594,12 +5677,20 @@
               class: 'publink',
               onsubmit: async (e) => {
                 e.preventDefault();
-                const r = await api(`/api/evidence-link?n=${c.number}`, { url: link.value.trim() }).catch(() => null);
+                const url = e.currentTarget.elements.url.value.trim();
+                const r = await api(`/api/evidence-link?n=${c.number}`, { url }).catch(() => null);
                 if (r) flash(r.warning || 'Saved. The PR links the page now.');
               },
             },
             h('label', { for: `publink-${c.number}`, class: 'sr' }, 'The evidence page’s link'),
-            link,
+            h('input', {
+              class: 'inp',
+              type: 'url',
+              name: 'url',
+              id: `publink-${c.number}`,
+              placeholder: 'https://claude.ai/…',
+              'aria-describedby': `pubhelp-${c.number}`,
+            }),
             h('button', { class: 'btn small', type: 'submit' }, 'Save link'),
           ),
         );
@@ -5642,107 +5733,106 @@
         );
       }
       // The Evidence tab: the score, what the run used, every case, what it found and the code behind it.
-      function evidenceEl(c) {
+      const evidenceEl = (c) => h(EvidenceTab, { c, key: `evidence ${c.number}` });
+      function EvidenceTab({ c }) {
         const n = c.number;
+        const e = useEvidence(c);
         const full = h(
           'div',
           {},
           h('a', { class: 'btn two', href: `/evidence?n=${n}`, target: '_blank' }, 'Open the full evidence page ↗'),
         );
-        const box = h(
-          'section',
+        const said = c.evidence ? h('div', { class: 'evidence' }, md(c.evidence)) : null;
+        return h(
+          'div',
           { class: 'stack', style: 'gap: 24px' },
-          c.evidence ? h('div', { class: 'evidence' }, md(c.evidence)) : null,
+          publishEl(c),
+          liveEl(c),
+          h(
+            'section',
+            { class: 'stack', style: 'gap: 24px' },
+            // The Verifier's summary until its evidence page is read; the page's link alone if that read failed.
+            e ? evidenceParts(n, e, full) : c.evidencePage && e === null ? [said, full] : said,
+          ),
         );
-        const wrap = h('div', { class: 'stack', style: 'gap: 24px' }, publishEl(c), liveEl(c), box);
-        if (!c.evidencePage) return wrap;
-        api(`/api/evidence?n=${n}`)
-          .then((e) => {
-            const cases = e.cases || [],
-              excerpts = e.excerpts || (Array.isArray(e.code) ? e.code : []), // before v1 the excerpts were `code`
-              scored = cases.filter((x) => x.result !== 'manual');
-            const passed = scored.filter((x) => x.result === 'pass').length,
-              count = (k) => cases.filter((x) => x.kind === k).length;
-            box.replaceChildren(
-              ...[
-                h(
+      }
+      function evidenceParts(n, e, full) {
+        const cases = e.cases || [],
+          excerpts = e.excerpts || (Array.isArray(e.code) ? e.code : []), // before v1 the excerpts were `code`
+          scored = cases.filter((x) => x.result !== 'manual');
+        const passed = scored.filter((x) => x.result === 'pass').length,
+          count = (k) => cases.filter((x) => x.kind === k).length;
+        return [
+          h(
+            'div',
+            { class: 'stack', style: 'gap: 8px' },
+            h('p', { class: `escore ${passed < scored.length ? 'bad' : ''}` }, `${passed} / ${scored.length} passed`),
+            h(
+              'p',
+              { class: 'sub' },
+              [
+                `${count('happy')} happy`,
+                `${count('bad')} bad`,
+                `${count('edge')} edge`,
+                cases.length > scored.length && `${cases.length - scored.length} for you to check`,
+              ]
+                .filter(Boolean)
+                .join(', '),
+            ),
+            e.ran?.length
+              ? h(
                   'div',
-                  { class: 'stack', style: 'gap: 8px' },
-                  h(
-                    'p',
-                    { class: `escore ${passed < scored.length ? 'bad' : ''}` },
-                    `${passed} / ${scored.length} passed`,
-                  ),
-                  h(
-                    'p',
-                    { class: 'sub' },
-                    [
-                      `${count('happy')} happy`,
-                      `${count('bad')} bad`,
-                      `${count('edge')} edge`,
-                      cases.length > scored.length && `${cases.length - scored.length} for you to check`,
-                    ]
-                      .filter(Boolean)
-                      .join(', '),
-                  ),
-                  e.ran?.length
-                    ? h(
-                        'div',
-                        { class: 'eran' },
-                        e.ran.map((x) => h('span', { class: 'chip' }, x)),
-                      )
-                    : null,
+                  { class: 'eran' },
+                  e.ran.map((x) => h('span', { class: 'chip' }, x)),
+                )
+              : null,
+          ),
+          e.summary ? md(e.summary) : null,
+          cases.length
+            ? h(
+                'div',
+                { class: 'stack', style: 'gap: 4px' },
+                h('h4', {}, 'The cases'),
+                cases.map((x) => caseEl(n, x)),
+              )
+            : null,
+          e.found?.length
+            ? h(
+                'div',
+                { class: 'stack', style: 'gap: 8px' },
+                h('h4', {}, 'What the run found'),
+                e.found.map((f) =>
+                  h('p', { class: `enote ${/pre-existing|not caused/i.test(f) ? 'warn' : ''}` }, inline(f)),
                 ),
-                e.summary ? md(e.summary) : null,
-                cases.length
-                  ? h(
+              )
+            : null,
+          excerpts.length
+            ? h(
+                'div',
+                { class: 'stack', style: 'gap: 4px' },
+                h('h4', {}, 'The code behind it'),
+                excerpts.map((x) =>
+                  h(
+                    'details',
+                    { class: 'step' },
+                    h(
+                      'summary',
+                      {},
+                      h('span', { class: 'say mono' }, x.file),
+                      x.why ? h('span', { class: 'cut' }, x.why) : null,
+                    ),
+                    h(
                       'div',
-                      { class: 'stack', style: 'gap: 4px' },
-                      h('h4', {}, 'The cases'),
-                      cases.map((x) => caseEl(n, x)),
-                    )
-                  : null,
-                e.found?.length
-                  ? h(
-                      'div',
-                      { class: 'stack', style: 'gap: 8px' },
-                      h('h4', {}, 'What the run found'),
-                      e.found.map((f) =>
-                        h('p', { class: `enote ${/pre-existing|not caused/i.test(f) ? 'warn' : ''}` }, inline(f)),
-                      ),
-                    )
-                  : null,
-                excerpts.length
-                  ? h(
-                      'div',
-                      { class: 'stack', style: 'gap: 4px' },
-                      h('h4', {}, 'The code behind it'),
-                      excerpts.map((x) =>
-                        h(
-                          'details',
-                          { class: 'step' },
-                          h(
-                            'summary',
-                            {},
-                            h('span', { class: 'say mono' }, x.file),
-                            x.why ? h('span', { class: 'cut' }, x.why) : null,
-                          ),
-                          h(
-                            'div',
-                            { class: 't' },
-                            x.why ? h('p', {}, inline(x.why)) : null,
-                            h('pre', { class: 'mono' }, x.snippet),
-                          ),
-                        ),
-                      ),
-                    )
-                  : null,
-                full,
-              ].filter(Boolean), // replaceChildren would write a null as the text "null"
-            );
-          })
-          .catch(() => box.append(full));
-        return wrap;
+                      { class: 't' },
+                      x.why ? h('p', {}, inline(x.why)) : null,
+                      h('pre', { class: 'mono' }, x.snippet),
+                    ),
+                  ),
+                ),
+              )
+            : null,
+          full,
+        ];
       }
 
       // ---------- an agent's session ----------
@@ -5823,9 +5913,8 @@
           if (l.startsWith('```')) {
             const j = lines.indexOf('```', i + 1);
             const end = j < 0 ? lines.length : j;
-            out.push(
-              h('pre', { class: l.trim() === '```mermaid' ? 'mermaid' : 'mono' }, lines.slice(i + 1, end).join('\n')),
-            );
+            const code = lines.slice(i + 1, end).join('\n');
+            out.push(l.trim() === '```mermaid' ? mermaid(code) : h('pre', { class: 'mono' }, code));
             i = end;
           } else if (l.trim().startsWith('|')) {
             const rows = run((x) => x.trim().startsWith('|'))
@@ -5975,50 +6064,77 @@
         );
       }
       // Screenshots full size, one at a time: ← and → step through them, Esc closes.
-      function lightbox(n, shots, at = 0) {
-        let i = at;
-        const img = h('img', { class: 'lbimg' });
-        const full = h('a', { class: 'btn two', target: '_blank', rel: 'noopener' }, ic('ext', 18), 'Full size');
-        const cap = h('span', { class: 'sub grow cut', 'aria-live': 'polite' });
-        const show = () => {
-          const x = shots[i];
-          img.src = full.href = shotUrl(n, x.f);
-          img.alt = x.alt || x.f;
-          cap.textContent = `${i + 1} of ${shots.length} · ${x.alt || x.f}`;
-          prev.disabled = i === 0;
-          next.disabled = i === shots.length - 1;
+      // A dialog over everything (the lightbox, the enlarged diagram): a Preact root of its own, which goes once the
+      // dialog closes. The component gets `done` for its dialog's close event.
+      function showDialog(component, props) {
+        const host = document.createElement('div');
+        document.body.append(host);
+        const done = () => {
+          mount(null, host);
+          host.remove();
         };
-        const go = (d) => {
-          i = Math.min(shots.length - 1, Math.max(0, i + d));
-          show();
-        };
-        const prev = h('button', { class: 'btn two', type: 'button', onclick: () => go(-1) }, '‹ Newer');
-        const next = h('button', { class: 'btn two', type: 'button', onclick: () => go(1) }, 'Older ›');
-        const d = h(
+        mount(h(component, { ...props, done }), host);
+      }
+      // The ref for a modal dialog that opens as it mounts.
+      function useModal() {
+        const ref = useRef(null);
+        useLayoutEffect(() => ref.current.showModal(), []);
+        return ref;
+      }
+      const closeDialog = (e) => e.currentTarget.closest('dialog').close();
+      const lightbox = (n, shots, at = 0) => showDialog(Lightbox, { n, shots, at });
+      function Lightbox({ n, shots, at, done }) {
+        const [i, setI] = useState(at);
+        const ref = useModal();
+        const go = (d) => setI((j) => Math.min(shots.length - 1, Math.max(0, j + d)));
+        const x = shots[i];
+        return h(
           'dialog',
-          { class: 'zoomdlg lightbox', 'aria-label': 'Screenshot' },
+          {
+            ref,
+            class: 'zoomdlg lightbox',
+            'aria-label': 'Screenshot',
+            onclose: done,
+            onkeydown: (e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                e.stopPropagation();
+                go(e.key === 'ArrowLeft' ? -1 : 1);
+              }
+            },
+          },
           h(
             'div',
             { class: 'ztools' },
-            cap,
-            shots.length > 1 ? prev : null,
-            shots.length > 1 ? next : null,
-            full,
-            h('button', { class: 'btn', type: 'button', onclick: () => d.close() }, h('kbd', {}, 'Esc'), 'Close'),
+            h(
+              'span',
+              { class: 'sub grow cut', 'aria-live': 'polite' },
+              `${i + 1} of ${shots.length} · ${x.alt || x.f}`,
+            ),
+            shots.length > 1
+              ? [
+                  h(
+                    'button',
+                    { class: 'btn two', type: 'button', disabled: i === 0, onclick: () => go(-1) },
+                    '‹ Newer',
+                  ),
+                  h(
+                    'button',
+                    { class: 'btn two', type: 'button', disabled: i === shots.length - 1, onclick: () => go(1) },
+                    'Older ›',
+                  ),
+                ]
+              : null,
+            h(
+              'a',
+              { class: 'btn two', href: shotUrl(n, x.f), target: '_blank', rel: 'noopener' },
+              ic('ext', 18),
+              'Full size',
+            ),
+            h('button', { class: 'btn', type: 'button', onclick: closeDialog }, h('kbd', {}, 'Esc'), 'Close'),
           ),
-          h('div', { class: 'zstage lbstage' }, img),
+          h('div', { class: 'zstage lbstage' }, h('img', { class: 'lbimg', src: shotUrl(n, x.f), alt: x.alt || x.f })),
         );
-        d.addEventListener('keydown', (e) => {
-          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-            e.preventDefault();
-            e.stopPropagation();
-            go(e.key === 'ArrowLeft' ? -1 : 1);
-          }
-        });
-        d.addEventListener('close', () => d.remove());
-        document.body.append(d);
-        show();
-        d.showModal();
       }
       // The card's screenshots in its side menu, newest first; each opens full size.
       function shotStrip(c) {
@@ -6052,7 +6168,11 @@
           shots.length > list.length ? h('p', { class: 'sub small' }, `Open one to see all ${shots.length}.`) : null,
         );
       }
-      function sessionBox(c, k, log) {
+      // An agent's session on a card: its state, the live log and a message box. A half-written message survives the
+      // live updates (the box is the same element, and Preact never sets its value).
+      const sessionBox = (c, k, log) => h(SessionBox, { c, k, log, key: `session ${c.number} ${k}` });
+      function SessionBox({ c, k, log }) {
+        const msgRef = useRef(null);
         const A = AGENT[k],
           a = board.crew.find((x) => x.name === k);
         const n = c.number;
@@ -6076,12 +6196,13 @@
         const feed = h(
           'div',
           { class: 'stack', id: 'feed', 'aria-label': 'Session', 'aria-live': 'polite' },
-          log.length ? log.map((e, i) => feedLine(e, log[i - 1])) : h('p', { class: 'sys' }, 'Nothing yet.'),
+          log.length
+            ? log.map((e, i) => feedLine(e, log[i - 1])) // new lines come at the end: the ones above stay as they are
+            : h('p', { class: 'sys' }, 'Nothing yet.'),
         );
-        feed.last = log.at(-1);
-        const msg = h('textarea', { id: 'msg', rows: 2, placeholder: 'For example: keep the old heading for now' });
         const say = async (interrupt) => {
-          const text = msg.value.trim();
+          const msg = msgRef.current,
+            text = msg.value.trim();
           if (!text) {
             flash('Write a message first.');
             return msg.focus();
@@ -6105,11 +6226,17 @@
                 : `Sent. The ${A.name} starts a new turn on #${n}.`,
           );
         };
-        msg.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            say(false);
-          }
+        const msg = h('textarea', {
+          id: 'msg',
+          ref: msgRef,
+          rows: 2,
+          placeholder: 'For example: keep the old heading for now',
+          onkeydown: (e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              say(false);
+            }
+          },
         });
         return h(
           'section',
@@ -6207,21 +6334,25 @@
         pageKey = null;
       const closeBtn = () =>
         h('button', { class: 'close', type: 'button', onclick: () => $('side').close() }, h('kbd', {}, 'Esc'), 'Close');
-      const tabsEl = (list, body, draw) =>
+      // Tabs over a body (tabBody): a click picks the tab, draws its part of the page again, and slides the body in.
+      const tabsEl = (list, redraw, cls = '') =>
         h(
           'div',
-          { class: 'tabs', role: 'tablist' },
+          { class: `tabs ${cls}`, role: 'tablist' },
           list.map(([id, label]) =>
             h(
               'button',
               {
+                key: id,
                 class: 'tb',
                 role: 'tab',
                 'aria-selected': String(tab === id),
                 onclick: (e) => {
+                  if (tab === id) return;
                   tab = id;
-                  body.replaceChildren(draw());
-                  if (!calm.matches)
+                  redraw();
+                  const body = e.currentTarget.closest('.sidein, .pagein')?.querySelector('[data-tabbody]');
+                  if (body && !calm.matches)
                     body.animate(
                       [
                         { opacity: 0, transform: 'translateX(12px)' },
@@ -6229,15 +6360,14 @@
                       ],
                       { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' },
                     );
-                  e.currentTarget.parentElement
-                    .querySelectorAll('.tb')
-                    .forEach((b) => b.setAttribute('aria-selected', String(b === e.currentTarget)));
                 },
               },
               label,
             ),
           ),
         );
+      // The body under the tabs: a new tab is new content, so it starts fresh.
+      const tabBody = (attrs, content) => h('div', { ...attrs, key: tab, 'data-tabbody': '' }, content);
       // The side menu's watermark: each station's own icon, drawn as an outline (Inbox and Done get a tray and a tick)
       const WM = {
         I: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
@@ -6251,11 +6381,7 @@
         K: '<rect x="2" y="6" width="20" height="12.5" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14.5h9"/>',
         S: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
       };
-      const wm = (k) => {
-        const t = document.createElement('template');
-        t.innerHTML = `<svg class="wm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${WM[k] || WM.I}</svg>`;
-        return t.content.firstChild;
-      };
+      const wm = (k) => svgIcon('wm', WM[k] || WM.I, null, 1.4);
       const panel = (hue, head, body, icon = hue) =>
         h(
           'div',
@@ -6264,10 +6390,16 @@
         );
       const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
+      // A card's side menu: read the card and its log, then a view of them. The log takes live lines (onMessage).
       async function cardSide(n) {
         const [c, log] = await Promise.all([api(`/api/card?n=${n}`), api(`/api/log?n=${n}`)]);
         seeCard(c);
         openN = n;
+        sideLog = log;
+        return () => cardView(c, log);
+      }
+      function cardView(c, log) {
+        const n = c.number;
         const order = ['Plan', 'Build', 'Review', 'Verify', 'Merge'];
         const at = order.indexOf(c.column);
         const runs = (agent) => (c.timeline || []).filter((t) => t.agent === agent);
@@ -6330,12 +6462,12 @@
             : null,
         ];
 
-        const body = h('div', SBODY());
+        const body = [];
         if (!c.stage) {
           const waits = c.waitsFor || [];
           // "Part of" and "Depends on" lines are shown above, as links: leave them out of the issue text.
           const text = (c.body || '').replace(/^\s*(Part of #\d+\.?|Depends on:.*)\s*$/gim, '').trim();
-          body.append(
+          body.push(
             h(
               'section',
               { class: 'stack', style: 'gap: 24px' },
@@ -6416,7 +6548,7 @@
         if (c.error) {
           const who = AGENT[c.lastAgent]?.name || 'agent',
             first = c.error.split('\n')[0];
-          body.append(
+          body.push(
             h(
               'section',
               { class: 'turn' },
@@ -6450,9 +6582,9 @@
           );
         }
         const turn = c.waiting ? askBox(c) : c.stage === 'merge' ? mergeBox(c) : null;
-        if (turn) body.append(turn);
+        if (turn) body.push(turn);
         if (c.stage && turn && !more) {
-          body.append(
+          body.push(
             h(
               'section',
               { class: 'stack', style: 'gap: 2px' },
@@ -6475,7 +6607,7 @@
                     class: 'link',
                     onclick: () => {
                       more = true;
-                      render();
+                      paintSide();
                     },
                   },
                   'Show the session, plan and evidence',
@@ -6557,8 +6689,7 @@
                   );
             return h('div', { class: 'stack', style: 'gap: 20px' }, shotStrip(c), sessionBox(c, k, log));
           };
-          const tabBody = h('div', {}, draw());
-          body.append(
+          body.push(
             tabsEl(
               [
                 ['session', 'Session'],
@@ -6566,14 +6697,13 @@
                 c.pr ? ['checks', 'Checks'] : null,
                 ['evidence', 'Evidence'],
               ].filter(Boolean),
-              tabBody,
-              draw,
+              paintSide,
             ),
-            tabBody,
+            tabBody({}, draw()),
           );
         }
         const hue = AGENT[STATION[c.column]]?.k || '';
-        return panel(hue, head, body, c.column === 'Done' ? 'D' : hue || 'I');
+        return panel(hue, head, h('div', SBODY(), body), c.column === 'Done' ? 'D' : hue || 'I');
       }
 
       // ---------- epics: factory:idea's parent issues, each with its own page: the brief, the diagrams, the mockups and the stories ----------
@@ -6807,9 +6937,7 @@
         .note { fill: var(--well2) !important; stroke: none !important; }
         .actor-line { stroke: var(--well2) !important; }
       `;
-      async function drawDiagrams(root) {
-        const nodes = [...root.querySelectorAll('pre.mermaid:not([data-processed])')];
-        if (!nodes.length) return;
+      async function drawDiagrams(nodes) {
         try {
           const m = await loadMermaid();
           const v = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
@@ -6839,6 +6967,29 @@
         } catch {
           /* offline, or a diagram it can't read */
         }
+      }
+      // A ```mermaid block, drawn as a diagram. Mermaid owns what is inside the <pre> (Preact never draws its
+      // children), so the diagram is drawn again only when its source changes.
+      const mermaid = (src, attrs = {}) => h(Mermaid, { src, attrs });
+      function Mermaid({ src, attrs }) {
+        const ref = useRef(null);
+        useLayoutEffect(() => {
+          const pre = ref.current;
+          pre.removeAttribute('data-processed');
+          pre.textContent = src; // offline, the diagram's source stays readable
+          drawDiagrams([pre]);
+        }, [src]);
+        return h('pre', { ...attrs, class: 'mermaid', ref });
+      }
+      // The view with each relative link (a file in the repo) made to start at `base`, as on GitHub.
+      function relinked(v, base) {
+        if (!v || typeof v !== 'object') return v;
+        if (Array.isArray(v)) return v.map((x) => relinked(x, base));
+        if (typeof v.type !== 'string') return v; // a component draws its own links
+        const { children, href } = v.props;
+        const fix = v.type === 'a' && href && !/^(https?:|#|\/)/.test(href);
+        if (!fix && children == null) return v;
+        return cloneElement(v, fix ? { href: base + href.replace(/^\.\//, '') } : {}, relinked(children, base));
       }
       const backLink = (href, label) => h('a', { class: 'link sub', href }, `‹ ${label}`);
       function epicsPage() {
@@ -6902,6 +7053,9 @@
       }
       async function deployPage(sel) {
         dep = await api('/api/deploy');
+        return () => deployView(sel);
+      }
+      function deployView(sel) {
         const T = dep.targets,
           t = T.find((x) => x.id === sel) || T[0];
         const head = h(
@@ -7289,7 +7443,8 @@
         const back = e.rollback,
           d = $('dbox'),
           cards = back.takesBack || [];
-        d.replaceChildren(
+        paint(
+          d,
           h(
             'form',
             { method: 'dialog' },
@@ -7359,7 +7514,8 @@
       function confirmDeploy(t, e) {
         const d = $('dbox'),
           ships = e.pending || [];
-        d.replaceChildren(
+        paint(
+          d,
           h(
             'form',
             { method: 'dialog' },
@@ -7487,7 +7643,8 @@
             ),
           ),
         );
-      let ted = null; // the editor's draft: { key, id, t, errors, dirty, saving }
+      let ted = null, // the editor's draft: { key, id, t, errors, dirty, saving, gen }
+        forms = 0; // each form opened afresh gets a new number, so its fields start again
       const kv = (o) =>
         Object.entries(o || {})
           .map(([k, v]) => `${k}=${v}`)
@@ -7535,9 +7692,9 @@
                   onFail: 'rollback',
                 },
               );
-          ted = { key, id: was ? was.id : null, t, errors: {}, dirty: !was && !!start, saving: false };
+          ted = { key, id: was ? was.id : null, t, errors: {}, dirty: !was && !!start, saving: false, gen: ++forms };
         }
-        return targetForm();
+        return targetForm;
       }
       function tInput(f, kind, value, o = {}) {
         const bad = ted.errors[f];
@@ -7550,11 +7707,13 @@
           oninput: (e) => {
             o.set(e.target.value);
             ted.dirty = true;
-            paintTBar();
+            paintPage();
           },
+          // Not `value`: the form is drawn again as you type, and must leave what you typed as it is.
+          defaultValue: value ?? '',
         };
-        if (kind === 'area') return h('textarea', { ...attrs, rows: o.rows || 3, spellcheck: 'false' }, value ?? '');
-        return h('input', { ...attrs, type: kind, value: value ?? '', ...(o.num ? { min: 5, max: 900 } : {}) });
+        if (kind === 'area') return h('textarea', { ...attrs, rows: o.rows || 3, spellcheck: false });
+        return h('input', { ...attrs, type: kind, ...(o.num ? { min: 5, max: 900 } : {}) });
       }
       const tField = (f, name, ctl, help) =>
         h(
@@ -7586,7 +7745,7 @@
                   onchange: () => {
                     set(v);
                     ted.dirty = true;
-                    $('page').replaceChildren(targetForm());
+                    paintPage();
                     $(`t-${f}`)?.focus();
                   },
                   id: value === v ? `t-${f}` : null,
@@ -7610,7 +7769,8 @@
         }
         const form = h(
           'section',
-          { class: 'plate sform lift', 'aria-labelledby': 'ted-title' },
+          // Another target, or the same one opened again, is a new form: its fields start from what it holds.
+          { key: `${ted.key} ${ted.gen}`, class: 'plate sform lift', 'aria-labelledby': 'ted-title' },
           h('h3', { id: 'ted-title' }, ted.id ? `Edit ${t.name || 'target'}` : 'New target'),
           !ted.id ? h('div', { class: 'fld' }, h('span', { class: 'lbl2' }, 'Start from'), startTiles()) : null,
           tField(
@@ -7736,7 +7896,7 @@
                     onchange: (e) => {
                       t.after = e.target.value || undefined;
                       ted.dirty = true;
-                      paintTBar();
+                      paintPage();
                     },
                   },
                   h('option', { value: '' }, 'No other target'),
@@ -7762,16 +7922,20 @@
           ),
           ted.errors[''] ? h('p', { class: 'dwarn' }, ted.errors['']) : null,
           form,
-          h('div', { class: 'savebar', id: 'tbar', role: 'region', 'aria-label': 'Unsaved target', hidden: true }),
+          tBar(),
         );
       }
-      function paintTBar() {
-        const bar = $('tbar');
-        if (!bar) return;
+      function tBar() {
         const bad = Object.keys(ted.errors).length;
-        bar.hidden = !ted.dirty && !bad;
-        bar.classList.toggle('bad', !!bad);
-        bar.replaceChildren(
+        return h(
+          'div',
+          {
+            class: `savebar${bad ? ' bad' : ''}`,
+            id: 'tbar',
+            role: 'region',
+            'aria-label': 'Unsaved target',
+            hidden: !ted.dirty && !bad,
+          },
           h(
             'b',
             { role: 'status' },
@@ -7809,7 +7973,7 @@
           ...(wf && t.rollback && t.onFail !== 'stop' ? { rollback: t.rollback } : {}),
         };
         ted.saving = true;
-        paintTBar();
+        paintPage();
         let r, data;
         try {
           r = await fetch('/api/deploy/target', {
@@ -7824,8 +7988,7 @@
         ted.saving = false;
         if (!r?.ok) {
           ted.errors = data.errors || { '': data.error };
-          $('page').replaceChildren(targetForm());
-          paintTBar();
+          paintPage();
           $('page').querySelector('.inp.bad, .dwarn')?.focus?.();
           return flash(data.error);
         }
@@ -7959,6 +8122,9 @@
       // The deploy's log, live while it runs.
       async function logSide(id) {
         const d = await api(`/api/deploy/log?id=${encodeURIComponent(id)}`).catch(() => null);
+        return () => logView(d);
+      }
+      function logView(d) {
         if (!d) return panel('', [h('h2', { id: 'side-title' }, 'No such deploy'), closeBtn()], h('div', SBODY()));
         const head = h(
           'div',
@@ -8033,6 +8199,7 @@
         if (days === 1) return 'Yesterday';
         return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
       }
+      // Activity: read the log for the filters in the address, then a view of it.
       async function activityPage() {
         const q = actQuery(),
           kind = q.get('kind') || '',
@@ -8040,6 +8207,9 @@
           who = q.get('who') || '';
         const list = await api(`/api/activity?${q.toString()}`);
         if (!kind && !cardN && !who) actToday = list.filter((e) => dayLabel(e.at) === 'Today').length;
+        return () => activityView(kind, cardN, who, list);
+      }
+      function activityView(kind, cardN, who, list) {
         // The cards and people the filters offer: every card the board knows, plus any the log names.
         const cards = new Map();
         for (const c of board.cards) cards.set(c.number, c.code || `#${c.number}`);
@@ -8102,24 +8272,23 @@
           const label = dayLabel(e.at);
           if (days.at(-1)?.label !== label) days.push({ label, rows: [] });
           const [k, name] = WHO_AV[e.who] || WHO_AV.factory;
-          days
-            .at(-1)
-            .rows.push(
-              h(
-                'li',
-                { class: `frow ${e.kind === 'error' ? 'err' : ''}` },
-                h('time', { class: 'tm', datetime: new Date(e.at).toISOString() }, clock(e.at)),
-                h('span', { class: `av ${k}`, title: name }, k),
-                h('span', { class: 'ftext' }, h('span', { class: 'sr' }, `${name}: `), e.text),
-                e.card != null
-                  ? h(
-                      'a',
-                      { class: 'ticket', href: `#/card/${e.card}`, title: e.title || `Issue #${e.card}` },
-                      e.code || `#${e.card}`,
-                    )
-                  : h('span'),
-              ),
-            );
+          days.at(-1).rows.push(
+            h(
+              'li',
+              // New lines come at the top: keyed, the ones below stay as they are.
+              { key: `${e.at} ${e.who} ${e.card} ${e.text}`, class: `frow ${e.kind === 'error' ? 'err' : ''}` },
+              h('time', { class: 'tm', datetime: new Date(e.at).toISOString() }, clock(e.at)),
+              h('span', { class: `av ${k}`, title: name }, k),
+              h('span', { class: 'ftext' }, h('span', { class: 'sr' }, `${name}: `), e.text),
+              e.card != null
+                ? h(
+                    'a',
+                    { class: 'ticket', href: `#/card/${e.card}`, title: e.title || `Issue #${e.card}` },
+                    e.code || `#${e.card}`,
+                  )
+                : h('span'),
+            ),
+          );
         }
         const filtered = kind || cardN || who;
         const what = ACT_KINDS.find(([k]) => k === kind)?.[1].toLowerCase();
@@ -8145,7 +8314,7 @@
                 days.map((d) =>
                   h(
                     'section',
-                    { 'aria-label': d.label },
+                    { key: d.label, 'aria-label': d.label },
                     h('h3', { class: 'daysep' }, d.label),
                     h('ul', { class: 'dayrows' }, d.rows),
                   ),
@@ -8211,11 +8380,7 @@
           for (const d of x.dependsOn || [])
             if (stories.some((y) => y.number === d)) lines.push(`  ${id(d)} --> ${id(x.number)}`);
         const src = lines.join('\n');
-        return h(
-          'pre',
-          { class: 'mermaid', 'data-graph': src, 'aria-label': 'The stories and what each needs first' },
-          src,
-        );
+        return mermaid(src, { 'data-graph': src, 'aria-label': 'The stories and what each needs first' });
       }
       // A table row of the epic doc's Stories table, by code: what it serves.
       function servesOf(table, code) {
@@ -8329,7 +8494,6 @@
       function archSections(v) {
         const out = [];
         if (v.diagram) {
-          const pre = h('pre', { class: 'mermaid', 'data-graph': v.diagram }, v.diagram);
           out.push(
             h(
               'section',
@@ -8351,13 +8515,17 @@
               h(
                 'div',
                 { class: 'diagram' },
-                pre,
+                mermaid(v.diagram, { 'data-graph': v.diagram }),
                 h(
                   'span',
                   { class: 'bl enlarge' },
                   h(
                     'button',
-                    { class: 'btn two', type: 'button', onclick: () => enlarge(pre) },
+                    {
+                      class: 'btn two',
+                      type: 'button',
+                      onclick: (e) => enlarge(e.currentTarget.closest('.diagram').querySelector('pre')),
+                    },
                     ic('zoom', 18),
                     'Enlarge',
                     h('span', { class: 'sr' }, ' the diagram'),
@@ -8429,33 +8597,38 @@
       }
 
       // The diagram full screen: drag or the arrow keys to pan, the wheel or + and - to zoom, 0 to fit, Esc to close.
-      function enlarge(pre) {
-        const svg = pre.querySelector('svg');
-        if (!svg) return;
-        const art = svg.cloneNode(true);
-        art.removeAttribute('style');
-        art.removeAttribute('width');
-        art.removeAttribute('height');
-        // Mermaid scopes the diagram's styles to its id: the copy takes a new id, and its styles follow.
-        const was = svg.id;
-        art.id = 'zoomed';
-        if (was)
-          art
-            .querySelectorAll('style')
-            .forEach((st) => (st.textContent = st.textContent.replaceAll(`#${was}`, '#zoomed')));
-        let x = 0,
-          y = 0,
-          z = 1;
-        const stage = h('div', { class: 'zstage' }, art);
-        const paint = () => (art.style.transform = `translate(${x}px, ${y}px) scale(${z})`);
+      const enlarge = (pre) => pre.querySelector('svg') && showDialog(Enlarged, { pre });
+      function Enlarged({ pre, done }) {
+        const ref = useModal(),
+          stage = useRef(null),
+          art = useRef(null),
+          at = useRef({ x: 0, y: 0, z: 1, drag: null }).current;
+        // The diagram is Mermaid's svg, copied: it lives in the stage, outside what Preact draws, and moves by its style.
+        useLayoutEffect(() => {
+          const svg = pre.querySelector('svg').cloneNode(true);
+          svg.removeAttribute('style');
+          svg.removeAttribute('width');
+          svg.removeAttribute('height');
+          // Mermaid scopes the diagram's styles to its id: the copy takes a new id, and its styles follow.
+          const was = pre.querySelector('svg').id;
+          svg.id = 'zoomed';
+          if (was)
+            svg
+              .querySelectorAll('style')
+              .forEach((st) => (st.textContent = st.textContent.replaceAll(`#${was}`, '#zoomed')));
+          art.current = svg;
+          stage.current.append(svg);
+          stage.current.focus();
+        }, []);
+        const move = () => (art.current.style.transform = `translate(${at.x}px, ${at.y}px) scale(${at.z})`);
         const zoom = (f) => {
-          z = Math.min(6, Math.max(0.4, z * f));
-          paint();
+          at.z = Math.min(6, Math.max(0.4, at.z * f));
+          move();
         };
         const fit = () => {
-          x = y = 0;
-          z = 1;
-          paint();
+          at.x = at.y = 0;
+          at.z = 1;
+          move();
         };
         const tool = (icon, label, fn) =>
           h(
@@ -8463,9 +8636,27 @@
             { class: 'btn two', type: 'button', 'aria-label': label, title: label, onclick: fn },
             ic(icon, 18),
           );
-        const d = h(
+        return h(
           'dialog',
-          { class: 'zoomdlg', 'aria-label': 'The diagram, enlarged' },
+          {
+            ref,
+            class: 'zoomdlg',
+            'aria-label': 'The diagram, enlarged',
+            onclose: done,
+            onkeydown: (e) => {
+              const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key];
+              if (step) {
+                at.x += step[0];
+                at.y += step[1];
+                move();
+              } else if (e.key === '+' || e.key === '=') zoom(1.25);
+              else if (e.key === '-') zoom(0.8);
+              else if (e.key === '0') fit();
+              else return;
+              e.preventDefault();
+              e.stopPropagation();
+            },
+          },
           h(
             'div',
             { class: 'ztools' },
@@ -8474,54 +8665,39 @@
             tool('zoom', 'Zoom in', () => zoom(1.25)),
             tool('zoomout', 'Zoom out', () => zoom(0.8)),
             tool('fit', 'Fit', fit),
-            h('button', { class: 'btn', type: 'button', onclick: () => d.close() }, h('kbd', {}, 'Esc'), 'Close'),
+            h('button', { class: 'btn', type: 'button', onclick: closeDialog }, h('kbd', {}, 'Esc'), 'Close'),
           ),
-          stage,
+          h('div', {
+            ref: stage,
+            class: 'zstage',
+            tabindex: '0',
+            role: 'img',
+            'aria-label': pre.getAttribute('aria-label') || 'The system diagram',
+            onpointerdown: (e) => {
+              at.drag = [e.clientX - at.x, e.clientY - at.y];
+              e.currentTarget.setPointerCapture(e.pointerId);
+            },
+            onpointermove: (e) => {
+              if (!at.drag) return;
+              at.x = e.clientX - at.drag[0];
+              at.y = e.clientY - at.drag[1];
+              move();
+            },
+            onpointerup: () => (at.drag = null),
+            onwheel: (e) => {
+              e.preventDefault();
+              zoom(e.deltaY < 0 ? 1.1 : 0.9);
+            },
+          }),
         );
-        let drag = null;
-        stage.addEventListener('pointerdown', (e) => {
-          drag = [e.clientX - x, e.clientY - y];
-          stage.setPointerCapture(e.pointerId);
-        });
-        stage.addEventListener('pointermove', (e) => {
-          if (!drag) return;
-          x = e.clientX - drag[0];
-          y = e.clientY - drag[1];
-          paint();
-        });
-        stage.addEventListener('pointerup', () => (drag = null));
-        stage.addEventListener(
-          'wheel',
-          (e) => {
-            e.preventDefault();
-            zoom(e.deltaY < 0 ? 1.1 : 0.9);
-          },
-          { passive: false },
-        );
-        d.addEventListener('keydown', (e) => {
-          const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key];
-          if (step) {
-            x += step[0];
-            y += step[1];
-            paint();
-          } else if (e.key === '+' || e.key === '=') zoom(1.25);
-          else if (e.key === '-') zoom(0.8);
-          else if (e.key === '0') fit();
-          else return;
-          e.preventDefault();
-          e.stopPropagation();
-        });
-        d.addEventListener('close', () => d.remove());
-        document.body.append(d);
-        d.showModal();
-        stage.tabIndex = 0;
-        stage.setAttribute('role', 'img');
-        stage.setAttribute('aria-label', pre.getAttribute('aria-label') || 'The system diagram');
-        stage.focus();
       }
       let epicFoot = '';
+      // An epic's page: its doc is read once when the page opens; its stories and progress follow the board.
       async function epicPage(n) {
         const d = await api(`/api/epic?n=${n}`).catch(() => null);
+        return () => epicView(n, d);
+      }
+      function epicView(n, d) {
         if (!d)
           return h(
             'div',
@@ -8710,30 +8886,26 @@
           .map(([id, icon, label, draw, count]) => [id, icon, label, () => draw().filter(Boolean), count])
           .filter(([id, , , draw]) => id === 'stories' || draw().length);
         if (!pages.some(([id]) => id === tab)) tab = pages[0][0];
-        const body = h('div', { class: 'pdoc' });
-        // Links in the brief to files in the repo open on GitHub; diagrams draw once the tab is on the page.
-        const draw = () => {
-          epicFoot = FOOT[tab] || '';
-          queueMicrotask(() => setCur(cur));
-          const el = h('div', { class: 'stack', style: 'gap: 32px' }, pages.find(([id]) => id === tab)[3]());
-          el.querySelectorAll('a[href]').forEach((a) => {
-            if (!/^(https?:|#|\/)/.test(a.getAttribute('href')))
-              a.href =
-                d.blob + (d.file ? d.file.replace(/[^/]+$/, '') : '') + a.getAttribute('href').replace(/^\.\//, '');
-          });
-          queueMicrotask(() => drawDiagrams(el));
-          return el;
-        };
-        body.append(draw());
+        epicFoot = FOOT[tab] || '';
+        // Links in the brief to files in the repo open on GitHub.
+        const body = tabBody(
+          { class: 'pdoc' },
+          relinked(
+            h('div', { class: 'stack', style: 'gap: 32px' }, pages.find(([id]) => id === tab)[3]()),
+            d.blob + (d.file ? d.file.replace(/[^/]+$/, '') : ''),
+          ),
+        );
         const tabs = tabsEl(
           pages.map(([id, icon, label, , count]) => [
             id,
             [ic(icon, 18), label, count ? h('span', { class: 'count' }, count) : null],
           ]),
-          body,
-          draw,
+          () => {
+            paintPage();
+            setCur(cur); // the bottom bar says what this tab shows
+          },
+          'etabs',
         );
-        tabs.classList.add('etabs');
         return h(
           'div',
           { class: 'pagein' },
@@ -9014,7 +9186,7 @@
           ),
         );
         const sel = list.find((t) => t.k === tileAt);
-        d.replaceChildren(
+        paint(d, [
           h('div', { class: 'grab', 'aria-hidden': 'true' }),
           h(
             'div',
@@ -9042,15 +9214,12 @@
             h('span', { class: 'grow' }),
             h('span', { id: 'tilesays', 'aria-live': 'polite' }, `${sel.label}: ${SAYS[sel.k]}`),
           ),
-        );
+        ]);
       }
       function moveTile(k, focus = true) {
         tileAt = k;
-        const d = $('launcher');
-        d.querySelectorAll('.tile').forEach((t) => t.classList.toggle('on', t.dataset.k === k));
-        const t = tilesNow().find((x) => x.k === k);
-        if ($('tilesays') && t) $('tilesays').textContent = `${t.label}: ${SAYS[t.k]}`;
-        if (focus) d.querySelector(`.tile[data-k="${k}"]`)?.focus();
+        paintLauncher();
+        if (focus) $('launcher').querySelector(`.tile[data-k="${k}"]`)?.focus();
       }
       function openMenu() {
         if (!board) return;
@@ -9177,19 +9346,12 @@
         if (setBase && sChanged().length) e.preventDefault(); // the browser asks before unsaved settings are lost
       });
 
+      // A change to a field: the page is drawn again, so its mark, its help line, the section's count and the bar follow.
       function setField(k, v) {
         setDraft[k] = v;
         delete setErrors[k];
-        const el = document.querySelector(`[data-s="${k}"]`);
-        if (el) {
-          el.classList.toggle('changed', !same(v, savedS(k)));
-          el.classList.remove('bad');
-          el.removeAttribute('aria-invalid');
-          const msg = $(`e-${k}`);
-          if (msg) msg.replaceWith(hintFor(k));
-        }
-        paintSnav();
-        paintSetBar();
+        paintPage();
+        refreshEstimate();
       }
       // The help line under a field, or what to fix in it.
       const HELP = {};
@@ -9214,11 +9376,13 @@
             o.options.map(([val, l]) => h('option', { value: val, selected: String(v) === val }, l)),
           );
         if (kind === 'lines' || kind === 'area') {
+          // Not `value`: the page is drawn again as you type, and must leave what you typed as it is.
           const t = h('textarea', {
             ...attrs,
+            defaultValue: kind === 'lines' ? (v || []).join('\n') : v || '',
             rows: kind === 'lines' ? Math.max(2, (v || []).length + 1) : 3,
             placeholder: o.ph || '',
-            spellcheck: kind === 'area' ? 'true' : 'false',
+            spellcheck: kind === 'area',
             oninput: (e) =>
               setField(
                 k,
@@ -9230,16 +9394,15 @@
                   : e.target.value,
               ),
           });
-          t.value = kind === 'lines' ? (v || []).join('\n') : v || '';
           return t;
         }
         return h('input', {
           ...attrs,
-          value: v ?? '',
+          defaultValue: v ?? '',
           placeholder: o.ph || '',
           inputmode: o.num ? 'decimal' : null,
           autocomplete: 'off',
-          spellcheck: 'false',
+          spellcheck: false,
           oninput: (e) => {
             const s = e.target.value;
             setField(k, o.num ? (s.trim() === '' ? (o.empty ?? '') : Number.isNaN(Number(s)) ? s : Number(s)) : s);
@@ -9466,16 +9629,19 @@
       }
       const unsavedIn = (k) =>
         sChanged().filter((x) => (k === 'crew' ? x.startsWith('crew.') : SEC_OF[x] === k)).length;
-      function paintSnav() {
-        document.querySelectorAll('[data-sec]').forEach((a) => {
-          const n = unsavedIn(a.dataset.sec);
-          a.querySelector('.count')?.remove();
-          if (n) a.append(h('span', { class: 'count', title: `${plural(n, 'unsaved change')}` }, n));
-        });
+      // How many unsaved changes a section holds, after its name in the section lists.
+      function unsavedCount(k) {
+        const n = unsavedIn(k);
+        return n ? h('span', { class: 'count', title: `${plural(n, 'unsaved change')}` }, n) : null;
       }
 
+      // Settings: read factory.json's settings once, then a view of them and of what you changed.
       async function settingsPage(section) {
         if (!setBase) setBase = await api('/api/settings');
+        return () => settingsView(section);
+      }
+      let setGen = 0; // a new number draws every field again from the settings (after Discard or Save)
+      function settingsView(section) {
         const s = setBase;
         const sec = SECTIONS.find((x) => x.k === section);
         const at = sec || SECTIONS[0];
@@ -9488,6 +9654,7 @@
               { href: `#/settings/${x.k}`, 'data-sec': x.k, 'aria-current': x === at ? 'page' : null },
               ic(x.icon, 20),
               x.label,
+              unsavedCount(x.k),
             ),
           ),
         );
@@ -9502,12 +9669,13 @@
               h('span', { class: `disc ${x.c}` }, ic(x.icon, 22)),
               h('span', { class: 'grow' }, h('b', {}, x.label), h('span', { class: 'sub cut' }, sectionSays(x.k, s))),
               chev(),
+              unsavedCount(x.k),
             ),
           ),
         );
         const form = h(
           'section',
-          { class: 'plate sform lift', 'aria-labelledby': 'sec-title' },
+          { key: `${at.k} ${setGen}`, class: 'plate sform lift', 'aria-labelledby': 'sec-title' },
           h('h3', { id: 'sec-title' }, at.label),
           ...FORMS[at.k](s),
         );
@@ -9527,7 +9695,7 @@
           ),
           list,
           h('div', { class: 'set' }, nav, form),
-          h('div', { class: 'savebar', id: 'setbar', role: 'region', 'aria-label': 'Unsaved settings', hidden: true }),
+          setBar(),
         );
         return page;
       }
@@ -9556,15 +9724,19 @@
         return `new ${names[k] || k}`;
       }
       const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-      function paintSetBar() {
-        const bar = $('setbar');
-        if (!bar) return;
+      function setBar() {
         const ch = sChanged(),
           bad = Object.keys(setErrors).length;
-        bar.hidden = !ch.length && !bad;
-        bar.classList.toggle('bad', !!bad);
-        bar.replaceChildren(
-          ...[
+        return h(
+          'div',
+          {
+            class: `savebar${bad ? ' bad' : ''}`,
+            id: 'setbar',
+            role: 'region',
+            'aria-label': 'Unsaved settings',
+            hidden: !ch.length && !bad,
+          },
+          [
             h(
               'b',
               { role: 'status' },
@@ -9584,9 +9756,8 @@
               { class: 'btn', type: 'button', disabled: !ch.length || setSaving, onclick: saveSettings },
               setSaving ? 'Saving…' : 'Save changes',
             ),
-          ].filter(Boolean),
+          ],
         );
-        refreshEstimate();
       }
       // What the crew's unsaved models and effort would cost per story, from past stories' stage logs (the server
       // estimates it). Asked again only when the crew's draft changes.
@@ -9606,12 +9777,12 @@
         if (k === estKey) return;
         estKey = k;
         estText = '';
-        if (!draft) return paintSetBar();
+        if (!draft) return paintPage();
         try {
           const r = await api('/api/estimate', { crew: draft });
           if (estKey === k) {
             estText = r.text;
-            paintSetBar();
+            paintPage();
           }
         } catch {
           // The bar still saves without an estimate.
@@ -9620,6 +9791,8 @@
       function discardSettings() {
         setDraft = {};
         setErrors = {};
+        setGen++;
+        refreshEstimate();
         pageKey = null;
         render();
         flash('Changes discarded.');
@@ -9640,7 +9813,7 @@
             ]),
           );
         setSaving = true;
-        paintSetBar();
+        paintPage();
         let r, data;
         try {
           r = await fetch('/api/settings', {
@@ -9671,6 +9844,8 @@
         setBase = data;
         setDraft = {};
         setErrors = {};
+        setGen++;
+        refreshEstimate();
         flash(data.changed.length ? 'Saved. The next step uses the new settings.' : 'Nothing changed.');
         pageKey = null;
         render();
@@ -9694,14 +9869,19 @@
       const MCP_SAYS = { playwright: 'a headless browser' };
 
       async function agentSide(name) {
-        const a = board.crew.find((x) => x.name === name),
-          A = AGENT[name];
-        if (!a) return panel('', [h('h2', { id: 'side-title' }, 'No such agent'), closeBtn()], h('div', SBODY()));
+        const a = board.crew.find((x) => x.name === name);
+        if (!a) return () => panel('', [h('h2', { id: 'side-title' }, 'No such agent'), closeBtn()], h('div', SBODY()));
         const [[c, log], rules] = await Promise.all([
           a.card != null ? Promise.all([api(`/api/card?n=${a.card}`), api(`/api/log?n=${a.card}`)]) : [null, []],
           api(`/api/agent?name=${name}`),
         ]);
         openN = a.card;
+        sideLog = log;
+        return () => agentView(name, c, log, rules);
+      }
+      function agentView(name, c, log, rules) {
+        const A = AGENT[name],
+          a = board.crew.find((x) => x.name === name) || { model: '', effort: '' };
         const queue = board.cards.filter((x) => x.queued && x.agent === name);
         const head = h(
           'div',
@@ -9779,7 +9959,6 @@
             h('div', {}, h('a', { class: 'btn two', href: `#/card/${c.number}` }, `Open #${c.number}`)),
           );
         };
-        const tabBody = h('div', {}, draw());
         return panel(
           A.k,
           head,
@@ -9792,10 +9971,9 @@
                 ['follows', 'What it follows'],
                 ['queue', `In line (${queue.length})`],
               ],
-              tabBody,
-              draw,
+              paintSide,
             ),
-            tabBody,
+            tabBody({}, draw()),
           ),
         );
       }
@@ -9805,6 +9983,7 @@
         try {
           board = await api('/api/board');
           loadedAt = Date.now();
+          loads++;
         } catch {
           return; // the server is away: the connection banner says so and reconnects
         }
@@ -9824,6 +10003,18 @@
         await render();
       }
 
+      // What is open over or in place of the board, each a view drawn from data read when it opened: the page (an
+      // epic, Activity, Deploy, Settings, ...) and the side menu (a card, an agent, Your turn, a deploy's log).
+      let pageView = null,
+        pageOpening = null, // the page being read for the first time
+        sideView = null,
+        sideLog = null; // the open card's log, which live lines are added to
+      const paintPage = () => pageView && paint($('page'), pageView());
+      // The side menu's opening motion runs once, as it opens: every later draw is still (see .side.fresh).
+      const paintSide = (opening = false) => {
+        if (!opening) $('side').classList.remove('fresh');
+        if (sideView) paint($('side'), sideView());
+      };
       async function render() {
         renderBoard();
         const side = $('side');
@@ -9834,92 +10025,87 @@
         );
         const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys)$|^#\/deploy\/log\/(\w+)$/);
         if (pg) {
-          if (side.open) {
-            openKey = null;
-            openN = null;
-            side.close();
-          }
+          closeSide();
           const page = $('page'),
             same = pg[0] === pageKey,
             had = document.activeElement?.id;
+          // Two updates close together (the address, then a live update) read the page twice, but open it once.
+          if (!same && pg[0] === pageOpening) return;
           if (same && (pg[3] || pg[7])) return; // Settings and the target editor keep what you typed: only their own actions repaint them
+          // Activity and Deploy read the server again on each update; the others draw again from what they hold.
+          if (!same || pg[2] || pg[5]) {
+            const want = location.hash;
+            if (!same) pageOpening = pg[0];
+            let view;
+            try {
+              view = pg[1]
+                ? await epicPage(Number(pg[1]))
+                : pg[2]
+                  ? await activityPage()
+                  : pg[3]
+                    ? await settingsPage(pg[4])
+                    : pg[5]
+                      ? await deployPage(pg[6])
+                      : pg[7]
+                        ? await targetPage(pg[7])
+                        : epicsPage;
+            } finally {
+              if (pageOpening === pg[0]) pageOpening = null;
+            }
+            // A page that took a while to load (Deploy fetches git) must not land over the one you went to since.
+            if (location.hash !== want) return;
+            pageView = view;
+          }
           pageKey = pg[0];
           document.body.classList.add('paged');
           page.hidden = false;
+          if (!same) paint(page, null); // another page starts afresh
+          paintPage(); // the same page is patched in place: scroll, focus and open details stay
           if (!same) {
-            const want = location.hash;
-            const el = pg[1]
-              ? await epicPage(Number(pg[1]))
-              : pg[2]
-                ? await activityPage()
-                : pg[3]
-                  ? await settingsPage(pg[4])
-                  : pg[5]
-                    ? await deployPage(pg[6])
-                    : pg[7]
-                      ? await targetPage(pg[7])
-                      : epicsPage();
-            // A page that took a while to load (Deploy fetches git) must not land over the one you went to since.
-            if (location.hash !== want) return;
-            page.replaceChildren(el);
-            if (pg[3]) {
-              paintSnav();
-              paintSetBar();
-            }
-            if (pg[7]) paintTBar();
             page.scrollTop = 0;
             // A filter changes the address: keep the keyboard on the control that changed it.
             if (pg[2] && had && $(had)) $(had).focus({ preventScroll: true });
             else page.focus({ preventScroll: true });
-            if (pg[2]) setCur(cur); // the footer counts today's lines
-          } else if (pg[1]) {
-            const d = board.epics?.find((x) => x.number === Number(pg[1]));
-            if (d) $('epicprogress')?.replaceWith(epicProgress(d));
-          } else if (pg[2] || pg[5]) {
-            const top = page.scrollTop;
-            const want = location.hash,
-              el = pg[2] ? await activityPage() : await deployPage(pg[6]);
-            if (location.hash !== want) return;
-            page.replaceChildren(el); // keep the reader where they were
-            page.scrollTop = top;
-          } else page.replaceChildren(epicsPage());
-          if (same && had) $(had)?.focus({ preventScroll: true });
+          }
+          setCur(cur); // the page's own help line (Activity counts today's lines, an epic says what its tab shows)
           return;
         }
         if (!r) pageKey = null;
         document.body.classList.toggle('paged', !!pageKey);
         $('page').hidden = !pageKey;
-        if (!r) {
-          openKey = null;
-          openN = null;
-          if (side.open) side.close();
-          return;
-        }
-        // Keep a half-written message or answer: refresh the side menu only when nothing is being typed there.
-        const a = document.activeElement;
-        const typing = side.open && side.contains(a) && a.tagName === 'TEXTAREA' && a.value;
-        if (typing && r[0] === openKey) return;
-        const same = r[0] === openKey;
-        const scroll = same ? side.querySelector('.sbody')?.scrollTop : 0;
-        const el = r[1]
+        if (!pageKey) pageView = null;
+        if (!r) return closeSide();
+        const same = r[0] === openKey,
+          want = location.hash;
+        openKey = r[0]; // a live update while this reads draws the same menu, without opening it again
+        const view = r[1]
           ? await cardSide(Number(r[1]))
           : r[2]
             ? await agentSide(r[2])
             : r[4]
               ? await logSide(r[4])
               : r[3] === 'turn'
-                ? turnSide()
-                : keysSide();
+                ? turnSide
+                : keysSide;
+        // The side menu that took a while to read must not land over the one you went to since.
+        if (location.hash !== want) return;
         openKey = r[0];
+        sideView = view;
         side.classList.toggle('fresh', !same);
-        side.replaceChildren(el);
-        const sbody = side.querySelector('.sbody');
+        if (!same) paint(side, null); // another card starts afresh, scrolled to the top
+        paintSide(!same); // the same card is patched in place: what you typed, where you scrolled and open steps stay
         if (!side.open) {
           side.showModal();
           side.focus();
           if (r[3] === 'turn') side.querySelector('a[id^="nav-d"]')?.focus(); // Y then Enter opens the first thing waiting
         } else if (!side.contains(document.activeElement)) side.focus();
-        if (same) sbody.scrollTop = scroll;
+      }
+      function closeSide() {
+        openKey = null;
+        openN = null;
+        sideView = null;
+        sideLog = null;
+        if ($('side').open) $('side').close();
       }
 
       $('side').addEventListener('close', () => {
@@ -10040,13 +10226,14 @@
       }
 
       // ---------- live updates, and what happens when the server goes away ----------
+      let loads = 0; // how many times the board was read: what was read with it is read again
       let es,
         offT,
         backoff = 4,
         left = 0,
         loadedAt = 0;
       function paintOffline() {
-        $('offline').replaceChildren(
+        paint($('offline'), [
           ic('wifi', 20),
           h(
             'span',
@@ -10056,12 +10243,8 @@
               : 'Reconnecting to the factory server…',
           ),
           h('button', { class: 'link', type: 'button', onclick: connect }, 'Reconnect now'),
-        );
-        $('help').replaceChildren(
-          document.createTextNode(
-            `Showing the board as of ${clock(loadedAt || Date.now())}. Changes wait until the server is back.`,
-          ),
-        );
+        ]);
+        sayHelp(`Showing the board as of ${clock(loadedAt || Date.now())}. Changes wait until the server is back.`);
       }
       function lost() {
         document.body.classList.add('offline');
@@ -10102,16 +10285,13 @@
       function onMessage(m) {
         const msg = JSON.parse(m.data);
         if (msg.type === 'event') {
-          if (msg.n === openN) {
-            const feed = $('feed');
-            if (feed) {
-              const box = feed.closest('.sbody');
-              const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-              if (feed.textContent === 'Nothing yet.') feed.replaceChildren();
-              feed.append(feedLine(msg.e, feed.last));
-              feed.last = msg.e;
-              if (stick) box.scrollTop = box.scrollHeight;
-            }
+          // A line for the open session: added to its log and drawn, following along if you were at the bottom.
+          if (msg.n === openN && sideLog) {
+            sideLog.push(msg.e);
+            const box = $('feed')?.closest('.sbody');
+            const stick = box && box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+            paintSide();
+            if (stick) box.scrollTop = box.scrollHeight;
           }
           if (msg.e.kind === 'stop' && !msg.e.text.startsWith('paused')) notify(msg.n, msg.e.text);
           if (!['start', 'stop', 'result', 'error'].includes(msg.e.kind)) {
@@ -10119,8 +10299,7 @@
             const c = board?.cards.find((x) => x.number === msg.n);
             if (c && ['text', 'tool', 'progress'].includes(msg.e.kind)) {
               c.last = (msg.e.about || msg.e.text).split('\n')[0]; // as the server words it: a command's description, not the command
-              const el = document.querySelector(`.row[data-n="${msg.n}"] .nt`);
-              if (el && c.working && !onDesk(c)) el.textContent = c.last;
+              if (c.working && !onDesk(c)) paintBoard();
             }
             return;
           }
@@ -10128,7 +10307,15 @@
         clearTimeout(pending);
         pending = setTimeout(load, 400);
       }
-      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+      // The worker only makes the board installable as an app, so the board works the same without it. It registers
+      // once the page has loaded, off the board's own first requests, and a browser that refuses it (a private window,
+      // an embedded browser, or a fetch that failed) is left as it is, with a quiet note for whoever looks.
+      if ('serviceWorker' in navigator && isSecureContext)
+        addEventListener('load', () =>
+          navigator.serviceWorker
+            .register('/sw.js')
+            .catch((e) => console.info('Factory works without its service worker here:', e.message)),
+        );
       renderLoading();
       connect();
       load();
