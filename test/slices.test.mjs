@@ -51,7 +51,7 @@ const issues = [
       { number: 3, title: 'PAY-02: Refunds', state: 'OPEN' },
     ],
   },
-  { number: 2, title: 'PAY-01: Payouts', labels: [], body: 'Sellers get paid.\n\nDepends on: #3' },
+  { number: 2, title: 'PAY-01: Payouts', labels: ['type:feature'], body: 'Sellers get paid.\n\nDepends on: #3' },
   { number: 3, title: 'PAY-02: Refunds', labels: [] },
 ];
 const split = { status: 'split', summary: 'Too big for one PR: data, API and UI.', impact: 'medium', slices };
@@ -78,6 +78,8 @@ test('an approved split makes one sub-issue per slice and parks the parent card'
   assert.match(made[0].body, /Depends on: #3$/);
   assert.match(made[1].body, /Depends on: #4$/);
   assert.match(made[2].body, /Depends on: #5, #4$/);
+  // SYNC-05: each slice is the same kind of work as its story.
+  assert.ok(made.every((i) => i.labels.includes('type:feature')));
   const parent = gh.issues.find((i) => i.number === 2);
   assert.deepEqual(
     parent.subIssues.map((x) => x.number),

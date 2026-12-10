@@ -49,3 +49,10 @@ export function respecNote(why: string, findings: { text: string; where?: string
   const list = findings.map((f) => `- ${f.text}${f.where ? ` (${f.where})` : ''}`).join('\n');
   return `${why.trim()}${list ? `\n\n${list}` : ''}`;
 }
+
+/** Whether a PR body names the issue with a closing keyword (`Closes #12`), so merging it closes the issue. */
+export const closesIssue = (body: string, n: number) =>
+  new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+#${String(n)}\\b`, 'i').test(body);
+/** The PR body with `Closes #<n>` added when the Builder left it out: without it, merging leaves the issue open. */
+export const withCloses = (body: string, n: number) =>
+  closesIssue(body, n) ? body : `${body.trimEnd()}\n\nCloses #${String(n)}`;

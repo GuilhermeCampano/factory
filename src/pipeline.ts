@@ -5,7 +5,7 @@ import path from 'node:path';
 import { errText, type Answer, type Card, type Stage } from './types.js';
 import { auto, broadcast, card, emit, live, save, state } from './state.js';
 import { HERE, ROOT, cfg, sh } from './config.js';
-import { commentOnce, epics, gh, issues, repo } from './github.js';
+import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
 import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
 import { runAgent } from './runner.js';
@@ -32,7 +32,7 @@ import { contextBlock, defaultSources } from './context.js';
 import { codesFor } from './slices.js';
 import { parseSpec } from './spec.js';
 import { backToPlanning } from './design.js';
-import { splitQuestion } from './slicing.js';
+import { sliceCodes, splitQuestion } from './slicing.js';
 import { decidable } from './policy.js';
 import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
@@ -47,6 +47,7 @@ import {
   rulesSection,
   sizeProblem,
   unaddressed,
+  withCloses,
   withRules,
   type RuleNote,
 } from './buildgate.js';
@@ -433,6 +434,7 @@ async function settleJourney(c: Card, pick: number[]) {
   if (!j?.failing) return;
   const fixes = (j.fixes ??= {});
   const accepted: string[] = [];
+  const madeCodes: string[] = [];
   for (const [k, x] of j.failing.entries()) {
     if (pick[k] === ACCEPT) {
       accepted.push(x.id);
@@ -440,20 +442,28 @@ async function settleJourney(c: Card, pick: number[]) {
     }
     if (fixes[x.id]) continue;
     const { title, body } = fixIssue({ number: c.number, title: c.title }, x, j.runs);
+    // A fix card belongs to the feature's epic: its next story code, and a sub-issue of it.
+    const epic = epics.find((e) => e.stories.some((s) => j.stories.includes(s.number)));
+    const taken = [...issues.map((i) => i.code), ...epics.flatMap((e) => e.stories.map((s) => s.code)), ...madeCodes];
+    const [code = ''] = sliceCodes(epic?.stories.find((s) => s.code)?.code ?? '', taken, 1);
+    if (code) madeCodes.push(code);
     const url = await gh(
       'issue',
       'create',
       ...repo,
       '--title',
-      title,
+      code ? `${code}: ${title}` : title,
       '--body',
       body,
+      '--label',
+      'type:bug',
       ...(cfg.inboxLabel ? ['--label', cfg.inboxLabel] : []),
     );
     const n = Number(/(\d+)\s*$/.exec(url.trim())?.[1]);
     if (!n) throw new Error(`gh issue create gave no issue number: ${url}`);
     fixes[x.id] = n;
     save();
+    if (epic) await addSubIssue(epic.number, n).catch(() => {});
   }
   j.accepted = [...new Set([...(j.accepted ?? []), ...accepted])];
   const made = j.failing.filter((x) => fixes[x.id] && !accepted.includes(x.id));
@@ -767,9 +777,10 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       }
     const ran = c.handoffRuns ?? [];
     const pr = String(c.pr);
-    const body = (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(
-      /\n## Evidence[\s\S]*$/,
-      '',
+    // The Builder should have written `Closes #<n>`; without it the merge would leave the issue open.
+    const body = withCloses(
+      (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, ''),
+      c.number,
     );
     // The publishers factory.json `evidence.publish` names (src/publish.ts): the board page, the PR's case table.
     const section = evidenceSection(

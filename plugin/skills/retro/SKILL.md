@@ -26,8 +26,8 @@ merged (the epic's page offers it then). Read the format first: `factory format 
 5. **The owner decides.** Ask once, for all the action items: which to keep (recommend), and the acceptance of the
    epic (`accepted`, `accepted-with-follow-ups`, `not-accepted`) with its reason. Record it under `## Acceptance` and
    as `D<n>` in the epic.
-6. **Issues.** Make each kept action item an issue (`gh issue create`, with `inboxLabel` from factory.json if it sets
-   one), titled with the change, whose body names the file to change, the finding and a link to the retro. Write its
+6. **Issues.** Make each kept action item an issue (`gh issue create --label type:chore`, with `inboxLabel` from
+   factory.json if it sets one), titled with the change, whose body names the file to change, the finding and a link to the retro. Write its
    number at the end of the item's line (`… Answers R1. #41`). Set the retro's `status: approved` and the epic's
    `status: done` (the factory closed the epic issue once every story merged), run `factory validate` on both, and
    commit with `docs(epic-<slug>): retro`.

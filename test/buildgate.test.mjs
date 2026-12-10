@@ -110,3 +110,14 @@ test('the Builder’s own review is a round in the Review log, and the PR report
   assert.match(spec, /B1 .*An empty list threw.*fixed/);
   assert.match(spec, /D1 .*Sorting is locale-blind.*logged as DW-1/);
 });
+
+// SYNC-05: the hand-off makes sure the PR closes its issue on merge.
+const { closesIssue, withCloses } = await import('../dist/buildgate.js');
+test('a PR body gets `Closes #n` unless it already names the issue with a closing keyword', () => {
+  assert.equal(closesIssue('Fixes #12', 12), true);
+  assert.equal(closesIssue('resolved: #12.', 12), true);
+  assert.equal(closesIssue('Closes #123', 12), false);
+  assert.equal(closesIssue('See #12', 12), false);
+  assert.equal(withCloses('Body.\n', 12), 'Body.\n\nCloses #12');
+  assert.equal(withCloses('Body. closes #12', 12), 'Body. closes #12');
+});

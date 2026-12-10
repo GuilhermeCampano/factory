@@ -140,15 +140,21 @@ test('a failing journey stops; a fix card is opened, and the journey runs again 
   // The owner picks the fix card: an issue for the case, and the journey card goes to Done.
   await f.answer('1a', 5);
   await f.until('done', 5);
-  const fix = f.ghState().issues.find((i) => i.title === 'Fix: the payout follows the schedule');
+  // SYNC-05: the fix card takes the epic's next code, is a bug, and is a sub-issue of the epic.
+  const fix = f.ghState().issues.find((i) => i.title === 'PAY-03: Fix: the payout follows the schedule');
   assert.ok(fix, 'the fix card was opened');
+  assert.ok(fix.labels.includes('type:bug'));
+  await f.eventually(() => f.ghState().issues[0].subIssues.some((x) => x.number === fix.number));
   assert.match(fix.body, /Feature: #5$/);
   assert.ok(f.comments(5).some((b) => b.includes(`- J2: fix card #${fix.number}`)));
   assert.ok(!f.ghState().issues.find((i) => i.number === 5).closed, 'a fix card is open: the feature stays open');
   assert.ok(!f.ghState().issues.find((i) => i.number === 1).closed, 'and so does its epic');
 
   // The fix merges (its issue closes): the journey runs again and passes this time.
-  f.setGh((s) => (s.issues = s.issues.filter((i) => i.number !== fix.number)));
+  f.setGh((s) => {
+    s.issues = s.issues.filter((i) => i.number !== fix.number);
+    s.issues[0].subIssues.find((x) => x.number === fix.number).state = 'CLOSED';
+  });
   await f.api('POST', '/api/auto', { on: false });
   await f.api('POST', '/api/auto', { on: true }); // a tick now, not in a minute
   await f.eventually(async () => f.sessions().filter((s) => s.agent === 'verifier').length === 2, 30000);

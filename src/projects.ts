@@ -127,6 +127,16 @@ async function setField(m: Meta, item: string, name: string, value: string) {
   );
 }
 
+/** Empties a field the mirror wrote before, now that its value is gone (a triage label removed, say). */
+async function clearField(m: Meta, item: string, name: string) {
+  const f = m.fields.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (!f) return;
+  await graphql(
+    'mutation($p: ID!, $i: ID!, $f: ID!) { clearProjectV2ItemFieldValue(input: { projectId: $p, itemId: $i, fieldId: $f }) { projectV2Item { id } } }',
+    { p: m.id, i: item, f: f.id },
+  );
+}
+
 /** Whether the Project has a single-select field `name` with option `value`: a rating is written only then, so a
  * Project without Priority, or a P3 the template lacks, is left alone instead of reported at every pass. */
 function hasOption(m: Meta, name: string, value: string): boolean {
@@ -165,8 +175,11 @@ export async function mirrorBoard(cards: MirrorCard[]) {
     const p = Waiting && !hasOption(m, 'Status', Waiting) ? { ...project, status: stations } : project;
     for (const ch of mirrorChanges(cards, mir.done, p, iterations)) {
       const item = await itemFor(m, ch.number);
+      const before = JSON.parse(mir.done[String(ch.number)] ?? '{}') as Record<string, string>;
       for (const [k, v] of Object.entries(ch.values))
-        if (v && !(k in project.ratings && !hasOption(m, k, v))) await setField(m, item, k, v);
+        if (v) {
+          if (!(k in project.ratings && !hasOption(m, k, v))) await setField(m, item, k, v);
+        } else if (before[k]) await clearField(m, item, k); // a label taken off: the Project lets go of it too
       mir.done[String(ch.number)] = ch.key;
       save();
     }

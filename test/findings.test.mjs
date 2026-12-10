@@ -146,6 +146,7 @@ test('a finding is filed once in the Inbox, seen again on its issue, and a big o
   // One Inbox issue labelled watch, tied to the card, and the line stops: 2 → 30 is fifteen times.
   await f.eventually(() => f.ghState().issues.some((i) => i.labels.includes('watch')), 15_000);
   const filed = f.ghState().issues.find((i) => i.labels.includes('watch'));
+  assert.ok(filed.labels.includes('type:bug'), 'SYNC-05: a watch issue is a bug');
   assert.match(filed.title, /^Watch: errors · Errors 2 → 30 after API production \w{7}$/);
   assert.match(filed.body, /\*\*Likely from #5\.\*\* The errors are in api\/orders\.py\./);
   assert.match(filed.body, /\*\*The line is stopped:\*\*/);

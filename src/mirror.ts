@@ -133,7 +133,8 @@ export function iterationFor(
   return iterationAt(iterations, c.column === 'Done' && c.doneAt ? c.doneAt : now);
 }
 /** The field values a card's Project item should hold. With `iterations` (the Project's, when it has the field) the
- * iteration field gets the id of the card's iteration; an empty value is never written, so nothing is cleared. */
+ * iteration field gets the id of the card's iteration. An empty value is never written: the mirror clears the field
+ * only when it wrote a value there before (src/projects.ts). */
 export function valuesFor(
   c: MirrorCard,
   p: ProjectConfig,

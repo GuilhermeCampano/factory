@@ -4,10 +4,11 @@
 // each slice's issue number is saved as soon as it exists.
 import { record } from './activity.js';
 import { cfg, sh } from './config.js';
-import { commentOnce, epics, gh, issues, repo } from './github.js';
+import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { inMainCheckout } from './pipeline.js';
 import { tick } from './loop.js';
 import { needsFirst, sliceCodes, sliceIssue } from './slicing.js';
+import { TYPE } from './rating.js';
 import { save } from './state.js';
 import { move } from './transitions.js';
 import type { Card } from './types.js';
@@ -24,7 +25,9 @@ export async function splitCard(c: Card): Promise<void> {
   const slices = c.slices ?? [];
   const codes = (c.sliceCodes ??= codesFor(c));
   const made = (c.sliceIssues ??= []);
-  const parentDeps = issues.find((i) => i.number === c.number)?.dependsOn ?? [];
+  const parent = issues.find((i) => i.number === c.number);
+  const parentDeps = parent?.dependsOn ?? [];
+  const type = parent?.labels.find((l) => TYPE.test(l));
   for (const [k, s] of slices.entries()) {
     if (made[k]) continue;
     const after = needsFirst(s, k).flatMap((j) => (made[j] ? [made[j]] : []));
@@ -38,21 +41,15 @@ export async function splitCard(c: Card): Promise<void> {
       title,
       '--body',
       body,
+      // A slice is the same kind of work as the story it came from.
+      ...(type ? ['--label', type] : []),
       ...(cfg.inboxLabel ? ['--label', cfg.inboxLabel] : []),
     );
     const n = Number(/(\d+)\s*$/.exec(url.trim())?.[1]);
     if (!n) throw new Error(`gh issue create gave no issue number: ${url}`);
     made[k] = n;
     save();
-    const id = (await gh('api', `repos/${cfg.repo}/issues/${String(n)}`, '--jq', '.id')).trim();
-    await gh(
-      'api',
-      '-X',
-      'POST',
-      `repos/${cfg.repo}/issues/${String(c.number)}/sub_issues`,
-      '-F',
-      `sub_issue_id=${id}`,
-    );
+    await addSubIssue(c.number, n);
   }
   const list = made.map((n, k) => `- #${String(n)} ${codes[k] ? `${codes[k] ?? ''} ` : ''}${slices[k]?.title ?? ''}`);
   await commentOnce(
