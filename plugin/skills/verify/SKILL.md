@@ -33,14 +33,15 @@ Run every verify command once. A failing command is a failing case of its own.
 
 ## 3. The screens, the wire and the data
 
-If the change touches the UI and there is a dev server command, check it in the browser:
+If the change touches the UI and there is a dev server or a dev stack, check it in the browser:
 
-1. Start the dev server with the Bash tool's background option, never with `&` or `nohup`, and wait until it answers. Never use the ports the owner's own checkout serves on: pass another port if the command allows it.
+1. When your message says the factory started the dev stack, use the ports and URLs it lists, and never start, stop or
+   restart it: the factory stops it when you answer. Otherwise start the dev server with the Bash tool's background option, never with `&` or `nohup`, and wait until it answers. Never use the ports the owner's own checkout serves on: pass another port if the command allows it.
 2. Use the Playwright tools at phone width (390×844) and desktop width (1440×900).
 3. Name each screenshot `<id>-<what>.png`, for example `h1-phone.png` or `f2-error-desktop.png`. They are saved to the evidence folder named in your message. Capture the moment that proves the case: the result, the error, the saved state, not the screen before it.
 4. Look at every screenshot you take. A visual problem nobody asked about is still a finding: add it as a missing row.
 5. For a case about data or an API, read the requests with the network tool. Keep the method, path, status and the part of the answer that proves the case. Never keep tokens, cookies or personal data.
-6. Stop the dev server with `TaskStop` when you are done. Then check the port is free again.
+6. If you started the dev server, stop it with `TaskStop` when you are done. Then check the port is free again.
 
 **The wire.** Write each exchange the same way, so the reader can scan it: the request line, the headers that decide the outcome (`If-Match`, `Idempotency-Key`, a version header), the body if it matters, a blank line, then the status line and the part of the answer that proves the case. Shorten long ids with `…`. One exchange that changes nothing important can sit on one line: `GET /api/items   → 304`.
 

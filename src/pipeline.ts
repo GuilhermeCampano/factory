@@ -31,6 +31,8 @@ import { backToPlanning } from './design.js';
 import { splitQuestion } from './slicing.js';
 import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
+import { describeStack, isStack, startStack, type Running } from './devstack.js';
+import { agentEnv } from './limits.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 // ---------- the pipeline ----------
@@ -57,6 +59,12 @@ export function ensureWorktree(c: Card) {
     for (const s of checksOf(cfg.setup)) if (!s.paths.length) await sh('sh', ['-c', s.run], c.worktree);
   });
 }
+
+/** The dev stack's environment: what agents get, without the tokens a dev server never needs. */
+const stackEnv = () =>
+  Object.fromEntries(
+    Object.entries(agentEnv('verifier')).filter(([k]) => !/TOKEN|API_KEY/.test(k) && k !== 'FACTORY_AGENT'),
+  );
 
 /** The files the card's branch changes against the base branch. */
 export async function changedFiles(c: Card): Promise<string[]> {
@@ -260,21 +268,54 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     } else await stop(c, 'review questions', r.questions || []);
   },
   async verify(c) {
+    // "retry" after the dev stack failed starts it again; any other answer is the owner's instruction to the Builder.
+    if (c.answer && c.stackFailed && /^\s*retry\b/i.test(c.answer)) c.answer = null;
+    c.stackFailed = false;
     if (c.answer) return ownerFix(c);
-    let r = await runAgent(
-      c,
-      'verifier',
-      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${await checksForChange(c)}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`,
-    );
-    // A verdict with no cases leaves the evidence page empty (seen on a real run): ask once more in the same session.
-    if (r && !r.cases?.length)
-      r =
-        (await runAgent(
-          c,
-          'verifier',
-          'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.',
-          { resume: c.sessions.verifier },
-        )) || r;
+    const checks = await checksForChange(c);
+    // A stack in factory.json is the factory's to run: started on ports of its own, ready before the Verifier starts,
+    // and stopped afterwards whatever happens. A plain command is still the Verifier's to start.
+    let stack: Running | null = null;
+    if (isStack(cfg.devServer)) {
+      emit(c.number, { kind: 'progress', text: 'starting the dev stack' });
+      try {
+        stack = await startStack(cfg.devServer, c.worktree, stackEnv());
+      } catch (e) {
+        record('factory', 'The dev stack did not start.', { card: c.number, kind: 'error' });
+        c.stackFailed = true;
+        return stop(c, 'dev stack did not start', [
+          {
+            text: `${errText(e)}\n\nFix the stack (factory.json \`devServer\`, or the code it runs) and reply "retry", or reply with what the Verifier should do instead.`,
+            options: [],
+          },
+        ]);
+      }
+    }
+    let r;
+    try {
+      const dev = stack
+        ? describeStack(stack)
+        : `Dev server: ${typeof cfg.devServer === 'string' && cfg.devServer ? cfg.devServer : 'none'}`;
+      r = await runAgent(
+        c,
+        'verifier',
+        `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${checks}\n\n${dev}\n\nEvidence folder: ${evidenceDir(c.number)}`,
+      );
+      // A verdict with no cases leaves the evidence page empty (seen on a real run): ask once more in the same session.
+      if (r && !r.cases?.length)
+        r =
+          (await runAgent(
+            c,
+            'verifier',
+            'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.',
+            { resume: c.sessions.verifier },
+          )) || r;
+    } finally {
+      if (stack) {
+        await stack.stop();
+        emit(c.number, { kind: 'progress', text: 'stopped the dev stack' });
+      }
+    }
     if (!r) return;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });

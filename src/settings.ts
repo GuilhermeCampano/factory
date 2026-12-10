@@ -2,6 +2,7 @@
 // Pure: it takes the file as it is on disk and the change, and returns the file to write or what to fix. The server does the I/O.
 import type { ErrorObject } from 'ajv/dist/2020.js';
 import { fromLines } from './checks.js';
+import { isStack } from './devstack.js';
 import { DEFAULT_BRANCH, templateProblem } from './naming.js';
 import { validator } from './format.js';
 import { CREW, type AgentName } from './types.js';
@@ -106,6 +107,8 @@ export function checkSettings(
   for (const k of Object.keys(change)) {
     if (k === 'crew') continue;
     if (!(EDITABLE as readonly string[]).includes(k)) errors[k] = 'The board can’t change this: edit factory.json.';
+    else if (k === 'devServer' && isStack(file.devServer))
+      errors[k] = 'The dev stack is set in factory.json (its services, ports and ready URLs): edit it there.';
     else next[k] = normalise(k as Editable, change[k]);
   }
   const asked = change.crew;

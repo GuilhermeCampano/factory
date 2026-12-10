@@ -42,8 +42,52 @@
       "description": "commands that must all pass before a PR moves on; an entry with paths runs only when the change touches them"
     },
     "devServer": {
-      "type": "string",
-      "description": "the Verifier starts it to check screens; empty for none"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": ["services"],
+          "additionalProperties": false,
+          "properties": {
+            "services": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["name", "run", "ready"],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[\\w-]+$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "env": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "ready": {
+                    "type": "string",
+                    "pattern": "^https?://"
+                  }
+                }
+              }
+            },
+            "timeoutSec": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        }
+      ],
+      "description": "a command the Verifier starts, or a stack the factory runs: services with run, env and a ready URL; {port} is the service's own free port, {port:<name>} another's"
     },
     "inboxLabel": {
       "type": "string",
