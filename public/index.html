@@ -643,6 +643,13 @@
       .colnone {
         padding: 4px 0 0 16px;
       }
+      /* Phone-only pieces of the board: the station track, the station's agent and the swipe hint */
+      .sttrack,
+      .stagent,
+      .swipehint,
+      .colname {
+        display: none;
+      }
       /* A card: its top row is as tall as the corner tab and centred on it, so the number, the agent and the tab share one line */
       .card {
         flex-direction: column;
@@ -1267,7 +1274,7 @@
       }
       /* Epics on the board, and one epic's stories as a chain */
       /* An epic's own page, in place of the board: the brief in tabs on the left, where its stories are on the right */
-      body.paged :is(.zone, .board, .keys) {
+      body.paged :is(.zone, .board, .keys, .sttrack) {
         display: none;
       }
       .page {
@@ -3390,18 +3397,124 @@
         .top .bar {
           display: none;
         }
+        /* One station at a time: the crew moves into its station, a slim track picks the station, and the board swipes
+           between them, snapping to each. */
+        .zone {
+          display: none;
+        }
+        .sttrack {
+          display: flex;
+          gap: 2px;
+          position: sticky;
+          top: 0;
+          z-index: 3;
+          margin: 12px 16px 0;
+          padding: 4px;
+          border-radius: 999px;
+          background: var(--well);
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+        .sttrack::-webkit-scrollbar {
+          display: none;
+        }
+        .sttrack button {
+          flex: none;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          min-height: 40px;
+          padding: 0 12px;
+          border-radius: 999px;
+          font-size: 15px;
+          font-weight: 700;
+          color: var(--sub2);
+          transition:
+            background 0.2s ease-out,
+            color 0.2s ease-out;
+        }
+        .sttrack button[aria-current] {
+          background: var(--sel);
+          color: var(--onsel);
+          box-shadow: 0 2px 0 var(--shade);
+        }
+        .sttrack .count {
+          min-width: 20px;
+          height: 20px;
+          font-size: 11px;
+        }
+        .sttrack button[aria-current] .count {
+          background: var(--onselsub);
+          color: var(--sel);
+        }
+        .sttrack .count.you {
+          background: var(--red);
+          color: #fff;
+        }
         .board {
           overflow-x: auto;
-          padding: 16px 16px 24px 0;
+          overflow-y: hidden;
+          padding: 8px 0 24px;
           scroll-snap-type: x mandatory;
+          overscroll-behavior-x: contain;
+          scrollbar-width: none;
+        }
+        .board::-webkit-scrollbar {
+          display: none;
         }
         .cols {
-          grid-template-columns: repeat(7, 76vw);
+          grid-template-columns: repeat(7, 100vw);
+          gap: 0;
           min-width: 0;
           width: max-content;
         }
         .cols > section {
           scroll-snap-align: start;
+          scroll-snap-stop: always;
+          background: none;
+          padding: 4px 16px 8px 0;
+        }
+        .cols .colhead {
+          display: none;
+        }
+        .colname,
+        .swipehint {
+          display: inline;
+        }
+        .swipehint {
+          display: block;
+          margin: 16px 0 0 16px;
+          font-size: 14px;
+        }
+        .stagent {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin: 12px 0 0 16px;
+          padding: 14px 18px;
+          border-radius: 22px;
+          background: var(--card);
+          color: var(--ink);
+          text-decoration: none;
+          box-shadow: 0 4px 0 var(--shade);
+        }
+        .stagent.busy {
+          background: var(--sel);
+          color: var(--onsel);
+        }
+        .stagent b {
+          display: block;
+          font-size: 17px;
+        }
+        .stagent .sub {
+          display: block;
+          font-size: 15px;
+        }
+        .stagent.busy .sub {
+          color: var(--onselsub);
+        }
+        .stagent .dot {
+          margin-left: auto;
         }
         .keys {
           display: none;
@@ -3515,6 +3628,7 @@
       <section aria-label="Crew" class="crew" id="crew"></section>
     </div>
 
+    <nav class="sttrack" id="sttrack" aria-label="Stations"></nav>
     <main aria-label="Board" class="board" id="boardmain">
       <div class="cols" id="cols"></div>
       <div id="boardnote" hidden></div>
@@ -4000,6 +4114,8 @@
             h('span', { class: 'sk', style: 'width: 45%; height: 12px' }),
           );
         $('crew').replaceChildren(...Array.from({ length: 4 }, plate));
+        $('sttrack').hidden = false;
+        $('sttrack').replaceChildren(h('span', { class: 'sk', style: 'flex: 1; height: 40px; border-radius: 999px' }));
         $('cols').hidden = false;
         $('boardnote').hidden = true;
         $('cols').replaceChildren(
@@ -4064,6 +4180,104 @@
         return ' ';
       }
 
+      // ---------- the phone board: one station at a time, picked from a slim track or by swiping ----------
+      const phone = matchMedia('(max-width: 720px)');
+      let station = null;
+      // A station's agent, under its cards: what it is doing, and a way to watch it.
+      function stationAgent(key) {
+        const a = board.crew.find((x) => x.name === key);
+        if (!a) return null;
+        const busy = a.card != null;
+        return h(
+          'a',
+          { class: `stagent${busy ? ' busy' : ''}`, href: `#/agent/${key}` },
+          av(key),
+          h(
+            'span',
+            { class: 'grow', style: 'min-width: 0' },
+            h('b', {}, AGENT[key].name),
+            h('span', { class: 'sub cut' }, busy ? a.doing || `${AGENT[key].verb} #${a.card}` : 'Free'),
+          ),
+          busy ? h('span', { class: 'dot', 'aria-hidden': 'true' }) : null,
+        );
+      }
+      // Open on the first station where an agent is at work, so the phone starts on something moving.
+      function firstStation() {
+        const busy = board.columns.find((name) => board.crew.some((a) => a.name === STATION[name] && a.card != null));
+        return busy || board.columns[0];
+      }
+      function paintTrack() {
+        const names = board.columns;
+        if (!names.includes(station)) station = firstStation();
+        $('sttrack').replaceChildren(
+          ...names.map((name) => {
+            const cards = board.cards.filter((c) => c.column === name);
+            const yours = cards.some(onDesk);
+            return h(
+              'button',
+              {
+                type: 'button',
+                'data-station': name,
+                'aria-current': name === station ? 'true' : null,
+                onclick: () => showStation(name, true),
+              },
+              name,
+              cards.length
+                ? h(
+                    'span',
+                    {
+                      class: `count${yours ? ' you' : ''}`,
+                      'aria-label': yours ? `${cards.length}, waiting for you` : null,
+                    },
+                    cards.length,
+                  )
+                : null,
+            );
+          }),
+        );
+        if (phone.matches) showStation(station, false);
+      }
+      // Scroll the board to a station and light it in the track.
+      function showStation(name, smooth) {
+        station = name;
+        const i = board.columns.indexOf(name);
+        const sec = $('cols').children[i];
+        const box = $('boardmain');
+        if (sec && Math.abs(box.scrollLeft - sec.offsetLeft) > 2) {
+          const still = !smooth || matchMedia('(prefers-reduced-motion: reduce)').matches;
+          box.scrollTo({ left: sec.offsetLeft, behavior: still ? 'instant' : 'smooth' });
+        }
+        lightTrack();
+      }
+      function lightTrack() {
+        for (const b of $('sttrack').children) {
+          const on = b.dataset.station === station;
+          if (on) b.setAttribute('aria-current', 'true');
+          else b.removeAttribute('aria-current');
+          if (on && phone.matches) {
+            const t = $('sttrack');
+            const left = b.offsetLeft - (t.clientWidth - b.offsetWidth) / 2;
+            t.scrollTo({ left, behavior: 'instant' });
+          }
+        }
+      }
+      // A swipe lands on a station: light it in the track.
+      let swipeT;
+      $('boardmain').addEventListener('scroll', () => {
+        if (!phone.matches) return;
+        clearTimeout(swipeT);
+        swipeT = setTimeout(() => {
+          const box = $('boardmain');
+          const i = Math.round(box.scrollLeft / box.clientWidth);
+          const name = board.columns[i];
+          if (name && name !== station) {
+            station = name;
+            lightTrack();
+          }
+        }, 80);
+      });
+      phone.addEventListener('change', () => phone.matches && showStation(station, false));
+
       function renderBoard() {
         const had = document.activeElement?.id;
         $('crew').replaceChildren(...board.crew.map(crewEl));
@@ -4078,6 +4292,7 @@
         const st = boardState();
         if (st === 'loading') return renderLoading();
         $('cols').hidden = !!st;
+        $('sttrack').hidden = !!st;
         $('boardnote').hidden = !st;
         $('boardnote').replaceChildren(
           st === 'error' ? errorNotice(board.loadError) : st === 'empty' ? emptyNotice() : st ? waitNotice() : '',
@@ -4109,11 +4324,14 @@
                 h('h3', {}, name),
                 cards.length ? h('strong', { class: 'soft2' }, cards.length) : null,
               ),
-              h('p', { class: 'soft2 colhint' }, HINT[name]),
+              h('p', { class: 'soft2 colhint' }, h('span', { class: 'colname' }, `${name}: `), HINT[name]),
               list,
+              st && st !== 'you' ? stationAgent(st) : null,
+              name !== board.columns.at(-1) ? h('p', { class: 'soft2 swipehint' }, 'Swipe for the next station') : null,
             );
           }),
         );
+        paintTrack();
         if (had?.startsWith('nav-')) $(had)?.focus({ preventScroll: true });
         paintKeys();
         setCur(cur);

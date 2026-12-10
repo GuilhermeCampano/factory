@@ -55,6 +55,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
   - **Interrupt and tell** stops that step and delivers the message now.
   - **Pause**, **Continue**, and **Open in terminal**, which copies `claude --resume <session>`.
 - **An agent** opens its own side menu: what it's doing now, what it follows (its prompt and the only tools, skill and servers it gets), and the cards in line for it.
+- **On a phone** the board shows one station at a time. Pick it from the slim track at the top, which counts each station's cards (red when one waits on you), or swipe between stations. Each station's agent sits under its cards, and the tab bar (Board, Epics, Activity, Menu) is at the bottom, under your thumb. The board opens on the first station where an agent is at work.
 - **Keys:** arrow keys move one cursor over the crew, your turn and the cards, Enter opens, Esc closes. The bar at the bottom says what the cursor is on. Light and dark themes switch from the header.
 - **Notifications:** turn them on once. You get a desktop notification whenever something lands on your desk. Install the board as an app from the browser's address bar for its own window and Dock icon.
 
