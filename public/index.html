@@ -4638,11 +4638,26 @@
         );
       }
       // ```mermaid blocks become diagrams. Mermaid loads only when a page has one; offline, the diagram's source stays readable.
+      // Mermaid comes with the factory (served at /vendor), so diagrams draw offline too. Loaded once, on the first diagram.
+      let mermaidLoad = null;
+      function loadMermaid() {
+        mermaidLoad ||= new Promise((ok, fail) => {
+          const s = document.createElement('script');
+          s.src = '/vendor/mermaid.min.js';
+          s.onload = () => ok(window.mermaid);
+          s.onerror = () => {
+            mermaidLoad = null;
+            fail(new Error('Mermaid did not load'));
+          };
+          document.head.append(s);
+        });
+        return mermaidLoad;
+      }
       async function drawDiagrams(root) {
         const nodes = [...root.querySelectorAll('pre.mermaid:not([data-processed])')];
         if (!nodes.length) return;
         try {
-          const { default: m } = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          const m = await loadMermaid();
           const v = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
           m.initialize({
             startOnLoad: false,

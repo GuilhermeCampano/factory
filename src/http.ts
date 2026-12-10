@@ -2,6 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { CREW, errText, isAgent } from './types.js';
 import { HERE, ROOT, cfg, sh } from './config.js';
 import { agents, evidenceDir, readEvidence } from './crew.js';
@@ -26,6 +27,11 @@ export const readBody = (req: http.IncomingMessage) =>
     req.on('data', (d: Buffer) => (s += String(d)));
     req.on('end', () => ok(s ? (JSON.parse(s) as Record<string, unknown>) : {}));
   });
+// Mermaid, from the factory's own install: diagrams draw with no network, and nothing is loaded from a CDN.
+const require = createRequire(import.meta.url);
+export const VENDOR: Record<string, string> = {
+  '/vendor/mermaid.min.js': require.resolve('mermaid/dist/mermaid.min.js'),
+};
 export const STATIC: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
   '/evidence': ['evidence.html', 'text/html'],
@@ -187,6 +193,11 @@ export async function handle(req: http.IncomingMessage, res: http.ServerResponse
     const [file, type] = asset;
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }); // a factory update shows on the next load
     return res.end(fs.readFileSync(path.join(HERE, 'public', file)));
+  }
+  const vendor = VENDOR[url.pathname];
+  if (vendor) {
+    res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'max-age=86400' });
+    return fs.createReadStream(vendor).pipe(res);
   }
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });

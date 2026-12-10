@@ -281,6 +281,8 @@ test('an epic opens on its product brief, and its tabs show the UX, the architec
     await expect(rows.nth(1)).toContainText('FR-15, FR-16');
     await expect(rows.nth(1).locator('td').nth(2)).toContainText('PAY-01');
     await expect(doc.locator('pre.mermaid')).toHaveAttribute('data-graph', /s19 --> s20/);
+    // Mermaid comes with the factory, so the graph draws with no network.
+    await expect(doc.locator('pre.mermaid svg')).toBeVisible();
     await open(/Decisions/);
     await expect(doc).toContainText('D2 How often?');
   } finally {

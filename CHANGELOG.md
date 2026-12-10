@@ -22,6 +22,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 - The loop reads GitHub with one GraphQL query per tick, whatever the number of cards, and backs off on a rate limit (the board shows until when).
 - `cardBudgetUsd` caps one card. A card or day cap now stops a running session (the card stops on `budget`; a raised cap and "continue" resume it), and each stage logs minutes, tokens and cost. Cost is counted once per session: the SDK's running total was added again on every result.
 - The Reviewer and the Verifier are read-only in fact: no editing tools, a shell guard, git hooks in the worktree and no push URL while they run; anything they change is undone. **Breaking:** agents get an allowlisted environment, so a variable your tests need must be listed in `agentEnv` in factory.json.
+- Mermaid comes with the factory (a dependency, served at `/vendor/mermaid.min.js`), so the board draws an epic's diagrams with no network. It was loaded from a CDN, and offline or behind a firewall the diagrams showed as code.
 - One transition table (`src/transitions.ts`): a move not in it throws. `docs/pipeline.md` shows it as a diagram (`npm run docs:pipeline`).
 
 ## [0.1.0] - 2026-12-09
