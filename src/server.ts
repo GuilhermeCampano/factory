@@ -2,8 +2,9 @@
 // Software factory: sets a repo up on first run, then serves its board and runs the crew.
 // Usage: factory [repo path]   (default: the current folder)
 //        factory --version
+//        factory --help
 //        factory idea [what]   opens your own Claude Code session on /factory:idea
-//        factory validate [path ...]   checks the repo's artifacts against their formats (docs/format/)
+//        factory validate [path ...]   checks factory.json and the repo's artifacts against their formats (docs/format/)
 //        factory format <kind>   prints an artifact's format (docs/format/<kind>.md), for the idea skills
 //        factory ready <slug>   checks an epic is ready for its hand-off (every requirement has a story, ...)
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
@@ -18,6 +19,21 @@ import fs from 'node:fs';
 
 // The package root: package.json and plugin/ sit beside dist/, where this file is compiled to.
 const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// The usage is this file's own header, so the two can't drift apart.
+if (process.argv[2] === '--help' || process.argv[2] === '-h' || process.argv[2] === 'help') {
+  const lines = fs
+    .readFileSync(fileURLToPath(import.meta.url), 'utf8')
+    .split('\n')
+    .slice(1);
+  const header = lines.slice(
+    0,
+    lines.findIndex((l) => !l.startsWith('//')),
+  );
+  const usage = header.map((l) => l.replace(/^\/\/ ?/, ''));
+  console.log(usage.slice(usage.findIndex((l) => l.startsWith('Usage:'))).join('\n'));
+  process.exit(0);
+}
 
 if (process.argv[2] === '--version' || process.argv[2] === '-v') {
   const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')) as { version: string };

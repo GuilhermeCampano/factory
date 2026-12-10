@@ -125,3 +125,57 @@ test('product docs are found where factory.json puts them', () => {
   assert.equal(run(empty).err, 'factory validate: no artifacts found');
   assert.deepEqual(fs.readdirSync(empty), [], 'validate sets nothing up: no factory.json, no .factory');
 });
+
+test('factory.json is checked against its schema, with the line of the field', () => {
+  const config = {
+    repo: 'me/app',
+    verify: ['npm test'],
+    deploy: { targets: [{ name: 'Web', kind: 'workflow', workflow: 'web.yml', envs: [] }] },
+    colour: 'blue',
+  };
+  const root = repo({ ...good(), 'factory.json': JSON.stringify(config, null, 2) + '\n' });
+  const r = run(root);
+  assert.equal(r.code, 1);
+  const lines = JSON.stringify(config, null, 2).split('\n');
+  const at = (key) => lines.findIndex((l) => l.includes(`"${key}"`)) + 1;
+  assert.match(r.out, new RegExp(`^factory\\.json:${at('colour')}: config/schema: unknown field “colour”$`, 'm'));
+  assert.match(
+    r.out,
+    new RegExp(
+      `^factory\\.json:${at('envs')}: config/schema: deploy\\.targets\\.0\\.envs: must NOT have fewer than 1 items$`,
+      'm',
+    ),
+  );
+  assert.equal(r.err, 'factory validate: 7 files, 2 problems in 1');
+  const gh = run(root, [], { GITHUB_ACTIONS: 'true' });
+  assert.match(gh.out, new RegExp(`^::error file=factory\\.json,line=${at('colour')},title=config/schema::`, 'm'));
+});
+
+test('a right factory.json counts as a file checked; one that is not JSON says so', () => {
+  const ok = repo({ ...good(), 'factory.json': JSON.stringify({ repo: 'me/app', base: 'main' }) });
+  assert.equal(run(ok).err, 'factory validate: 7 files, all right');
+  const broken = repo({ 'factory.json': '{ "repo": "me/app", }' });
+  const r = run(broken);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /^factory\.json:1: config\/json: /);
+});
+
+test('factory.json is checked when named, and never taken in by a folder', () => {
+  const root = repo({ ...good(), 'factory.json': '{ "nope": 1 }' });
+  assert.equal(run(root, ['docs/specs']).code, 0);
+  const named = run(root, ['factory.json']);
+  assert.equal(named.code, 1);
+  assert.match(named.out, /^factory\.json:1: config\/schema: unknown field “nope”$/m);
+  assert.equal(named.err, 'factory validate: 1 file, 1 problem in 1');
+});
+
+test('factory --help prints the usage and touches nothing', () => {
+  const root = repo({});
+  for (const flag of ['--help', '-h']) {
+    const r = spawnSync(process.execPath, [bin, flag], { cwd: root, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^Usage: factory \[repo path\]/);
+    assert.match(r.stdout, /factory validate \[path \.\.\.\]/);
+  }
+  assert.deepEqual(fs.readdirSync(root), []);
+});
