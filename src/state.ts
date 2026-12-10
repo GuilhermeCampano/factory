@@ -6,6 +6,7 @@ import { errText, type Card, type Item, type LogEvent, type Run, type State } fr
 import { DATA, ROOT, cfg } from './config.js';
 import { lock, readVersioned, writeAtomic, type Migration } from './durable.js';
 import { issues } from './github.js';
+import { DEFAULT_BRANCH, branchName, slugOf } from './naming.js';
 
 // ---------- state: one record per card the factory took, the Inbox order, spend per day ----------
 export const STATE = path.join(DATA, 'state.json');
@@ -47,12 +48,7 @@ export function setAuto(on: boolean) {
 export function card(n: number): Card {
   if (!state.cards[n]) {
     const it: Partial<Item> = issues.find((i) => i.number === n) || {};
-    const slug = (it.title || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40)
-      .replace(/-+$/, '');
+    const slug = slugOf(it.title || '');
     const change = `issue-${n}${slug ? '-' + slug : ''}`;
     state.cards[n] = {
       number: n,
@@ -61,7 +57,12 @@ export function card(n: number): Card {
       url: it.url ?? '',
       change,
       spec: `docs/specs/${change}.md`,
-      branch: `feature/${change}`,
+      branch: branchName(cfg.branch || DEFAULT_BRANCH, {
+        n,
+        title: it.title ?? '',
+        code: it.code || '',
+        labels: it.labels ?? [],
+      }),
       worktree: path.join(DATA, 'worktrees', change),
       stage: 'plan',
       sessions: {},

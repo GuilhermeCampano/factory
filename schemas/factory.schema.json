@@ -170,6 +170,12 @@
           "$ref": "#/$defs/agent"
         }
       }
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\{(n|code|change)\\}",
+      "description": "a card's branch name: {type} (feature, bugfix or task from its type label), {code} (the story code, or issue-<n>), {slug}, {n}, {change}; default feature/{change}"
     }
   },
   "$defs": {

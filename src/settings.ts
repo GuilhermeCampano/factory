@@ -2,6 +2,7 @@
 // Pure: it takes the file as it is on disk and the change, and returns the file to write or what to fix. The server does the I/O.
 import type { ErrorObject } from 'ajv/dist/2020.js';
 import { fromLines } from './checks.js';
+import { DEFAULT_BRANCH, templateProblem } from './naming.js';
 import { validator } from './format.js';
 import { CREW, type AgentName } from './types.js';
 
@@ -158,13 +159,21 @@ export function checkSettings(
 /** What factory.json says that the schema refuses, one line each, for the server to print when it starts. */
 export function configProblems(file: unknown): string[] {
   const validate = validator('factory');
-  if (validate(file)) return [];
-  return (validate.errors ?? []).map(
-    (e) =>
-      `factory.json${e.instancePath ? ` ${e.instancePath.slice(1).replace(/\//g, '.')}` : ''}: ${
-        e.keyword === 'additionalProperties'
-          ? `unknown field “${(e.params as { additionalProperty: string }).additionalProperty}”`
-          : e.message
-      }`,
-  );
+  const branch = (file as { branch?: unknown } | null)?.branch;
+  const own =
+    typeof branch === 'string' && templateProblem(branch)
+      ? [`factory.json branch: ${templateProblem(branch)} Using ${DEFAULT_BRANCH}.`]
+      : [];
+  if (validate(file)) return own;
+  return [
+    ...own,
+    ...(validate.errors ?? []).map(
+      (e) =>
+        `factory.json${e.instancePath ? ` ${e.instancePath.slice(1).replace(/\//g, '.')}` : ''}: ${
+          e.keyword === 'additionalProperties'
+            ? `unknown field “${(e.params as { additionalProperty: string }).additionalProperty}”`
+            : e.message
+        }`,
+    ),
+  ];
 }
