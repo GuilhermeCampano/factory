@@ -162,6 +162,13 @@ try {
   assert.equal((await fetch(`${url}/api/agent?name=constructor`)).status, 404, 'only crew members');
   for (const p of ['/', '/evidence', '/manifest.webmanifest', '/icon.svg', '/sw.js'])
     assert.equal((await fetch(url + p)).status, 200, p);
+  // Every module the board's import map names is served from the factory's own install, as JavaScript.
+  const page = await (await fetch(url + '/')).text();
+  const map = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(page)[1]).imports;
+  for (const p of Object.values(map)) {
+    const r = await fetch(url + p);
+    assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'text/javascript'], p);
+  }
   const status = await new Promise((ok) =>
     http.get({ port: 4499, path: '/api/board', headers: { host: 'evil.example:4499' } }, (r) => ok(r.statusCode)),
   );

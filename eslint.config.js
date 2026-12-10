@@ -28,6 +28,11 @@ export default [
     languageOptions: { ecmaVersion: 'latest', sourceType: 'script', globals: { ...globals.browser } },
   },
   {
+    // The board's script is a module: it imports Preact (served at /vendor, see the page's import map).
+    files: ['public/index.html'],
+    languageOptions: { sourceType: 'module' },
+  },
+  {
     files: ['public/sw.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.serviceworker } },
   },
