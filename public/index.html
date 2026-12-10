@@ -1290,7 +1290,7 @@
         display: flex;
         flex-direction: column;
         gap: 32px;
-        animation: rise2 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+        animation: rise2 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
       }
       .phead {
         display: flex;
@@ -2229,10 +2229,29 @@
         .arow.ahead {
           display: none;
         }
+        /* Above the tab bar, where the thumb is: the page scrolls under it */
         .savebar {
-          bottom: -48px;
-          margin: 0 -16px -48px;
-          padding: 14px 16px;
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: calc(76px + env(safe-area-inset-bottom));
+          margin: 0;
+          padding: 12px 16px;
+          gap: 6px 12px;
+        }
+        .savebar > b,
+        .savebar > .sub {
+          flex: 1 0 100%;
+        }
+        .savebar > .grow {
+          display: none;
+        }
+        .savebar .btn {
+          flex: 1;
+          justify-content: center;
+        }
+        body:has(.savebar:not([hidden])) .page {
+          padding-bottom: 180px;
         }
         .settings.slistpage .phead .lede {
           display: none;
@@ -7514,6 +7533,7 @@
                   : `${ch.length} unsaved changes`,
             ),
             !bad && ch.length > 1 ? h('span', { class: 'sub' }, cap(ch.map(describeChange).join(', '))) : null,
+            !bad && estText ? h('span', { class: 'sub', id: 'setcost' }, estText) : null,
             bad && setErrors.file ? h('span', { class: 'sub' }, setErrors.file) : null,
             h('span', { class: 'grow' }),
             h('button', { class: 'btn two', type: 'button', onclick: discardSettings }, 'Discard changes'),
@@ -7524,6 +7544,36 @@
             ),
           ].filter(Boolean),
         );
+        refreshEstimate();
+      }
+      // What the crew's unsaved models and effort would cost per story, from past stories' stage logs (the server
+      // estimates it). Asked again only when the crew's draft changes.
+      let estKey = '',
+        estText = '';
+      async function refreshEstimate() {
+        const crewCh = setBase ? sChanged().filter((k) => k.startsWith('crew.')) : [];
+        const draft = crewCh.length
+          ? Object.fromEntries(
+              setBase.crew.map((a) => [
+                a.name,
+                { model: getS(`crew.${a.name}.model`), effort: getS(`crew.${a.name}.effort`) },
+              ]),
+            )
+          : null;
+        const k = draft ? JSON.stringify(draft) : '';
+        if (k === estKey) return;
+        estKey = k;
+        estText = '';
+        if (!draft) return paintSetBar();
+        try {
+          const r = await api('/api/estimate', { crew: draft });
+          if (estKey === k) {
+            estText = r.text;
+            paintSetBar();
+          }
+        } catch {
+          // The bar still saves without an estimate.
+        }
       }
       function discardSettings() {
         setDraft = {};

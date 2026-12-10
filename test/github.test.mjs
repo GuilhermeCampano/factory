@@ -29,12 +29,15 @@ const card = (n) => ({
 });
 const cards = Object.fromEntries(issues.map((i) => [i.number, card(i.number)]));
 // After a start, each stopped card's comment and label are posted once (postStop): wait for those before counting.
+// The server posts the 10 stops one after another, a few gh calls each, which took over 5 s on a busy CI runner.
 const settled = (f) =>
-  f.eventually(() =>
-    f
-      .ghState()
-      .issues.filter((i) => i.number % 2)
-      .every((i) => i.labels.includes('factory:needs-human')),
+  f.eventually(
+    () =>
+      f
+        .ghState()
+        .issues.filter((i) => i.number % 2)
+        .every((i) => i.labels.includes('factory:needs-human')),
+    30_000,
   );
 const reads = (calls) => calls.filter((a) => !['comment', 'edit', 'ready', 'create'].includes(a[1]));
 
