@@ -159,7 +159,8 @@ test('a change stops the card in flight, naming it, and a replan rebuilds its br
   assert.equal(c.waiting.kind, 'change');
   assert.equal(c.stage, 'build');
   assert.match(c.waiting.questions[0].text, /while this card was in build/);
-  assert.match(f.comments(1).at(-1), /^Factory · needs you · the plan changed: D3/);
+  // The stop's comment goes up right after the stop.
+  await f.eventually(() => /^Factory · needs you · the plan changed: D3/.test(f.comments(1).at(-1) ?? ''));
   // Plan it again: back to Plan with the change, then the Builder rebuilds the same PR.
   await f.answer('a');
   await f.until((x) => x.stage === 'review' || x.error);
