@@ -22,7 +22,7 @@ const free = (port) =>
   });
 async function freePort() {
   for (;;) {
-    const port = await freePort();
+    const port = nextPort++;
     if (await free(port)) return port;
   }
 }
@@ -80,7 +80,7 @@ export async function factory(
     agentLog = path.join(tmp, 'agents.jsonl');
   fs.writeFileSync(scriptFile, JSON.stringify(script));
   fs.writeFileSync(agentLog, '');
-  const port = nextPort++;
+  const port = await freePort();
   const start = () =>
     spawn(process.execPath, ['--import', path.join(FAKES, 'register.mjs'), SERVER, proj], {
       env: {
