@@ -190,9 +190,10 @@ test('a change interrupts the agent at work, and the owner can let the card carr
   assert.equal(c.stage, 'build');
   await f.answer('b');
   await f.until((x) => x.stage === 'review' || x.error);
-  const last = f.sessions().at(-1);
-  assert.equal(last.agent, 'builder');
-  assert.doesNotMatch(last.prompt, /Job: rebuild/);
+  // The Reviewer may already have started by now: look at the Builder's sessions only.
+  const builds = f.sessions().filter((s) => s.agent === 'builder');
+  assert.equal(builds.length, 2, 'the Builder carried on in a second session');
+  assert.doesNotMatch(builds[1].prompt, /Job: rebuild/);
   // Stopped once per change: the same line does not stop it again.
   const saved = JSON.parse(fs.readFileSync(f.stateFile, 'utf8')).cards[1];
   assert.equal(saved.changeSeen, 'D3 payouts go out daily, not weekly (PR #40)');
