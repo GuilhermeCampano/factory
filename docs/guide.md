@@ -165,6 +165,14 @@ Before an epic's stories become issues, `factory ready <slug>` checks the plan h
 
 The factory keeps each spec's history itself: its `status` as the card moves, a `## Review log` round per review or fix round, and the `## Run result` at hand-off, as commits on the card's branch.
 
+## A GitHub Project that follows the board
+
+The board leads; a GitHub Project can still show the work. With `project` in `factory.json`, each card gets an item on the Project after a read of GitHub, and its Status follows the station: Inbox to Backlog, Plan to Ready, Build to In progress, Review, Verify and Merge to In review, Done to Done (the iterative development template's options; change any with `status`). `fields` fills text fields from the card, such as `"Story": "{code}"` ({code}, {title}, {number}, {column}, {pr}). It is one way: a change made on the Project is written over at the card's next move. `gh` needs the `project` scope (`gh auth refresh -s project`), and a Project that lacks a field or an option is named once in Activity.
+
+```json
+{ "project": { "owner": "GuilhermeCampano", "number": 9, "fields": { "Story": "{code}" } } }
+```
+
 ## `factory.json`
 
 See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `review`, `evidence`, `live`, `notify`, `deploy`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).

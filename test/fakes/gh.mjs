@@ -35,7 +35,36 @@ const issue = () => s.issues.find((i) => i.number === Number(id));
 
 if (cmd === 'repo') out(s.repo);
 else if (cmd === 'label') out('');
-else if (cmd === 'api' && sub === 'graphql') {
+else if (
+  cmd === 'api' &&
+  sub === 'graphql' &&
+  /projectV2|ProjectV2|issue\(number: \$n\) \{ id \}/.test(a.find((x) => x.startsWith('query=')) ?? '')
+) {
+  // OPS-06: `project` scripts a Project { owner, number, id, fields: [{ id, name, options? }], items: {} }; the fake
+  // answers its fields, adds items and records each field value written as items[itemId][fieldName].
+  const q = a.find((x) => x.startsWith('query=')).slice(6);
+  const v = (k) => a.find((x) => x.startsWith(`${k}=`))?.slice(k.length + 1);
+  const p = s.project;
+  if (q.includes('repositoryOwner')) {
+    const hit = p && p.owner === v('owner') && p.number === Number(v('number'));
+    out({ data: { repositoryOwner: { projectV2: hit ? { id: p.id, fields: { nodes: p.fields } } : null } } });
+  } else if (q.includes('issue(number: $n) { id }')) {
+    const has = s.issues.some((i) => i.number === Number(v('n')));
+    out({ data: { repository: { issue: has ? { id: `I_${v('n')}` } : null } } });
+  } else if (q.includes('addProjectV2ItemById')) {
+    const id = `PVTI_${v('c')}`;
+    p.items[id] ??= { content: v('c') };
+    save();
+    out({ data: { addProjectV2ItemById: { item: { id } } } });
+  } else if (q.includes('updateProjectV2ItemFieldValue')) {
+    const f = p.fields.find((x) => x.id === v('f'));
+    const opt = /singleSelectOptionId: "([^"]+)"/.exec(q)?.[1];
+    const text = /text: ("(?:[^"\\]|\\.)*")/.exec(q)?.[1];
+    p.items[v('i')][f.name] = opt ? f.options.find((o) => o.id === opt).name : JSON.parse(text);
+    save();
+    out({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: v('i') } } } });
+  } else out({ errors: [{ message: 'fake gh: unknown Project query' }] });
+} else if (cmd === 'api' && sub === 'graphql') {
   // The loop's one query per tick (src/snapshot.ts): answers the issues page and every c<n>/p<n> alias in the query.
   // `failing`: what gh says when it can't read the repo (signed out, no network), until a test clears it.
   if (s.failing) {

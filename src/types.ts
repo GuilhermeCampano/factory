@@ -19,6 +19,8 @@ export interface Config {
   devServer: DevServer;
   /** Check names that must pass on a handed-over PR (default: every check). */
   requiredChecks?: string[];
+  /** OPS-06: a GitHub Project the board is mirrored to, one way (src/projects.ts). */
+  project?: unknown;
   /** What runs on the branch before the PR is handed over (src/workflows.ts). */
   handoff?: { workflows?: HandoffWorkflow[] };
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
@@ -256,6 +258,8 @@ export interface State {
   pushed?: string[];
   /** Deploys, newest first (src/deployer.ts), and what each environment runs: "target/env" -> its last good deploy. */
   deploys?: Deploy[];
+  /** OPS-06: the Project item of each card, and the values last written to it. */
+  mirror?: { items: Record<string, string>; done: Record<string, string> };
   envs?: Record<string, { sha: string; at: number; deployId: string }>;
   /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
   triaged?: number[];

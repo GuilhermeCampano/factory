@@ -1,6 +1,8 @@
 // Starts the factory on the repo config.ts set up: labels, the first read of the issues, the loop and the board.
 import { ensureLabels } from './github.js';
-import { read, tick } from './loop.js';
+import { onTick, read, tick } from './loop.js';
+import { mirrorBoard, mirrorCards } from './projects.js';
+import { boardView } from './views.js';
 import { drive } from './pipeline.js';
 import { postStop } from './stops.js';
 import { state } from './state.js';
@@ -8,6 +10,8 @@ import { serve } from './http.js';
 
 export async function start() {
   await ensureLabels();
+  // OPS-06: the GitHub Project follows the board after each read.
+  onTick(() => void mirrorBoard(mirrorCards(boardView().cards)));
   await read();
   setInterval(() => void tick(), 60_000);
   serve();

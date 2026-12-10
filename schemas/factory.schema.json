@@ -452,6 +452,27 @@
       },
       "description": "GitHub Actions workflows the factory runs on the branch before hand-off, each when the change touches its paths"
     },
+    "project": {
+      "type": "object",
+      "required": ["owner", "number"],
+      "additionalProperties": false,
+      "description": "OPS-06: a GitHub Project the board is mirrored to, one way: Status follows the station, text fields are filled from the card",
+      "properties": {
+        "owner": { "type": "string", "pattern": "^[\\w-]+$" },
+        "number": { "type": "integer", "minimum": 1 },
+        "status": {
+          "type": "object",
+          "description": "station -> Status option (default: the iterative development template's Backlog, Ready, In progress, In review, Done)",
+          "propertyNames": { "enum": ["Inbox", "Plan", "Build", "Review", "Verify", "Merge", "Done"] },
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "fields": {
+          "type": "object",
+          "description": "text field -> template: {code} {title} {number} {column} {pr}",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
     "requiredChecks": {
       "type": "array",
       "items": {

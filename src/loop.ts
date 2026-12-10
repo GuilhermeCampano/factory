@@ -55,6 +55,11 @@ const AUTH = /auth login|not logged|authenticat|token|\b401\b|credentials/i;
  * Reads GitHub once (snapshot.ts) and refreshes the board's issues. Undefined while GitHub asks the loop to wait, or
  * when the read failed: the board then says why, the crew starts nothing new, and the next tick tries again.
  */
+// Work that follows each good read of GitHub, set by main.ts (the Projects mirror): kept here so the loop needn't
+// import the board's views.
+const afterTick: (() => void)[] = [];
+export const onTick = (f: () => void) => afterTick.push(f);
+
 export async function read(): Promise<Snapshot | undefined> {
   if (Date.now() < nextAllowed) return undefined;
   const cards = Object.values(state.cards);
@@ -69,6 +74,7 @@ export async function read(): Promise<Snapshot | undefined> {
       loadError = null;
       broadcast({ type: 'board' });
     }
+    for (const f of afterTick) f();
     return snap;
   } catch (e) {
     if (!(e instanceof RateLimited)) {
@@ -214,6 +220,7 @@ export async function tick() {
     }
     journeysDue(new Set(snap.issues.map((i) => i.number)));
     broadcast({ type: 'board' });
+    for (const f of afterTick) f();
     if (!auto) return;
     // Carry on every card that is mid-way; the agent queues keep it to one card per agent.
     for (const c of Object.values(state.cards))
