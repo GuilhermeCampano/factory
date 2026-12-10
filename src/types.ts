@@ -61,6 +61,16 @@ export interface Story {
   title: string;
   closed: boolean;
 }
+/** A feature: stories that only make sense together, one journey a person takes across them (an issue labelled `feature`). */
+export interface Feature {
+  number: number;
+  title: string;
+  url: string;
+  /** The journey the stories make together, from the issue's `Journey:` line. */
+  journey: string;
+  /** Its stories, from the issue's `Stories: #n, #m` line, in that order. */
+  stories: number[];
+}
 export interface Epic {
   number: number;
   title: string;

@@ -29,13 +29,21 @@ steps wrote. The board shows it as the epic's page.
 | `## Steps` | yes | a table: step, status (`done`, `current`, `next`, `skipped`, `stale`), artifact link, one line on the outcome |
 | `## Decisions` | yes | numbered `D<n>`, newest last: the question, the answer, who answered (owner, or recommended and accepted) |
 | `## Stories` | from the stories step | a table: code, issue, title, layer (`ui`, `api`, `data`, `infra` or `docs`), requirements served (`FR-<n>`), depends on |
+| `## Features` | optional, from the stories step | a table: feature, issue, stories (codes, in the order the journey takes them), journey (one sentence: what a person does across them, start to end) |
 | `## Open questions` | yes | what is still undecided; `None.` when empty |
 
 Before the hand-off, `factory ready <slug>` checks the epic is ready: every step before the stories is done or skipped
 with its reason, every `FR` the epic added to the PRD is served by a story and every story serves one, every `ui`
 story is named by a screen's `Stories:` line in EXPERIENCE (once the UX step has run), the architecture doc has a
 decision record for the epic (once the architecture step has run), and no question is open. It lists each gap and
-exits 1, or exits 0.
+exits 1, or exits 0. When the epic has features, it also checks each one names at least two of the epic's stories,
+no story is in two features, and each has its journey.
+
+A feature groups stories that only make sense together: one journey a person takes across them, such as "a seller
+sets a schedule, gets a payout and reads its email". At the hand-off each feature becomes an issue labelled `feature`
+with a `Journey:` line and a `Stories: #n, #m` line; it is never built as a card, and the board shows how many of its
+stories are merged. Once they all are, the feature's journey is what the journey evidence proves end to end. Stories
+that stand alone need no feature.
 
 A step that does not apply is `skipped` with its reason in the outcome column, such as "no screens change". A step
 rerun with `--step` marks the steps after it `stale` until they run again.
@@ -86,6 +94,12 @@ Sellers get paid on time, and a shop with two owners stops splitting payouts by 
 | PAY-03 | #21 | Payout schedule | ui | FR-17 | PAY-01 |
 | PAY-04 | #22 | Split payouts | ui | FR-18 | PAY-03 |
 | PAY-05 | #23 | Payout emails | ui | FR-19 | PAY-04 |
+
+## Features
+
+| Feature | Issue | Stories | Journey |
+| --- | --- | --- | --- |
+| Payouts | #24 | PAY-03, PAY-04, PAY-05 | Two shop owners set a weekly schedule, each gets their share on Monday and reads the payout email |
 
 ## Open questions
 

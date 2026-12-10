@@ -5,7 +5,7 @@ import { CREW, type Card, type Item, type Stage } from './types.js';
 import { ROOT, cfg } from './config.js';
 import { agents, busy, evidenceDir, readEvidence, waiting } from './crew.js';
 import { auto, lastLine, live, state, today } from './state.js';
-import { epics, issues } from './github.js';
+import { epics, features, issues } from './github.js';
 import { inboxCards, loadError, loaded } from './loop.js';
 import { nextAllowed } from './snapshot.js';
 import { parseSpec, type QaCase, type Task } from './spec.js';
@@ -127,10 +127,8 @@ export function boardView() {
       };
     }),
     cards: cards.filter((c) => !oldDone.includes(c)),
-    epics: epics.map((d) => ({
-      ...d,
-      body: undefined,
-      stories: d.stories.map((x) => {
+    epics: epics.map((d) => {
+      const stories = d.stories.map((x) => {
         const card = cards.find((k) => k.number === x.number);
         return {
           ...x,
@@ -138,9 +136,20 @@ export function boardView() {
           waitsFor: card?.waitsFor || [],
           dependsOn: issues.find((i) => i.number === x.number)?.dependsOn || [],
         };
-      }),
-    })),
+      });
+      return { ...d, body: undefined, stories, features: featuresOf(stories) };
+    }),
   };
+}
+
+/** The features whose stories are in this epic, each with how many of its stories are merged. */
+function featuresOf(stories: { number: number; closed: boolean; column: string }[]) {
+  return features
+    .filter((f) => f.stories.some((n) => stories.some((x) => x.number === n)))
+    .map((f) => {
+      const mine = f.stories.map((n) => stories.find((x) => x.number === n));
+      return { ...f, merged: mine.filter((x) => x && (x.column === 'Done' || x.closed)).length };
+    });
 }
 
 export function cardView(n: number) {
@@ -154,9 +163,11 @@ export function cardView(n: number) {
   };
   const c = state.cards[n];
   const epic = epics.find((d) => d.stories.some((x) => x.number === n));
+  const feature = features.find((f) => f.stories.includes(n));
   const about = {
     body: i.body || '',
     epic: epic ? { number: epic.number, title: epic.title, code: epic.code } : null,
+    feature: feature ? { number: feature.number, title: feature.title } : null,
     waitsForTitles: Object.fromEntries(
       (i.waitsFor || []).map((d) => [d, issues.find((x) => x.number === d)?.title || '']),
     ),

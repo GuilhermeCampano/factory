@@ -1,5 +1,5 @@
 // GitHub through `gh`: comments, labels, and the open issues and epics the board shows.
-import type { Epic, Item } from './types.js';
+import type { Epic, Feature, Item } from './types.js';
 import type { Snapshot, SnapshotIssue } from './snapshot.js';
 import { broadcast, state } from './state.js';
 import { cfg, sh } from './config.js';
@@ -38,9 +38,23 @@ export async function ensureLabels() {
     '--description',
     'A parent issue: its sub-issues are the stories',
   ).catch(() => {});
+  // A feature groups stories that only make sense together; like an epic, it is never a card.
+  await gh(
+    'label',
+    'create',
+    'feature',
+    ...repo,
+    '--color',
+    '0EA5E9',
+    '--description',
+    'Stories that make one journey: its Stories line lists them',
+  ).catch(() => {});
 }
 // `idea` is the label epics had before; parents that still carry it count as epics.
 export const isEpic = (i: Item) => i.labels.includes('epic') || i.labels.includes('idea');
+export const isFeature = (i: Item) => i.labels.includes('feature');
+/** The value of a `Name: …` line in an issue body, or ''. */
+const lineOf = (body: string, name: string) => new RegExp(`^\\s*${name}:(.*)$`, 'im').exec(body)?.[1]?.trim() ?? '';
 
 // factory:idea gives each epic a short acronym and prefixes its stories "ACRONYM-01: …" (the epic itself just "ACRONYM: …").
 // Strip that prefix off here so every other piece of code sees a plain title, and carry the code as its own field for the board's chip.
@@ -66,6 +80,7 @@ function trusted(i: SnapshotIssue, labels: string[]): boolean {
 export const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
 export let issues: Item[] = [];
 export let epics: Epic[] = [];
+export let features: Feature[] = [];
 /** The board's issues and epics, from the tick's snapshot (snapshot.ts): no call of its own. */
 export function refreshIssues(snap: Snapshot) {
   const list = snap.issues;
@@ -104,6 +119,13 @@ export function refreshIssues(snap: Snapshot) {
       ...splitCode(x.title),
       closed: x.state.toLowerCase() === 'closed',
     })),
+  }));
+  features = issues.filter(isFeature).map((i) => ({
+    number: i.number,
+    title: i.title,
+    url: i.url,
+    journey: lineOf(i.body ?? '', 'Journey'),
+    stories: [...lineOf(i.body ?? '', 'Stories').matchAll(/#(\d+)/g)].map((m) => Number(m[1])),
   }));
   // Cards the factory took keep their place after their issue closes (merged → Done).
   for (const c of Object.values(state.cards))

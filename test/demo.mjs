@@ -36,6 +36,12 @@ const issues = [
   iss(7, 'PAY-02: Refunds'),
   iss(8, 'PAY-03: Payout schedule'),
   iss(9, 'PAY-04: Split payouts'),
+  iss(
+    10,
+    'Payouts',
+    ['feature'],
+    'Part of epic #5.\n\nJourney: Two shop owners set a weekly schedule and each gets their share on Monday.\nStories: #8, #9',
+  ),
 ];
 const subs = { 1: [2, 3, 4], 5: [6, 7, 8, 9] };
 const card = (n, title, code, stage, extra = {}) => {
