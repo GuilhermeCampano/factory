@@ -31,7 +31,8 @@ export async function stop(
     (q, i) =>
       `${i + 1}. ${q.type ? `[${q.type}] ` : ''}${q.text}\n${(q.options || []).map((o, j) => `   ${String.fromCharCode(97 + j)}) ${o}${j === q.recommended ? ' (recommended)' : ''}`).join('\n')}`,
   );
-  c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString(), lines, ...extra };
+  const w: Waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString(), lines, ...extra };
+  c.waiting = w;
   save();
   record(
     c.lastAgent ?? 'factory',
@@ -39,7 +40,7 @@ export async function stop(
     { card: c.number, kind: 'stop' },
   );
   await postStop(c);
-  void push(stopPush(c, c.waiting));
+  void push(stopPush(c, w)); // the owner may have answered from the board while the comment was posting
   emit(c.number, { kind: 'stop', text: title });
 }
 
