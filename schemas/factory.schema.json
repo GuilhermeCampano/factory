@@ -197,6 +197,15 @@
                   }
                 }
               },
+              "version": {
+                "type": "object",
+                "required": ["url"],
+                "additionalProperties": false,
+                "description": "OPS-09: where each environment says what it runs; {env} is filled in",
+                "properties": {
+                  "url": { "type": "string", "pattern": "^(https://|http://(localhost|127\\.0\\.0\\.1)[:/])" }
+                }
+              },
               "onFail": {
                 "enum": ["rollback", "stop"],
                 "description": "after a failed deploy: go back to the release before (default), or stop and tell the owner"

@@ -9,6 +9,7 @@ import {
   DEFAULT_MIGRATIONS,
   canRollBack,
   deployStops,
+  versionFrom,
   healthReason,
   keptLine,
   checkTargets,
@@ -97,15 +98,52 @@ async function migrations(t: Target, from: string | undefined, to: string): Prom
   return migrationsIn(out.split('\n').filter(Boolean), cfg.deploy?.migrations ?? DEFAULT_MIGRATIONS);
 }
 
+// OPS-09: what an environment says it runs, read from its version URL. Kept 20 s, so a page refresh doesn't hammer it.
+const versions = new Map<string, { at: number; v: { sha: string | null; error: string } }>();
+async function readVersion(t: Target, env: string): Promise<{ url: string; sha: string | null; error: string } | null> {
+  if (!t.version) return null;
+  const url = sub(t.version.url, env);
+  const hit = versions.get(url);
+  const ttl = Number(process.env.FACTORY_VERSION_TTL_MS ?? 20_000);
+  if (hit && Date.now() - hit.at < ttl) return { url, ...hit.v };
+  let v: { sha: string | null; error: string };
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'follow' });
+    const named = r.ok ? versionFrom(await r.text()) : null;
+    // A short sha is made whole from git, so what it lacks can be listed; one git doesn't know stays unlisted.
+    const sha = named
+      ? (await sh('git', ['rev-parse', '--verify', '--quiet', `${named}^{commit}`]).catch(() => '')).trim()
+      : '';
+    v = !r.ok
+      ? { sha: null, error: `It answered ${String(r.status)}.` }
+      : !named
+        ? { sha: null, error: 'Its answer names no commit.' }
+        : sha
+          ? { sha, error: '' }
+          : { sha: null, error: `It runs ${named.slice(0, 7)}, a commit ${cfg.base} doesn't have.` };
+  } catch (e) {
+    const err = e as Error & { cause?: { code?: string } };
+    v = {
+      sha: null,
+      error: `It didn't answer (${err.name === 'TimeoutError' ? 'no answer in 4 s' : err.cause?.code === 'ECONNREFUSED' ? 'connection refused' : (err.cause?.code ?? err.message)}).`,
+    };
+  }
+  versions.set(url, { at: Date.now(), v });
+  return { url, ...v };
+}
+
 /** One environment as the Deploy page and its confirm box show it. */
 async function envView(t: Target, i: number) {
   const name = t.envs[i] ?? '';
   const now = deployed(t, name);
   const source = await sourceOf(t, i);
-  const pending = await shipping(t, now?.sha, source);
+  const reported = await readVersion(t, name);
+  // What it lacks counts from what it says it runs, when it says; else from Factory's own last deploy.
+  const pending = await shipping(t, reported?.sha ?? now?.sha, source);
   const last = state.deploys?.find((d) => d.target === t.id && d.env === name) ?? null;
   const out = {
     name,
+    reported,
     sha: now?.sha ?? null,
     at: now?.at ?? null,
     source,

@@ -26,6 +26,8 @@ export interface Target {
   after?: string;
   /** Checked after the deploy (OPS-08): `url` ({env} filled in) must answer 2xx within `wait` seconds. */
   health?: { url: string; wait: number };
+  /** OPS-09: where an environment says what it runs ({env} filled in): JSON with sha, commit or version, or text holding a sha. */
+  version?: { url: string };
   /** What a failed deploy does: go back to what ran before (default), or stop and tell the owner. */
   onFail: 'rollback' | 'stop';
   /** A workflow target's way back: the same workflow with these inputs, {sha} being the release to restore
@@ -143,6 +145,9 @@ export function checkTargets(list: unknown): { errors: Record<string, string>; t
     if (health.url && !urlOk(health.url)) e('health.url', 'Start the URL with https:// (http:// only for localhost).');
     if (!Number.isInteger(health.wait) || health.wait < 5 || health.wait > 900)
       e('health.wait', 'From 5 to 900 seconds.');
+    const vraw = (t.version && typeof t.version === 'object' ? t.version : {}) as Record<string, unknown>;
+    const version = str(vraw.url);
+    if (version && !urlOk(version)) e('version.url', 'Start the URL with https:// (http:// only for localhost).');
     const onFail = t.onFail === 'stop' ? 'stop' : 'rollback';
     const rraw = (t.rollback && typeof t.rollback === 'object' ? t.rollback : null) as Record<string, unknown> | null;
     const rinputs: Record<string, string> = {};
@@ -160,6 +165,7 @@ export function checkTargets(list: unknown): { errors: Record<string, string>; t
       envs,
       ...(after ? { after: slug(after) } : {}),
       ...(health.url ? { health } : {}),
+      ...(version ? { version: { url: version } } : {}),
       onFail,
       ...(kind === 'workflow' && rraw ? { rollback: { inputs: rinputs } } : {}),
     });
@@ -315,4 +321,25 @@ export function putTarget(
     if (mine && now.some((t) => t.id === mine)) errors.name = 'Another target has this name.';
   }
   return Object.keys(errors).length ? { errors, next: null } : { errors, next };
+}
+
+/** OPS-09: the commit a version URL's answer names: JSON `sha`, `commit`, `git_sha` or `version`, or the first hex run of
+ * 7 to 40 characters in plain text. Null when it names none. */
+export function versionFrom(body: string): string | null {
+  const hex = (v: unknown) =>
+    typeof v === 'string' && /^[0-9a-f]{7,40}$/i.test(v.trim()) ? v.trim().toLowerCase() : null;
+  try {
+    const j = JSON.parse(body) as unknown;
+    if (j && typeof j === 'object') {
+      const o = j as Record<string, unknown>;
+      for (const k of ['sha', 'commit', 'git_sha', 'gitSha', 'revision', 'version']) {
+        const v = hex(o[k]);
+        if (v) return v;
+      }
+      return null;
+    }
+    return hex(j);
+  } catch {
+    return /\b([0-9a-f]{7,40})\b/i.exec(body)?.[1]?.toLowerCase() ?? null;
+  }
 }

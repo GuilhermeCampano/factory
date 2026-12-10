@@ -1,6 +1,7 @@
 // `npm run demo`: the board with sample data, against a fake `gh`, so it can be seen and screenshotted
 // without a GitHub repo or Claude. Two epics (BOOK, PAY), a card in every station, a stop waiting on you.
 // Usage: npm run demo [-- port]   (default 4410). Nothing runs an agent unless you press Run.
+import http from 'node:http';
 import os from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -14,6 +15,12 @@ const proj = path.join(root, 'proj'),
   wt = path.join(root, 'wt');
 for (const d of [path.join(proj, '.factory/log'), bin, path.join(proj, 'docs/epics')])
   fs.mkdirSync(d, { recursive: true });
+// OPS-09: Web production's version URL, answered here (it says it runs #11, which Factory didn't deploy); API's points
+// at a port nothing listens on (not a port fetch refuses outright, like 1), so its environments show an unreachable version URL.
+let webLive = '';
+const vsrv = http.createServer((q, r) => r.end(JSON.stringify({ sha: webLive })));
+await new Promise((ok) => vsrv.listen(0, '127.0.0.1', ok));
+vsrv.unref();
 fs.writeFileSync(
   path.join(proj, 'factory.json'),
   JSON.stringify({
@@ -33,6 +40,7 @@ fs.writeFileSync(
           command: 'npm ci\nnpm run deploy -- --env {env}',
           envs: ['staging', 'production'],
           health: { url: 'https://{env}.api.example.com/health', wait: 120 },
+          version: { url: 'http://127.0.0.1:59999/{env}/version' },
         },
         {
           name: 'Web',
@@ -42,6 +50,7 @@ fs.writeFileSync(
           envs: ['production'],
           after: 'api',
           rollback: { inputs: { release: '{sha}' } },
+          version: { url: `http://127.0.0.1:${vsrv.address().port}/version` },
         },
       ],
     },
@@ -270,6 +279,7 @@ const deploys = [
   deployRec('d2', 'web', 'Web', 'production', merged[9], null, hours(50), 3, 'ok'),
   deployRec('d1', 'api', 'API', 'production', merged[9], null, hours(52), 5, 'ok'),
 ];
+webLive = merged[11].slice(0, 12);
 const DI = Object.fromEntries(deploys.map((d, i) => [d.id, i]));
 // PAY-01 reached API staging with that deploy (OPS-03): its Done card says so.
 cards[6].shipped = [
