@@ -134,7 +134,7 @@ export function boardView() {
     flightWait: !auto
       ? null
       : state.lineStop
-        ? `Auto waits: watch stopped the line after ${state.lineStop.targetName} ${state.lineStop.env}. Roll it back or keep it on the Deploy page.`
+        ? `Auto is paused: watch stopped the line after ${state.lineStop.targetName} ${state.lineStop.env}. Roll it back or keep it on the Deploy page.`
         : waitLine(Object.values(state.cards), cfg.maxInFlight ?? null),
     // GitHub asked the loop to slow down: when it reads again (null: it reads every tick).
     githubWaitsUntil: nextAllowed > Date.now() ? nextAllowed : null,

@@ -20,5 +20,5 @@ export const agentFree = (working: number, limit: number) => working < limit;
 export function waitLine(cards: { stage: Stage }[], max: number | null): string | null {
   if (roomForCard(cards, max)) return null;
   const n = inFlight(cards);
-  return `Auto waits: ${String(n)} of ${String(max)} ${max === 1 ? 'card' : 'cards'} in flight.`;
+  return `Auto is paused: ${String(n)} ${n === 1 ? 'card' : 'cards'} in flight, limit ${String(max)}.`;
 }

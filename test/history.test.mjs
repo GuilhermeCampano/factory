@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { factory } from './fakes/factory.mjs';
 import { checkText } from '../dist/format.js';
 import { readSpecLog } from '../dist/speclog.js';
+import { plainReview } from '../dist/lenses.js';
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const SPEC = 'docs/specs/issue-1-sort-the-list.md';
@@ -339,4 +340,18 @@ test('an open deferred item the code map touches must be listed; one taken in is
     git(f.origin, 'show', `${BRANCH}:${SPEC}`),
     /- D1 \[deferred\] The currency is assumed\. \(src\/money\.js:12\) → logged as DW-10/,
   );
+});
+
+test('the merge box says the review in one plain line, from the findings', () => {
+  const f = (bucket) => ({ bucket });
+  assert.equal(plainReview(true, 'solo', []), 'One reviewer found no blockers.');
+  assert.equal(
+    plainReview(true, ['blind', 'edge cases', 'structure'], [f('nit'), f('nit'), f('deferred'), f('pre-existing')]),
+    '3 reviewers in parallel found no blockers; 2 small suggestions left on the PR, 1 item noted for later, 1 older problem noted, not from this change.',
+  );
+  assert.equal(
+    plainReview(false, 'solo', [f('blocker'), f('question'), f('nit')]),
+    'One reviewer found 1 problem to fix and 1 question for you.',
+  );
+  assert.equal(plainReview(false, ['blind'], [f('blocker'), f('blocker')]), 'One reviewer found 2 problems to fix.');
 });

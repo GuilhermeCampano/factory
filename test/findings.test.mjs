@@ -162,7 +162,7 @@ test('a finding is filed once in the Inbox, seen again on its issue, and a big o
   // Auto takes nothing while the line is stopped, not even the ranked Wish list card.
   await f.api('POST', '/api/auto', { on: true });
   board = await f.api('GET', '/api/board');
-  assert.match(board.flightWait, /^Auto waits: watch stopped the line after API production\./);
+  assert.match(board.flightWait, /^Auto is paused: watch stopped the line after API production\./);
   await new Promise((r) => setTimeout(r, 600));
   assert.equal((await f.api('GET', '/api/board')).cards.find((c) => c.number === 9).column, 'Inbox');
   await f.api('POST', '/api/auto', { on: false });
