@@ -113,6 +113,35 @@
       "exclusiveMinimum": 0,
       "description": "the most one card may spend, all its agents together; null for no cap"
     },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "the Reviewer's lenses: shipped ones to turn off, and the repo's own to add",
+      "properties": {
+        "off": {
+          "type": "array",
+          "items": { "enum": ["blind", "edge-cases", "verification-gap", "acceptance", "structure"] },
+          "description": "shipped lenses to leave out"
+        },
+        "add": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "file"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "pattern": "^[^,]+$" },
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "description": "a Markdown file in the repo the lens follows"
+              }
+            }
+          },
+          "description": "the repo's own lenses, each a reviewer that follows the file"
+        }
+      }
+    },
     "persistentFacts": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 },

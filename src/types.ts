@@ -37,6 +37,8 @@ export interface Config {
   /** Each agent's model and effort, where they differ from agents/<name>.md, and how many cards it works on at once
    * (`limit`, default 1). The board's Settings → Crew. */
   crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel; limit?: number }>>;
+  /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
+  review?: { off?: string[]; add?: { name: string; file: string }[] };
   /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */
   persistentFacts?: string[];
   /** The most tasks a spec may have before the Builder sends it back for slicing (default 12). */
