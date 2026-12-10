@@ -29,6 +29,7 @@ import { codesFor } from './slices.js';
 import { parseSpec } from './spec.js';
 import { backToPlanning } from './design.js';
 import { splitQuestion } from './slicing.js';
+import { decidable } from './policy.js';
 import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
 import { describeStack, isStack, startStack, type Running } from './devstack.js';
@@ -172,6 +173,21 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     let r = await runAgent(c, 'planner', prompt, { resume: c.answer ? c.sessions.planner : undefined });
     c.answer = null;
     if (!r) return;
+    // Stop policy: a low-impact plan whose only open points are ambiguities goes on with the recommended answers (the
+    // spec already assumes them), posted as decisions taken. A contradiction, risk, scope or design question stops.
+    const taken = r.status === 'questions' ? decidable(r.impact, r.questions ?? []) : null;
+    if (taken) {
+      await commentOnce(
+        c.number,
+        `decisions:${String(c.timeline.length)}`,
+        `Factory · decisions taken\n\nLow impact, and only ambiguities were open, so the Planner's recommended answers stand. They are under the spec's Assumptions; to change one, pause the card on the board and edit the spec on its branch.\n\n${taken.join('\n')}`,
+      );
+      record('planner', `Took ${plural(taken.length, 'recommended answer')} on a low-impact plan.`, {
+        card: c.number,
+        kind: 'decision',
+      });
+      r = { ...r, status: 'ready' };
+    }
     // No invalid spec reaches Build: the Planner gets one go at fixing what `factory validate` finds.
     const invalid = specProblems(c);
     if (r.status === 'ready' && invalid) {

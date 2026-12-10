@@ -135,7 +135,7 @@ export function query({ prompt, options }) {
     for (const command of answer.run ?? []) await bash(agent, command, options);
     // A planner that answers `ready` has written its spec, as the real one does: a valid v1 spec, unless its
     // `run` wrote one already or the answer says `spec: false`.
-    if (agent === 'planner' && answer.status === 'ready' && answer.spec !== false)
+    if (agent === 'planner' && ((answer.status === 'ready' && answer.spec !== false) || answer.spec === true))
       writeSpec(text, answer, options?.cwd);
     if (answer.hang) await new Promise((r) => (wake = r));
     if (stopped) {

@@ -32,6 +32,11 @@ Each question has lettered options, each with a one-line consequence, and the on
 
 Small choices are yours: a name, a helper, a file layout. Make them without asking.
 
+When nobody is in the session, the factory decides what stops: on a `low` impact plan whose questions are all
+ambiguities, each with a recommended option, it takes your recommendations and posts them as decisions taken, so the
+spec you wrote on them is built. Any contradiction, risk, scope or design question stops the card whatever the impact.
+So sort each question honestly: never call a risk or a scope change an ambiguity to keep the card moving.
+
 ## 3. Write the spec
 
 Write the spec to `docs/specs/<change>.md`, where `<change>` is the name you were given (`issue-<n>-<slug>`). Aim for one to two pages. Describe what must be true, not how to code it.
