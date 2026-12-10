@@ -37,6 +37,8 @@ export interface Config {
   /** Each agent's model and effort, where they differ from agents/<name>.md, and how many cards it works on at once
    * (`limit`, default 1). The board's Settings → Crew. */
   crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel; limit?: number }>>;
+  /** A live run (EVD-05): the journey against real providers, started only by the owner, within `maxUsd`. */
+  live?: { devServer: DevServer; maxUsd: number; env?: string[] };
   /** Where evidence goes besides evidence.json (src/publish.ts): `board` (default), `pr`. */
   evidence?: { publish?: string[]; artifact?: string };
   /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
@@ -141,6 +143,10 @@ export interface Journey {
   reranFor?: number[];
   /** Case ids the owner accepted as they are. */
   accepted?: string[];
+  /** The journey run a live run was made for, so each journey run gets at most one live run (EVD-05). */
+  liveFor?: number;
+  /** The last live run: when it ended, how, and what its session cost. */
+  live?: { at: string; status: string; cost: number; summary: string };
 }
 /** One slice of a split the Planner proposes: a story of its own, in the order they build. */
 export interface Slice {
@@ -311,7 +317,7 @@ export interface Run {
   cost: number;
   tokens: number;
   /** Stopped by a budget: the card's cap or the day's. */
-  budget?: 'card' | 'day';
+  budget?: 'card' | 'day' | 'live';
 }
 /** A failed `gh` or `git` call carries what the command said on stderr. */
 export const errText = (e: unknown): string =>

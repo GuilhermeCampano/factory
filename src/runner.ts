@@ -130,7 +130,16 @@ export async function runAgent(
   c: Card,
   name: AgentName,
   prompt: string,
-  { resume, talk = false }: { resume?: string | undefined; talk?: boolean } = {},
+  {
+    resume,
+    talk = false,
+    capUsd,
+  }: {
+    resume?: string | undefined;
+    talk?: boolean;
+    /** A cap for this one session (a live run's `maxUsd`): reaching it ends the run, with no budget stop to resume. */
+    capUsd?: number;
+  } = {},
 ): Promise<Answer | null> {
   if (!talk) await acquire(name, c);
   // The factory stopped while this agent was working on the card: carry on in its saved session, not from scratch.
@@ -140,8 +149,10 @@ export async function runAgent(
     prompt = `The factory restarted while you were working on this, so your last step may not have finished. Carry on from where you stopped and end with your answer, as before.`;
   }
   // No room left under a cap: stop before starting a session that could only be cut off.
-  const left = room(c);
-  if (!talk && left && left.usd <= 0) {
+  const capped = room(c);
+  const left: { usd: number; cap: 'card' | 'day' | 'live' } | undefined =
+    capUsd !== undefined && (!capped || capUsd < capped.usd) ? { usd: capUsd, cap: 'live' } : capped;
+  if (!talk && left && left.usd <= 0 && left.cap !== 'live') {
     release(name, c);
     await budgetStop(c, name, left.cap);
     return null;
@@ -262,10 +273,15 @@ export async function runAgent(
   }
   const min = Math.round((Date.now() - run.started) / 60000);
   const usage = `${String(min)} min · ${kTokens(run.tokens)} · ${usd(run.cost)} (${usd(c.cost)} so far)`;
-  if (!talk && run.budget) {
-    const which = run.budget === 'card' ? "card's" : "day's";
+  const hit = talk ? undefined : run.budget;
+  if (hit === 'live') {
+    emit(c.number, { kind: 'result', agent: name, text: `stopped at the live run's cap · ${usage}` });
+    return null;
+  }
+  if (hit) {
+    const which = hit === 'card' ? "card's" : "day's";
     emit(c.number, { kind: 'result', agent: name, text: `stopped by the ${which} budget · ${usage}` });
-    await budgetStop(c, name, run.budget);
+    await budgetStop(c, name, hit);
     return null;
   }
   if (!talk && answer)

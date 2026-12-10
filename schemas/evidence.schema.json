@@ -28,6 +28,10 @@
       "enum": ["story", "journey"],
       "description": "story (the default): one PR's run; journey: a feature's run across its merged stories, on the base branch"
     },
+    "live": {
+      "type": "boolean",
+      "description": "a live run (EVD-05): the journey against real providers"
+    },
     "number": {
       "type": "integer",
       "minimum": 1

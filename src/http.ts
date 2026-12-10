@@ -15,7 +15,8 @@ import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, sta
 import { boardView, cardView } from './views.js';
 import { artifactLink, withArtifactLink } from './publish.js';
 import { runAgent } from './runner.js';
-import { drive, driving } from './pipeline.js';
+import { drive, driving, liveRun } from './pipeline.js';
+import { liveRefusal } from './journey.js';
 import { epics, gh, issues, repo } from './github.js';
 import { epicDoc } from './epicdoc.js';
 import { estimate, sayEstimate, spendBySetting, type Setting } from './costs.js';
@@ -328,6 +329,23 @@ export const routes: Record<string, Handler> = {
         return json(res, 200, { ok: true, warning: `Saved, but the PR was not updated: ${errText(e)}` });
       }
     broadcast({ type: 'board' });
+    json(res, 200, { ok: true });
+  },
+  // EVD-05: a live run of a feature's journey, against real providers. Only from here: Auto never starts one.
+  'POST /api/live': (req, res, n) => {
+    const c = state.cards[n];
+    const why = liveRefusal({
+      journey: c?.journey,
+      stage: c?.stage ?? '',
+      configured: !!cfg.live,
+      busy: live.has(n) || driving.has(n),
+    });
+    if (why || !c) return json(res, 409, { error: why ?? 'No such card.' });
+    record('you', `Started a live run of the journey (cap $${(cfg.live?.maxUsd ?? 0).toFixed(2)}).`, {
+      card: n,
+      kind: 'decision',
+    });
+    void liveRun(c);
     json(res, 200, { ok: true });
   },
   'POST /api/answer': async (req, res, n) => {

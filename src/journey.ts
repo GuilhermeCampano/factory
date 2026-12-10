@@ -118,3 +118,26 @@ export function fixIssue(f: { number: number; title: string }, x: JourneyCase, r
   ];
   return { title, body: body.join('\n\n') };
 }
+
+/** What a live run tells the Verifier on top of the journey: real providers, one pass, the cap. */
+export const liveNote = (maxUsd: number) =>
+  `Live run: the dev stack below runs on real providers, so every request can cost money. Run each journey case once, in order: no repeats, no load, no test suites (they ran already). Answer as soon as the journey is done. This session stops at $${maxUsd.toFixed(2)}.`;
+
+/**
+ * Why a live run may not start now, or null when it may. Only the owner starts one, for a feature's journey that has
+ * run and is settled (in Done), with `live` in factory.json, once per journey run.
+ */
+export function liveRefusal(o: {
+  journey?: { runs: number; liveFor?: number } | undefined;
+  stage: string;
+  configured: boolean;
+  busy: boolean;
+}): string | null {
+  if (!o.journey) return 'Only a feature’s journey card has a live run.';
+  if (!o.configured) return 'No live run is set up: add `live` (devServer and maxUsd) to factory.json.';
+  if (o.busy) return 'An agent is working on this card: wait for it to finish.';
+  if (o.stage !== 'done' || o.journey.runs < 1) return 'The journey runs first: a live run follows a settled journey.';
+  if (o.journey.liveFor === o.journey.runs)
+    return 'This journey run already had its live run. It gets another once the journey runs again.';
+  return null;
+}

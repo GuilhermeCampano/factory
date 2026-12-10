@@ -5018,6 +5018,43 @@
           ),
         );
       }
+      // EVD-05: a live run of a feature's journey, against real providers. Only the owner starts one; Auto never does.
+      function liveEl(c) {
+        const l = c.live;
+        if (!l || !l.configured) return null;
+        const last = l.last;
+        return h(
+          'section',
+          { class: 'publish stack', style: 'gap: 12px', 'aria-label': 'Live run' },
+          h('h4', {}, 'Live run'),
+          h(
+            'p',
+            { class: 'sub' },
+            `The journey once more, against real providers. The Verifier’s session stops at $${l.maxUsd.toFixed(2)}; the providers bill on top, within the app’s own quotas.`,
+          ),
+          last
+            ? h('p', { class: 'sub2' }, `Last live run ${last.status}: ${last.summary} ($${last.cost.toFixed(2)})`)
+            : null,
+          h(
+            'div',
+            { style: 'display: flex; gap: 12px; align-items: center; flex-wrap: wrap' },
+            h(
+              'button',
+              {
+                class: 'btn small',
+                disabled: !!l.refusal,
+                'aria-describedby': l.refusal ? `liveno-${c.number}` : null,
+                onclick: async () => {
+                  const r = await api(`/api/live?n=${c.number}`, {}).catch(() => null);
+                  if (r) flash('Live run started. Its result is posted on the feature issue.');
+                },
+              },
+              'Run it live',
+            ),
+            l.refusal ? h('span', { class: 'sub', id: `liveno-${c.number}` }, l.refusal) : null,
+          ),
+        );
+      }
       // The Evidence tab: the score, what the run used, every case, what it found and the code behind it.
       function evidenceEl(c) {
         const n = c.number;
@@ -5031,88 +5068,91 @@
           { class: 'stack', style: 'gap: 24px' },
           c.evidence ? h('div', { class: 'evidence' }, md(c.evidence)) : null,
         );
-        const wrap = h('div', { class: 'stack', style: 'gap: 24px' }, publishEl(c), box);
+        const wrap = h('div', { class: 'stack', style: 'gap: 24px' }, publishEl(c), liveEl(c), box);
         if (!c.evidencePage) return wrap;
         api(`/api/evidence?n=${n}`)
           .then((e) => {
             const cases = e.cases || [],
+              excerpts = e.excerpts || (Array.isArray(e.code) ? e.code : []), // before v1 the excerpts were `code`
               scored = cases.filter((x) => x.result !== 'manual');
             const passed = scored.filter((x) => x.result === 'pass').length,
               count = (k) => cases.filter((x) => x.kind === k).length;
             box.replaceChildren(
-              h(
-                'div',
-                { class: 'stack', style: 'gap: 8px' },
+              ...[
                 h(
-                  'p',
-                  { class: `escore ${passed < scored.length ? 'bad' : ''}` },
-                  `${passed} / ${scored.length} passed`,
+                  'div',
+                  { class: 'stack', style: 'gap: 8px' },
+                  h(
+                    'p',
+                    { class: `escore ${passed < scored.length ? 'bad' : ''}` },
+                    `${passed} / ${scored.length} passed`,
+                  ),
+                  h(
+                    'p',
+                    { class: 'sub' },
+                    [
+                      `${count('happy')} happy`,
+                      `${count('bad')} bad`,
+                      `${count('edge')} edge`,
+                      cases.length > scored.length && `${cases.length - scored.length} for you to check`,
+                    ]
+                      .filter(Boolean)
+                      .join(', '),
+                  ),
+                  e.ran?.length
+                    ? h(
+                        'div',
+                        { class: 'eran' },
+                        e.ran.map((x) => h('span', { class: 'chip' }, x)),
+                      )
+                    : null,
                 ),
-                h(
-                  'p',
-                  { class: 'sub' },
-                  [
-                    `${count('happy')} happy`,
-                    `${count('bad')} bad`,
-                    `${count('edge')} edge`,
-                    cases.length > scored.length && `${cases.length - scored.length} for you to check`,
-                  ]
-                    .filter(Boolean)
-                    .join(', '),
-                ),
-                e.ran?.length
+                e.summary ? md(e.summary) : null,
+                cases.length
                   ? h(
                       'div',
-                      { class: 'eran' },
-                      e.ran.map((x) => h('span', { class: 'chip' }, x)),
+                      { class: 'stack', style: 'gap: 4px' },
+                      h('h4', {}, 'The cases'),
+                      cases.map((x) => caseEl(n, x)),
                     )
                   : null,
-              ),
-              e.summary ? md(e.summary) : null,
-              cases.length
-                ? h(
-                    'div',
-                    { class: 'stack', style: 'gap: 4px' },
-                    h('h4', {}, 'The cases'),
-                    cases.map((x) => caseEl(n, x)),
-                  )
-                : null,
-              e.found?.length
-                ? h(
-                    'div',
-                    { class: 'stack', style: 'gap: 8px' },
-                    h('h4', {}, 'What the run found'),
-                    e.found.map((f) =>
-                      h('p', { class: `enote ${/pre-existing|not caused/i.test(f) ? 'warn' : ''}` }, inline(f)),
-                    ),
-                  )
-                : null,
-              e.code?.length
-                ? h(
-                    'div',
-                    { class: 'stack', style: 'gap: 4px' },
-                    h('h4', {}, 'The code behind it'),
-                    e.code.map((x) =>
-                      h(
-                        'details',
-                        { class: 'step' },
+                e.found?.length
+                  ? h(
+                      'div',
+                      { class: 'stack', style: 'gap: 8px' },
+                      h('h4', {}, 'What the run found'),
+                      e.found.map((f) =>
+                        h('p', { class: `enote ${/pre-existing|not caused/i.test(f) ? 'warn' : ''}` }, inline(f)),
+                      ),
+                    )
+                  : null,
+                excerpts.length
+                  ? h(
+                      'div',
+                      { class: 'stack', style: 'gap: 4px' },
+                      h('h4', {}, 'The code behind it'),
+                      excerpts.map((x) =>
                         h(
-                          'summary',
-                          {},
-                          h('span', { class: 'say mono' }, x.file),
-                          x.why ? h('span', { class: 'cut' }, x.why) : null,
-                        ),
-                        h(
-                          'div',
-                          { class: 't' },
-                          x.why ? h('p', {}, inline(x.why)) : null,
-                          h('pre', { class: 'mono' }, x.snippet),
+                          'details',
+                          { class: 'step' },
+                          h(
+                            'summary',
+                            {},
+                            h('span', { class: 'say mono' }, x.file),
+                            x.why ? h('span', { class: 'cut' }, x.why) : null,
+                          ),
+                          h(
+                            'div',
+                            { class: 't' },
+                            x.why ? h('p', {}, inline(x.why)) : null,
+                            h('pre', { class: 'mono' }, x.snippet),
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                : null,
-              full,
+                    )
+                  : null,
+                full,
+              ].filter(Boolean), // replaceChildren would write a null as the text "null"
             );
           })
           .catch(() => box.append(full));
