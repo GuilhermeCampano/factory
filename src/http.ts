@@ -1,5 +1,6 @@
 // The board's HTTP server: the static pages, the live event stream and the JSON routes. Local only.
 import http from 'node:http';
+import { checksOf, toLines } from './checks.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -43,6 +44,9 @@ const defaultsOf = () =>
 const DEFAULTS: Record<string, unknown> = { ...CONFIG_DEFAULTS };
 const settingsView = () => ({
   ...cfg,
+  // Checks as the board edits them: one per line, `[paths] command` for a scoped one.
+  setup: toLines(checksOf(cfg.setup)),
+  verify: toLines(checksOf(cfg.verify)),
   editable: EDITABLE,
   crew: CREW.map((name) => ({
     name,
