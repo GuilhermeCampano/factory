@@ -31,7 +31,7 @@ export function kindFromPath(rel: string, product: Record<string, string> = PROD
   return undefined;
 }
 
-function productPaths(root: string): Record<string, string> {
+export function productPaths(root: string): Record<string, string> {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(root, 'factory.json'), 'utf8')) as Record<string, unknown>;
     return Object.fromEntries(

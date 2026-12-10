@@ -127,6 +127,8 @@ Each problem prints as `file:line: rule: message` and the command exits 1, so a 
 - run: npx --yes github:GuilhermeCampano/factory#v0.2.0 validate
 ```
 
+Before an epic's stories become issues, `factory ready <slug>` checks the plan holds together: every step before the stories is done or skipped with a reason, every requirement the epic added to the PRD is served by a story, every `ui` story has a screen in EXPERIENCE, the architecture doc records the epic's decisions, and no question is open. It lists the gaps and exits 1, or exits 0.
+
 The factory keeps each spec's history itself: its `status` as the card moves, a `## Review log` round per review or fix round, and the `## Run result` at hand-off, as commits on the card's branch.
 
 ## `factory.json`

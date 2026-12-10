@@ -4,6 +4,7 @@
 //        factory --version
 //        factory idea [what]   opens your own Claude Code session on /factory:idea
 //        factory validate [path ...]   checks the repo's artifacts against their formats (docs/format/)
+//        factory ready <slug>   checks an epic is ready for its hand-off (every requirement has a story, ...)
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -31,6 +32,14 @@ if (process.argv[2] === 'idea') {
 if (process.argv[2] === 'validate') {
   const { validate } = await import('./validate.js');
   const r = validate(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (process.argv[2] === 'ready') {
+  const { ready } = await import('./readiness.js');
+  const r = ready(process.argv.slice(3), process.cwd());
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
   process.exit(r.code);
