@@ -1272,8 +1272,8 @@
         white-space: pre;
       }
       pre.mermaid[data-processed] {
-        background: none;
-        padding: 0;
+        padding: 28px 24px;
+        border-radius: 20px;
         text-align: center;
         white-space: normal;
       }
@@ -4978,6 +4978,34 @@
         });
         return mermaidLoad;
       }
+      // Diagrams in the design system: plates with round corners and ink outlines on a well, bold labels, and the
+      // marks a brief can put on a node with `:::new`, `:::changed`, `:::outside` or `:::data` (the dependency graph
+      // uses done, now, you and todo). Variables, not values, so the light and dark themes both apply.
+      const DIAGRAM_CSS = `
+        .node rect, .node polygon, .node circle, .node path { fill: var(--card); stroke: var(--ink); stroke-width: 2px; }
+        .node rect { rx: 10px; ry: 10px; }
+        .nodeLabel, .node .label, .node text { color: var(--ink); fill: var(--ink); font-weight: 700; }
+        .flowchart-link, .edgePath .path, .relation, .messageLine0, .messageLine1 { stroke: var(--sub2) !important; stroke-width: 2px; }
+        marker path, .marker, .arrowheadPath, #arrowhead path { fill: var(--sub2) !important; stroke: var(--sub2) !important; }
+        .edgeLabel, .edgeLabel p, .edgeLabel span { background: var(--well) !important; color: var(--sub2); font-size: 13px; font-weight: 700; }
+        .edgeLabel rect { fill: var(--well) !important; opacity: 1; }
+        .cluster rect { fill: var(--card) !important; stroke: var(--well2) !important; stroke-width: 2px; rx: 14px; ry: 14px; }
+        .cluster .nodeLabel, .cluster-label .nodeLabel { color: var(--sub2); }
+        .node.new :is(rect, polygon, path) { fill: var(--sel) !important; stroke: var(--sel) !important; }
+        .node.new :is(.nodeLabel, text) { color: var(--onsel) !important; fill: var(--onsel) !important; }
+        .node.changed :is(rect, polygon, path) { stroke-dasharray: 6 4; }
+        .node.outside :is(rect, polygon, path) { fill: var(--well2) !important; stroke: var(--well2) !important; }
+        .node.data :is(rect, polygon, path) { fill: var(--okbg) !important; stroke: var(--live) !important; }
+        .node.done :is(rect, polygon, path) { fill: var(--card) !important; stroke: var(--live) !important; }
+        .node.now :is(rect, polygon, path) { fill: var(--sel) !important; stroke: var(--sel) !important; }
+        .node.now :is(.nodeLabel, text) { color: var(--onsel) !important; fill: var(--onsel) !important; }
+        .node.you :is(rect, polygon, path) { fill: var(--redbg) !important; stroke: var(--red) !important; }
+        .node.todo :is(rect, polygon, path) { fill: var(--card) !important; stroke: var(--well2) !important; }
+        .actor { fill: var(--card) !important; stroke: var(--ink) !important; stroke-width: 2px; }
+        text.actor > tspan, .messageText, .labelText, .loopText, .noteText { fill: var(--ink) !important; font-weight: 700; }
+        .note { fill: var(--well2) !important; stroke: none !important; }
+        .actor-line { stroke: var(--well2) !important; }
+      `;
       async function drawDiagrams(root) {
         const nodes = [...root.querySelectorAll('pre.mermaid:not([data-processed])')];
         if (!nodes.length) return;
@@ -4988,18 +5016,23 @@
             startOnLoad: false,
             theme: 'base',
             fontFamily: 'Atkinson Hyperlegible Next, system-ui, sans-serif',
+            // Mermaid works its colours out from these, so they are real values; DIAGRAM_CSS repaints the parts that
+            // matter with the board's own variables, so a diagram follows the theme when it switches.
             themeVariables: {
               darkMode: document.documentElement.classList.contains('dark'),
-              background: v('--card'),
-              primaryColor: v('--well'),
+              background: v('--well'),
+              primaryColor: v('--card'),
               primaryTextColor: v('--ink'),
-              primaryBorderColor: v('--sub'),
-              lineColor: v('--sub'),
-              secondaryColor: v('--okbg'),
+              primaryBorderColor: v('--ink'),
+              lineColor: v('--sub2'),
+              secondaryColor: v('--well2'),
               tertiaryColor: v('--card'),
-              edgeLabelBackground: v('--card'),
+              edgeLabelBackground: v('--well'),
               fontSize: '15px',
             },
+            flowchart: { curve: 'basis', padding: 14, nodeSpacing: 40, rankSpacing: 56 },
+            sequence: { actorMargin: 48, boxMargin: 8, mirrorActors: false },
+            themeCSS: DIAGRAM_CSS,
           });
           await m.run({ nodes, suppressErrors: true });
         } catch {
@@ -5094,7 +5127,6 @@
       const codeOf = (n) => board.cards.find((k) => k.number === n)?.code || `#${n}`;
       // The stories as a graph: each arrow goes from a story to one that needs it first, coloured by where each is.
       function depGraph(stories) {
-        const v = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
         const id = (n) => `s${n}`;
         const label = (x) => `${x.code || `#${x.number}`} ${x.title}`.replace(/["<>]/g, "'");
         const kind = (x) => {
@@ -5106,12 +5138,6 @@
         for (const x of stories)
           for (const d of x.dependsOn || [])
             if (stories.some((y) => y.number === d)) lines.push(`  ${id(d)} --> ${id(x.number)}`);
-        lines.push(
-          `  classDef done fill:${v('--well')},stroke:${v('--live')},color:${v('--ink')}`,
-          `  classDef now fill:${v('--sel')},stroke:${v('--sel')},color:${v('--onsel')}`,
-          `  classDef you fill:${v('--redbg')},stroke:${v('--red')},color:${v('--ink')}`,
-          `  classDef todo fill:${v('--card')},stroke:${v('--well2')},color:${v('--ink')}`,
-        );
         const src = lines.join('\n');
         return h(
           'pre',

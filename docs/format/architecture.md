@@ -37,6 +37,10 @@ Each decision record has these lines, in order:
 - `Decided by:` `owner`, with the date
 
 A record may add its own `mermaid` block, a `sequenceDiagram` of one request or a `flowchart` of the parts it changes.
+
+A flowchart node can carry a mark, which the board draws in its own style: `:::new` (a part this epic adds, filled with
+ink), `:::changed` (a part it changes, dashed), `:::outside` (a service the team doesn't run) and `:::data` (a store).
+Leave colours and `classDef` out: the board paints diagrams in its design system, in light and dark.
 A superseded record stays, so old links still explain themselves.
 
 ## Example
@@ -54,10 +58,10 @@ updated: 2026-12-05
 
 ```mermaid
 flowchart LR
-  Web[Web app] --> API[API]
-  API --> DB[(Postgres)]
-  API --> Stripe
-  Job[Payout job] --> DB
+  Web[Web app]:::changed --> API[API]
+  API --> DB[(Postgres)]:::data
+  API --> Stripe:::outside
+  Job[Payout job]:::new --> DB
   Job --> Stripe
 ```
 
