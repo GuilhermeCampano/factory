@@ -84,6 +84,7 @@ v0.1. The loop from idea to merge works today. Deploy, the release watcher and r
 - [Artifact formats](docs/format/README.md): every file the factory writes or reads, field by field, with examples
 - [Pipeline](docs/pipeline.md): every move a card can make, generated from the code
 - [Gallery](docs/gallery.md): every screen, built and planned
+- [Saolora parity](docs/migration/saolora-parity.md): every rule of Saolora's in-repo factory and where it lives here (MIG-01)
 - [Scope](docs/scope.md): what works today and what's TBD, each linked to its ticket
 - [Developing it](docs/development.md): releases, the code, the checks
 - [Decisions](docs/decisions/): why it's built the way it is

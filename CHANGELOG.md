@@ -6,6 +6,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 ## [Unreleased]
 
 ### Added
+- `docs/migration/saolora-parity.md` (MIG-01): every rule and feature of Saolora's in-repo factory, ported, changed or dropped, with the ticket or the reason.
 
 - The Project mirror puts each card in an iteration from Plan on (the template's Current iteration view was empty: nothing set Iteration): a card in flight follows the running iteration, a done card keeps the one it ended in. It fills Priority and Size from the triage labels where the Project has the option. `project.iteration` (`{ field, from }` or `false`) and `project.ratings` set them; `{priority}` and `{size}` work in `fields`. When the Project's own workflows that set Status are on (Item closed, Pull request linked to issue, Pull request merged and the like, which the template turns on), the mirror names them once in Activity, since they fight it.
 - `factory validate` checks `factory.json` against `schemas/factory.schema.json` too, as `file:line: config/schema: message` with the line of the field, so a repo's CI catches a field the factory refuses before the board starts. With paths, `factory.json` is checked only when named. `factory --help` prints the usage; it was read as a repo path.

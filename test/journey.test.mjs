@@ -210,10 +210,11 @@ test('the owner starts a live run: one capped session, its result on the feature
   const ev = JSON.parse(fs.readFileSync(path.join(f.proj, '.factory/evidence/5/live/evidence.json'), 'utf8'));
   assert.equal(ev.live, true);
   assert.equal(ev.kind, 'journey');
-  // Once per journey run: a second one is refused. The comment lands before the session is let go, so wait for that.
+  // Once per journey run: a second one is refused. The comment lands before the run lets the card go, and the card's
+  // `working` can clear before that, so wait for the refusal the board itself shows.
   await f.eventually(async () => {
     const c = await f.card(5);
-    return c.live.last?.status === 'passed' && !c.working;
+    return c.live.last?.status === 'passed' && /already had its live run/.test(c.live.refusal ?? '');
   }, 10000);
   const again = await f.api('POST', '/api/live?n=5', {});
   assert.match(again.error, /already had its live run/);
