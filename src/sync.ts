@@ -1,6 +1,6 @@
 // Keeps GitHub in step with what happened outside the factory: a pull request closed without merging stops its card.
 import { record } from './activity.js';
-import { gh, repo } from './github.js';
+import { commentOnce, gh, label, repo } from './github.js';
 import { stop } from './stops.js';
 import { emit, save } from './state.js';
 import { move } from './transitions.js';
@@ -154,4 +154,61 @@ export async function closeFeature(c: Card): Promise<void> {
   } catch (e) {
     record('factory', `Couldn't close the feature: ${errText(e)}`, { card: c.number, kind: 'error' });
   }
+}
+
+/**
+ * A card's issue was closed on GitHub while the card was in flight, without its PR merging: the card pauses (no agent
+ * runs for a closed issue) and says so on the issue, once. Reopening the issue leaves it paused for the owner to Run.
+ */
+export async function issueClosed(c: Card, open: Set<number>, merged: boolean): Promise<void> {
+  const inFlight = c.stage !== 'done' && c.stage !== 'split';
+  if (open.has(c.number)) {
+    if (c.closedAt) {
+      c.closedAt = undefined;
+      record('factory', 'Its issue was reopened. The card stays paused: press Run to carry on.', { card: c.number });
+      save();
+    }
+    return;
+  }
+  if (!inFlight || merged || c.closedAt) return;
+  c.closedAt = Date.now();
+  c.paused = true;
+  const wasWaiting = !!c.waiting;
+  c.waiting = null;
+  save();
+  record('factory', 'Its issue was closed on GitHub, so the card is paused.', { card: c.number, kind: 'error' });
+  try {
+    await commentOnce(
+      c.number,
+      `closed:${String(c.closedAt)}`,
+      `Factory · paused: the issue was closed\n\nThe card was in ${c.stage}${c.pr ? ` with PR #${String(c.pr)} open` : ''}. No agent runs for it now. Reopen the issue and press Run on the board to carry on.`,
+    );
+    if (wasWaiting) await label(c.number, false);
+  } catch (e) {
+    record('factory', `Couldn't comment on the closed issue: ${errText(e)}`, { card: c.number, kind: 'error' });
+  }
+}
+
+/** A card stopped on an error: the issue gets a comment, once per error, and the needs-you label. */
+export async function reportError(c: Card): Promise<void> {
+  if (!c.error) return;
+  c.errorAt ??= Date.now();
+  save();
+  try {
+    await commentOnce(
+      c.number,
+      `error:${String(c.errorAt)}`,
+      `Factory · stopped on an error\n\n${(c.error.split('\n')[0] ?? '').slice(0, 300)}\n\nThe card is paused in ${c.stage}. The board has the whole error; press Run there to try again.`,
+    );
+    await label(c.number, true);
+  } catch {
+    // GitHub unreachable: the board still shows the error.
+  }
+}
+
+/** A card the owner runs again after an error: the label comes off, unless a stop still holds it. */
+export function clearError(c: Card): void {
+  if (!c.errorAt) return;
+  c.errorAt = undefined;
+  if (!c.waiting) void label(c.number, false);
 }

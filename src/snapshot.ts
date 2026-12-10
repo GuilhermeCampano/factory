@@ -40,6 +40,8 @@ export interface Snapshot {
   comments: Map<number, GhComment[]>;
   prs: Map<number, GhPr>;
   rateLimit: { remaining: number; resetAt: string } | null;
+  /** The open issues did not fit in the pages read: an issue missing from them may still be open. */
+  truncated?: boolean;
 }
 
 /** Thrown when GitHub says to slow down; `until` is when to try again. */
@@ -162,6 +164,7 @@ export async function readSnapshot(stopped: number[], prs: number[]): Promise<Sn
     }
     if (!repo.issues.pageInfo.hasNextPage) break;
     after = repo.issues.pageInfo.endCursor;
+    if (page === 9) snap.truncated = true;
   }
   strikes = 0;
   // Nearly out of points: use this answer, but make the next tick wait for the reset.

@@ -160,7 +160,10 @@ export async function mirrorBoard(cards: MirrorCard[]) {
   try {
     const m = await projectMeta(project);
     const iterations = iterationsOf(m, project);
-    for (const ch of mirrorChanges(cards, mir.done, project, iterations)) {
+    // A Status without the Waiting option (the template has none): a stopped card keeps its station's Status.
+    const { Waiting, ...stations } = project.status;
+    const p = Waiting && !hasOption(m, 'Status', Waiting) ? { ...project, status: stations } : project;
+    for (const ch of mirrorChanges(cards, mir.done, p, iterations)) {
       const item = await itemFor(m, ch.number);
       for (const [k, v] of Object.entries(ch.values))
         if (v && !(k in project.ratings && !hasOption(m, k, v))) await setField(m, item, k, v);
@@ -187,13 +190,17 @@ export function mirrorCards(
     pr?: number | null;
     priority?: string;
     size?: string;
+    waiting?: unknown;
+    error?: string | null;
   }[],
 ): MirrorCard[] {
   const out: MirrorCard[] = summaries
     .filter((c) => c.column !== 'Closed')
     .map((c) => ({
       number: c.number,
-      column: c.column,
+      // A card whose issue was closed without merging shows Done, as GitHub's own "Item closed" would set it.
+      column: state.cards[c.number]?.closedAt ? 'Done' : c.column,
+      waiting: !!c.waiting || !!c.error,
       code: c.code ?? '',
       title: c.title,
       pr: c.pr ?? null,

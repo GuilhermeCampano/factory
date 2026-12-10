@@ -510,6 +510,11 @@ test('the owner rolls a good release back: its cards lose the shipped mark and t
   assert.equal(c.shipped, null);
   await f.eventually(() => !f.ghState().issues[0].labels.includes('shipped'));
   assert.match(f.comments(5).at(-1), /^\*\*Factory · taken back from API production\*\*/);
+  // SYNC-04: merged but no longer live, said with a label; shipping it again takes the label off.
+  await f.eventually(() => f.ghState().issues[0].labels.includes('rolled-back'));
+  await go();
+  await f.eventually(() => f.ghState().issues[0].labels.includes('shipped'));
+  await f.eventually(() => !f.ghState().issues[0].labels.includes('rolled-back'));
 });
 
 test('a workflow target rolls back with its rollback inputs, and Stop cancels its run', async (t) => {

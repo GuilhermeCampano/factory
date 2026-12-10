@@ -224,6 +224,12 @@ export interface Card {
   sliceIssues?: number[];
   sliceCodes?: string[];
   paused?: boolean;
+  /** When its issue was closed on GitHub while the card was in flight (not merged): the card is paused until it reopens. */
+  closedAt?: number;
+  /** When the card stopped on an error, so its GitHub comment is posted once per error. */
+  errorAt?: number;
+  /** A rollback took it out of its target's last environment (the `rolled-back` label). */
+  rolledBack?: boolean;
   /** The last plan change (`Spec changed:` line) this card stopped for, so it stops once per change. */
   changeSeen?: string;
   /** The plan changed after the branch had a PR: the next build brings that work to the new spec. */

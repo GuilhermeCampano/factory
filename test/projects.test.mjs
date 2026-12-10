@@ -16,7 +16,7 @@ test('the project setting is checked; the template’s Status options are the de
   assert.deepEqual(checkProject(undefined), { errors: {}, project: null });
   assert.deepEqual(checkProject({ owner: 'me', number: 0, status: { Shipping: 'Done' } }).errors, {
     number: 'The Project’s number, from its address (…/projects/9).',
-    'status.Shipping': 'Not a station: use Inbox, Plan, Build, Review, Verify, Merge, Done.',
+    'status.Shipping': 'Not a station: use Inbox, Plan, Build, Review, Verify, Merge, Done, Waiting.',
   });
   const { project } = checkProject({ owner: 'me', number: 7, status: { Verify: 'QA' }, fields: { Story: '{code}' } });
   assert.deepEqual(project.status, { ...DEFAULT_STATUS, Verify: 'QA' });

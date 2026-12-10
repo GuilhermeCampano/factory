@@ -14,7 +14,7 @@ import { allMerged } from './journey.js';
 import { triage, triaging } from './triage.js';
 import { changeStop, pendingChange } from './change.js';
 import { untriaged } from './rating.js';
-import { closeDoneEpics, closeSplitParents, prClosed } from './sync.js';
+import { closeDoneEpics, closeSplitParents, issueClosed, prClosed } from './sync.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
 // ---------- the loop ----------
@@ -225,7 +225,11 @@ export async function tick() {
       }
     }
     const open = new Set(snap.issues.map((i) => i.number));
-    await closeSplitParents(Object.values(state.cards), open);
+    // A card whose issue was closed without its PR merging pauses (src/sync.ts); reopening it clears the mark.
+    if (!snap.truncated)
+      for (const c of Object.values(state.cards))
+        await issueClosed(c, open, snap.prs.get(c.pr ?? 0)?.state === 'MERGED');
+    if (!snap.truncated) await closeSplitParents(Object.values(state.cards), open);
     journeysDue(open);
     await closeDoneEpics(epics, features);
     broadcast({ type: 'board' });
