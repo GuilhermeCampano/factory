@@ -1,12 +1,16 @@
 // Deploys (OPS-02): ships merged work to each target factory.json lists, one environment at a time, only when the
 // owner presses Deploy and confirms what ships. The pure half is src/deploy.ts.
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { record } from './activity.js';
 import { DATA, cfg, sh } from './config.js';
 import {
   DEFAULT_MIGRATIONS,
+  canRollBack,
+  deployStops,
+  healthReason,
+  keptLine,
   checkTargets,
   envKey,
   migrationsIn,
@@ -100,7 +104,7 @@ async function envView(t: Target, i: number) {
   const source = await sourceOf(t, i);
   const pending = await shipping(t, now?.sha, source);
   const last = state.deploys?.find((d) => d.target === t.id && d.env === name) ?? null;
-  return {
+  const out = {
     name,
     sha: now?.sha ?? null,
     at: now?.at ?? null,
@@ -110,7 +114,13 @@ async function envView(t: Target, i: number) {
     migrations: await migrations(t, now?.sha, source),
     running: running.get(t.id)?.env === name ? running.get(t.id) : null,
     last,
+    // The failure this environment still shows: its last deploy, or the one a rollback just undid.
+    failed: deployStops(state.deploys ?? []).find((d) => d.target === t.id && d.env === name) ?? null,
+    kept: '',
+    rollback: running.has(t.id) ? null : rollbackPlan(t, name),
   };
+  out.kept = out.failed ? keptOf(out.failed) : '';
+  return out;
 }
 
 /** The Deploy page: each target, its environments in order, and the recent deploys. */
@@ -160,9 +170,18 @@ function step(d: Deploy, i: number, status: Deploy['steps'][number]['status']) {
   broadcast({ type: 'deploy' });
 }
 
-/** Starts a deploy the owner confirmed. The caller checked it with refusal() first. */
-export function startDeploy(t: Target, env: string, plan: { sha: string; ships: Shipping[]; migrations: string[] }) {
-  const prev = deployed(t, env)?.sha ?? null;
+const children = new Map<string, ChildProcess>(); // deploy id -> the step running now
+const runIds = new Map<string, number>(); // deploy id -> its workflow run
+
+/** Starts a deploy the owner confirmed (the caller checked it with refusal() first), or a rollback. */
+export function startDeploy(
+  t: Target,
+  env: string,
+  plan: { sha: string; ships: Shipping[]; migrations: string[] },
+  opts: { rollbackOf?: string; prevSha?: string | null } = {},
+) {
+  const prev = opts.prevSha !== undefined ? opts.prevSha : (deployed(t, env)?.sha ?? null);
+  const lastOk = state.deploys?.find((x) => x.target === t.id && x.env === env && x.status === 'ok' && x.end);
   const d: Deploy = {
     id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
     target: t.id,
@@ -178,11 +197,14 @@ export function startDeploy(t: Target, env: string, plan: { sha: string; ships: 
     steps: stepsFor(t, env, plan.sha),
     ships: plan.ships,
     migrations: plan.migrations,
+    expectMs: lastOk?.end ? lastOk.end - lastOk.at : null,
+    ...(opts.rollbackOf ? { rollbackOf: opts.rollbackOf } : {}),
   };
   running.set(t.id, d);
   state.deploys = [d, ...(state.deploys ?? [])].slice(0, 200);
   save();
-  record('you', `Deploying ${short(d.sha)} to ${t.name} ${env}.`, { kind: 'deploy' });
+  if (opts.rollbackOf) record('factory', `Rolling ${t.name} ${env} back to ${short(d.sha)}.`, { kind: 'deploy' });
+  else record('you', `Deploying ${short(d.sha)} to ${t.name} ${env}.`, { kind: 'deploy' });
   broadcast({ type: 'deploy' });
   void runDeploy(t, d);
   return d;
@@ -197,6 +219,7 @@ function runIn(d: Deploy, cwd: string, cmd: string) {
       detached: true,
       env: { ...process.env, FACTORY_ENV: d.env, FACTORY_SHA: d.sha },
     });
+    children.set(d.id, child);
     let tail = '';
     const write = (b: Buffer) => {
       fs.appendFileSync(logFile(d.id), b);
@@ -206,6 +229,7 @@ function runIn(d: Deploy, cwd: string, cmd: string) {
     child.stderr.on('data', write);
     child.on('error', fail);
     child.on('close', (code, signal) => {
+      children.delete(d.id);
       if (code === 0) ok();
       else
         fail(
@@ -231,7 +255,8 @@ async function runWorkflowDeploy(t: Target, d: Deploy, at: number) {
     (JSON.parse((await gh('api', list).catch(() => '')) || '{}') as { workflow_runs?: Run[] }).workflow_runs ?? [];
   step(d, at, 'now');
   const known = new Set((await runsNow()).map((r) => r.id));
-  const inputs = Object.entries(t.inputs ?? {}).map(([k, v]) => ['-f', `inputs[${k}]=${sub(v, d.env, d.sha)}`]);
+  const given = d.rollbackOf && t.rollback ? t.rollback.inputs : (t.inputs ?? {});
+  const inputs = Object.entries(given).map(([k, v]) => ['-f', `inputs[${k}]=${sub(v, d.env, d.sha)}`]);
   await gh('api', '--method', 'POST', `${base}/dispatches`, '-f', `ref=${cfg.base}`, ...inputs.flat());
   logLine(d, `Started ${wf} on ${cfg.base}${inputs.length ? ` with ${inputs.map((x) => x[1]).join(', ')}` : ''}.`);
   step(d, at, 'ok');
@@ -247,12 +272,14 @@ async function runWorkflowDeploy(t: Target, d: Deploy, at: number) {
     await wait(pollMs());
   }
   d.runUrl = run.html_url;
+  runIds.set(d.id, run.id);
   logLine(d, `Run: ${run.html_url}`);
-  if (run.head_sha && run.head_sha !== d.sha) {
+  if (run.head_sha && run.head_sha !== d.sha && !d.rollbackOf) {
     logLine(d, `The run builds ${short(run.head_sha)}, not ${short(d.sha)}: ${cfg.base} moved after you confirmed.`);
     d.sha = run.head_sha;
   }
   for (;;) {
+    if (d.status === 'stopped') throw new Error('stopped');
     const r = JSON.parse(await gh('api', `repos/${cfg.repo}/actions/runs/${String(run.id)}`)) as Run;
     const jobs = JSON.parse(
       (await gh('api', `repos/${cfg.repo}/actions/runs/${String(run.id)}/jobs`).catch(() => '')) || '{}',
@@ -320,46 +347,212 @@ async function shippedOnGitHub(t: Target, d: Deploy, cards: Card[]) {
   if (cards.length) logLine(d, `Marked shipped: ${cards.map((c) => `#${String(c.number)}`).join(', ')}.`);
 }
 
-async function runDeploy(t: Target, d: Deploy) {
-  let at = 0;
+// Reads a URL with a time limit, for the health check.
+async function probe(url: string): Promise<{ ok: boolean; status: number; text: string }> {
   try {
-    if (t.kind === 'command') {
-      const dir = path.join(DATA, 'deploy', t.id);
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'follow' });
+    return { ok: r.ok, status: r.status, text: '' };
+  } catch (e) {
+    const err = e as Error & { cause?: { code?: string } };
+    return {
+      ok: false,
+      status: 0,
+      text: err.name === 'TimeoutError' ? 'no answer in time' : (err.cause?.code ?? err.message),
+    };
+  }
+}
+const healthPollMs = () => Number(process.env.FACTORY_HEALTH_POLL_MS) || 5_000;
+
+/** Probes the target's health URL until it answers 2xx, or throws once its wait is over. */
+async function healthCheck(t: Target, d: Deploy) {
+  if (!t.health) return;
+  const url = sub(t.health.url, d.env),
+    until = Date.now() + t.health.wait * 1000;
+  for (let tries = 1; ; tries++) {
+    const r = await probe(url);
+    logLine(d, `GET ${url} -> ${r.status ? String(r.status) : r.text}`);
+    if (r.ok) return;
+    if (d.status === 'stopped') throw new Error('stopped');
+    if (Date.now() + healthPollMs() > until) throw new Error(healthReason(url, t.health.wait, r, tries));
+    await wait(healthPollMs());
+  }
+}
+
+async function runSteps(t: Target, d: Deploy) {
+  let at = 0;
+  if (t.kind === 'command') {
+    const dir = path.join(DATA, 'deploy', t.id);
+    step(d, at, 'now');
+    await inMainCheckout(async () => {
+      if (!fs.existsSync(dir)) await sh('git', ['worktree', 'add', '--detach', dir, d.sha]);
+      else await sh('git', ['checkout', '--detach', '--force', d.sha], dir);
+    });
+    logLine(d, `Checked out ${d.sha} in ${dir}`);
+    step(d, at++, 'ok');
+    for (; d.steps[at]?.run; at++) {
+      if (d.status === 'stopped') throw new Error('stopped');
       step(d, at, 'now');
-      await inMainCheckout(async () => {
-        if (!fs.existsSync(dir)) await sh('git', ['worktree', 'add', '--detach', dir, d.sha]);
-        else await sh('git', ['checkout', '--detach', '--force', d.sha], dir);
-      });
-      logLine(d, `Checked out ${d.sha} in ${dir}`);
-      step(d, at++, 'ok');
-      for (; d.steps[at]?.run; at++) {
-        step(d, at, 'now');
-        await runIn(d, dir, d.steps[at]?.run ?? '');
-        step(d, at, 'ok');
-      }
-    } else await runWorkflowDeploy(t, d, at);
+      await runIn(d, dir, d.steps[at]?.run ?? '');
+      step(d, at, 'ok');
+    }
+  } else {
+    await runWorkflowDeploy(t, d, at);
+    at += 2;
+  }
+  if (t.health) {
+    step(d, at, 'now');
+    await healthCheck(t, d);
+    step(d, at, 'ok');
+  }
+}
+
+async function runDeploy(t: Target, d: Deploy) {
+  try {
+    await runSteps(t, d);
     d.end = Date.now();
     const shipped = markShipped(t, d); // on the board before the deploy shows as done
     d.status = 'ok';
     (state.envs ??= {})[envKey(t.id, d.env)] = { sha: d.sha, at: d.end, deployId: d.id };
-    logLine(d, `\nDeployed ${d.sha} to ${t.name} ${d.env}.`);
-    record('factory', `Deployed ${short(d.sha)} to ${t.name} ${d.env}.`, { kind: 'deploy' });
+    const undone = d.rollbackOf ? state.deploys?.find((x) => x.id === d.rollbackOf) : undefined;
+    logLine(d, `\n${d.rollbackOf ? 'Rolled back to' : 'Deployed'} ${d.sha} on ${t.name} ${d.env}.`);
+    record(
+      'factory',
+      `${d.rollbackOf ? 'Rolled back' : 'Deployed'} ${short(d.sha)} ${d.rollbackOf ? 'on' : 'to'} ${t.name} ${d.env}.`,
+      {
+        kind: 'deploy',
+      },
+    );
+    // An owner's rollback of a good deploy takes its cards back; a failed deploy shipped nothing.
+    const takenBack = undone?.status === 'ok' ? unship(undone) : [];
     running.delete(t.id); // done: the next deploy needn't wait for the GitHub writes below
     save();
     broadcast({ type: 'deploy' });
     await shippedOnGitHub(t, d, shipped);
+    if (undone) await takenBackOnGitHub(t, undone, takenBack);
   } catch (e) {
     const now = d.steps.findIndex((s) => s.status === 'now');
     if (now >= 0) step(d, now, 'no');
-    d.status = 'failed';
+    const stopped = d.status === 'stopped';
     d.end = Date.now();
-    d.reason = reasonOf(errText(e));
-    logLine(d, `\nFailed: ${d.reason}`);
-    record('factory', `The deploy of ${short(d.sha)} to ${t.name} ${d.env} failed: ${d.reason}`, { kind: 'error' });
+    if (!stopped) d.status = 'failed';
+    d.reason = stopped ? 'You stopped it.' : reasonOf(errText(e));
+    logLine(d, `\n${stopped ? 'Stopped' : 'Failed'}: ${d.reason}`);
+    if (stopped) record('you', `Stopped the deploy of ${short(d.sha)} to ${t.name} ${d.env}.`, { kind: 'decision' });
+    else
+      record(
+        'factory',
+        `The ${d.rollbackOf ? 'rollback' : 'deploy'} of ${short(d.sha)} to ${t.name} ${d.env} failed: ${d.reason}`,
+        {
+          kind: 'error',
+        },
+      );
   } finally {
     if (running.get(t.id) === d) running.delete(t.id);
+    children.delete(d.id);
+    runIds.delete(d.id);
     save();
     broadcast({ type: 'deploy' });
     broadcast({ type: 'board' });
   }
+  // A failed deploy goes back to what ran before, unless the target says to stop. Never a rollback of a rollback,
+  // and only once something ran past the checkout (a deploy that failed to start changed nothing).
+  const started = d.steps.slice(t.kind === 'command' ? 1 : 0).some((x) => x.status !== 'todo');
+  if (d.status === 'failed' && !d.rollbackOf && t.onFail === 'rollback' && d.prevSha && canRollBack(t) && started) {
+    const back = startDeploy(
+      t,
+      d.env,
+      { sha: d.prevSha, ships: [], migrations: [] },
+      { rollbackOf: d.id, prevSha: d.sha },
+    );
+    d.rollback = back.id;
+    save();
+  }
+}
+
+/** The owner's rollback of the release an environment runs now, to the one before it. Null when there is none. */
+export function rollbackPlan(t: Target, env: string) {
+  const now = deployed(t, env);
+  const live = now ? state.deploys?.find((x) => x.id === now.deployId) : undefined;
+  if (!live || live.rollbackOf || !live.prevSha || !canRollBack(t)) return null;
+  return { live: live.id, from: live.sha, to: live.prevSha, takesBack: live.ships.filter((x) => x.n != null) };
+}
+export function startRollback(t: Target, env: string, live: string) {
+  const d = state.deploys?.find((x) => x.id === live);
+  if (!d?.prevSha) throw new Error('Nothing to roll back to.');
+  record('you', `Rolled ${t.name} ${env} back from ${short(d.sha)} to ${short(d.prevSha)}.`, { kind: 'decision' });
+  return startDeploy(t, env, { sha: d.prevSha, ships: [], migrations: [] }, { rollbackOf: d.id, prevSha: d.sha });
+}
+
+/** Removes a deploy's shipped marks from its cards; returns them. */
+function unship(undone: Deploy): Card[] {
+  const out: Card[] = [];
+  for (const c of Object.values(state.cards)) {
+    const before = c.shipped?.length ?? 0;
+    c.shipped = c.shipped?.filter((x) => x.deployId !== undone.id);
+    if ((c.shipped?.length ?? 0) < before) {
+      out.push(c);
+      record('factory', `Taken back from ${undone.targetName} ${undone.env}.`, { card: c.number, kind: 'deploy' });
+    }
+  }
+  return out;
+}
+async function takenBackOnGitHub(t: Target, undone: Deploy, cards: Card[]) {
+  for (const c of cards)
+    try {
+      await commentOnce(
+        c.number,
+        `unshipped:${undone.id}`,
+        `**Factory · taken back from ${t.name} ${undone.env}**\n\n${t.name} ${undone.env} went back to \`${short(undone.prevSha)}\`, which doesn't have this change.`,
+      );
+      if (!c.shipped?.some((x) => x.last))
+        await gh('issue', 'edit', String(c.number), ...repo, '--remove-label', 'shipped');
+    } catch (e) {
+      logLine(undone, `Couldn't mark #${String(c.number)} taken back on GitHub: ${errText(e)}`);
+    }
+}
+
+/** Stops a running deploy: the step's process group, or the workflow run. What already ran stays done. */
+export function stopDeploy(id: string): boolean {
+  const d = [...running.values()].find((x) => x.id === id);
+  if (!d) return false;
+  d.status = 'stopped';
+  const child = children.get(id);
+  if (child?.pid)
+    try {
+      process.kill(-child.pid, 'SIGTERM');
+    } catch {
+      // already gone
+    }
+  const runId = runIds.get(id);
+  if (runId)
+    void gh('api', '--method', 'POST', `repos/${cfg.repo}/actions/runs/${String(runId)}/cancel`).catch(() => '');
+  save();
+  broadcast({ type: 'deploy' });
+  return true;
+}
+/** The owner read a failed deploy: it leaves Your turn. */
+export function handled(id: string): boolean {
+  const d = state.deploys?.find((x) => x.id === id);
+  if (!d || d.status !== 'failed') return false;
+  d.handled = true;
+  record('you', `Set aside the failed deploy of ${short(d.sha)} to ${d.targetName} ${d.env}.`, { kind: 'decision' });
+  save();
+  broadcast({ type: 'board' });
+  return true;
+}
+/** What users kept after a failed deploy: the line under it on the Deploy page and on Your turn. */
+function keptOf(d: Deploy): string {
+  const t = deployTargets().targets.find((x) => x.id === d.target);
+  const back = d.rollback ? state.deploys?.find((x) => x.id === d.rollback) : undefined;
+  return keptLine({
+    env: d.env,
+    prevSha: d.prevSha,
+    rollback: back?.status,
+    canRollBack: !!t && canRollBack(t),
+    onFail: t?.onFail ?? 'rollback',
+  });
+}
+/** The failed deploys on Your turn, each with what users kept. */
+export function turnDeploys() {
+  return deployStops(state.deploys ?? []).map((d) => ({ ...d, kept: keptOf(d) }));
 }

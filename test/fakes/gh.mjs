@@ -185,7 +185,8 @@ else if (cmd === 'pr') {
       workflow: file,
       branch: ref,
       polls: w.polls ?? 0,
-      conclusion: w.conclusion ?? 'success',
+      // `conclusions` scripts one run after another (first dispatch, second, ...), then `conclusion` takes over.
+      conclusion: w.conclusions?.shift() ?? w.conclusion ?? 'success',
       jobs: w.jobs ?? ['deploy'],
       inputs: Object.fromEntries(
         a.filter((x) => /^inputs\[/.test(x)).map((x) => [x.slice(7, x.indexOf(']')), x.slice(x.indexOf('=') + 1)]),
@@ -210,6 +211,17 @@ else if (cmd === 'pr') {
   for (const r of runs) if (r.polls > 0) r.polls--;
   save();
   out({ workflow_runs: seen });
+} else if (cmd === 'api' && a.some((x) => /\/actions\/runs\/\d+\/cancel$/.test(x))) {
+  const id = Number(
+    a
+      .find((x) => x.endsWith('/cancel'))
+      .split('/actions/runs/')[1]
+      .split('/')[0],
+  );
+  const r = (s.runs ?? []).find((x) => x.id === id);
+  if (r) Object.assign(r, { polls: 0, conclusion: 'cancelled', cancelled: true });
+  save();
+  out('');
 } else if (cmd === 'api' && /\/actions\/runs\/\d+(\/jobs)?$/.test(sub)) {
   // One run (a deploy follows it until it ends), or its jobs: both read the run's `polls` like the list does.
   const r = (s.runs ?? []).find((x) => x.id === Number(sub.split('/actions/runs/')[1].split('/')[0]));

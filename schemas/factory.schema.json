@@ -181,7 +181,33 @@
                 "items": { "type": "string", "minLength": 1 },
                 "description": "environment names in the order they deploy; one is fine (production only)"
               },
-              "after": { "type": "string", "description": "the id of a target that ships before this one" }
+              "after": { "type": "string", "description": "the id of a target that ships before this one" },
+              "health": {
+                "type": "object",
+                "required": ["url"],
+                "additionalProperties": false,
+                "description": "OPS-08: after the steps, Factory reads this URL until it answers 2xx; {env} is filled in",
+                "properties": {
+                  "url": { "type": "string", "pattern": "^(https://|http://(localhost|127\\.0\\.0\\.1)[:/])" },
+                  "wait": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 900,
+                    "description": "seconds to keep trying (default 60)"
+                  }
+                }
+              },
+              "onFail": {
+                "enum": ["rollback", "stop"],
+                "description": "after a failed deploy: go back to the release before (default), or stop and tell the owner"
+              },
+              "rollback": {
+                "type": "object",
+                "required": ["inputs"],
+                "additionalProperties": false,
+                "description": "a workflow target's inputs for a rollback; one must hold {sha}, the release to go back to",
+                "properties": { "inputs": { "type": "object", "additionalProperties": { "type": "string" } } }
+              }
             }
           }
         },

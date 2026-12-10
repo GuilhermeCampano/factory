@@ -28,8 +28,21 @@ fs.writeFileSync(
     // Two targets: an API with staging then production, and a web app that ships after it, production only.
     deploy: {
       targets: [
-        { name: 'API', command: 'npm ci\nnpm run deploy -- --env {env}', envs: ['staging', 'production'] },
-        { name: 'Web', kind: 'workflow', workflow: 'web-deploy.yml', envs: ['production'], after: 'api' },
+        {
+          name: 'API',
+          command: 'npm ci\nnpm run deploy -- --env {env}',
+          envs: ['staging', 'production'],
+          health: { url: 'https://{env}.api.example.com/health', wait: 120 },
+        },
+        {
+          name: 'Web',
+          kind: 'workflow',
+          workflow: 'web-deploy.yml',
+          inputs: { release: '' },
+          envs: ['production'],
+          after: 'api',
+          rollback: { inputs: { release: '{sha}' } },
+        },
       ],
     },
   }),
@@ -209,7 +222,8 @@ for (const [pr, title, file, date] of [
   merged[pr] = git(date, 'rev-parse', 'HEAD');
 }
 git('2026-12-03T10:00:00Z', 'push', '-q', 'origin', 'main');
-// API staging runs #11, API production and Web still #9; the Web deploy of #15 failed its workflow run.
+// API staging runs #11, API production and Web still #9; the Web deploy of #15 failed its workflow run and Factory
+// rolled Web back to #9 by itself (OPS-08), so the failure waits on Your turn.
 const hours = (n) => Date.now() - n * 3600e3;
 const deployRec = (id, target, targetName, env, sha, prevSha, start, min, status, extra = {}) => ({
   id,
@@ -229,8 +243,17 @@ const deployRec = (id, target, targetName, env, sha, prevSha, start, min, status
   ...extra,
 });
 const deploys = [
+  deployRec('d5', 'web', 'Web', 'production', merged[9], merged[15], hours(0.9), 2, 'ok', {
+    rollbackOf: 'd4',
+    runUrl: 'https://github.com/me/app/actions/runs/89',
+    steps: [
+      { name: 'Start web-deploy.yml', status: 'ok', ms: 2000 },
+      { name: 'Wait for the workflow run', status: 'ok', ms: 110000 },
+    ],
+  }),
   deployRec('d4', 'web', 'Web', 'production', merged[15], merged[9], hours(1), 3, 'failed', {
     reason: 'The workflow run ended: failure.',
+    rollback: 'd5',
     runUrl: 'https://github.com/me/app/actions/runs/88',
     steps: [
       { name: 'Start web-deploy.yml', status: 'ok', ms: 2000 },
@@ -247,6 +270,7 @@ const deploys = [
   deployRec('d2', 'web', 'Web', 'production', merged[9], null, hours(50), 3, 'ok'),
   deployRec('d1', 'api', 'API', 'production', merged[9], null, hours(52), 5, 'ok'),
 ];
+const DI = Object.fromEntries(deploys.map((d, i) => [d.id, i]));
 // PAY-01 reached API staging with that deploy (OPS-03): its Done card says so.
 cards[6].shipped = [
   {
@@ -255,14 +279,14 @@ cards[6].shipped = [
     env: 'staging',
     last: false,
     sha: merged[11],
-    at: deploys[1].end,
+    at: deploys[DI.d3].end,
     deployId: 'd3',
   },
 ];
 const envs = {
-  'api/staging': { sha: merged[11], at: deploys[1].end, deployId: 'd3' },
-  'api/production': { sha: merged[9], at: deploys[3].end, deployId: 'd1' },
-  'web/production': { sha: merged[9], at: deploys[2].end, deployId: 'd2' },
+  'api/staging': { sha: merged[11], at: deploys[DI.d3].end, deployId: 'd3' },
+  'api/production': { sha: merged[9], at: deploys[DI.d1].end, deployId: 'd1' },
+  'web/production': { sha: merged[9], at: deploys[DI.d5].end, deployId: 'd5' },
 };
 fs.writeFileSync(
   path.join(proj, '.factory/state.json'),
