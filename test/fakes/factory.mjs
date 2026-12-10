@@ -80,7 +80,7 @@ export async function factory(
     agentLog = path.join(tmp, 'agents.jsonl');
   fs.writeFileSync(scriptFile, JSON.stringify(script));
   fs.writeFileSync(agentLog, '');
-  const port = await freePort();
+  let port = await freePort();
   const start = () =>
     spawn(process.execPath, ['--import', path.join(FAKES, 'register.mjs'), SERVER, proj], {
       env: {
@@ -104,7 +104,16 @@ export async function factory(
       server.on('exit', () => fail(new Error(`server exited: ${stderr}`)));
     });
   };
-  await up();
+  // The port was free when probed, but another test file's server can take it before this one binds: pick another.
+  for (let tries = 0; ; tries++) {
+    try {
+      await up();
+      break;
+    } catch (e) {
+      if (tries > 4 || !/EADDRINUSE/.test(e.message)) throw e;
+      port = await freePort();
+    }
+  }
   const api = async (method, p, body) => {
     const r = await fetch(`http://127.0.0.1:${port}${p}`, {
       method,
