@@ -23,6 +23,11 @@ if (cmd === 'repo') out(s.repo);
 else if (cmd === 'label') out('');
 else if (cmd === 'api' && sub === 'graphql') {
   // The loop's one query per tick (src/snapshot.ts): answers the issues page and every c<n>/p<n> alias in the query.
+  // `failing`: what gh says when it can't read the repo (signed out, no network), until a test clears it.
+  if (s.failing) {
+    process.stderr.write(`${s.failing}\n`);
+    process.exit(1);
+  }
   if (s.rateLimited > 0) {
     s.rateLimited--;
     save();

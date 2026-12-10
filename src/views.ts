@@ -6,7 +6,7 @@ import { ROOT, cfg } from './config.js';
 import { agents, busy, readEvidence, waiting } from './crew.js';
 import { auto, live, state, today } from './state.js';
 import { epics, issues } from './github.js';
-import { inboxCards } from './loop.js';
+import { inboxCards, loadError, loaded } from './loop.js';
 import { nextAllowed } from './snapshot.js';
 import { parseSpec, type QaCase, type Task } from './spec.js';
 import { specPath } from './pipeline.js';
@@ -80,6 +80,9 @@ export function boardView() {
     budget: cfg.dailyBudgetUsd,
     // GitHub asked the loop to slow down: when it reads again (null: it reads every tick).
     githubWaitsUntil: nextAllowed > Date.now() ? nextAllowed : null,
+    // Why GitHub couldn't be read (null when it could), and whether it ever was since the start.
+    loadError,
+    loaded,
     columns: COLUMNS,
     crew: CREW.map((name) => {
       const n = busy[name];

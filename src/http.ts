@@ -11,7 +11,7 @@ import { boardView, cardView } from './views.js';
 import { runAgent } from './runner.js';
 import { drive, driving } from './pipeline.js';
 import { epics } from './github.js';
-import { tick } from './loop.js';
+import { loadError, read, tick } from './loop.js';
 
 export const HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`]);
 export const json = (res: http.ServerResponse, code: number, body: unknown) => {
@@ -102,6 +102,13 @@ export const routes: Record<string, Handler> = {
     json(res, 200, { auto });
     broadcast({ type: 'board' });
     if (auto) void tick();
+  },
+  // Try GitHub again now, from the board's "Try again" (the loop also tries on every tick).
+  'POST /api/refresh': async (req, res) => {
+    await read();
+    if (loadError) json(res, 502, { error: 'GitHub still didn’t answer.', loadError });
+    else json(res, 200, { ok: true });
+    broadcast({ type: 'board' });
   },
   'POST /api/order': async (req, res) => {
     const { order } = await readBody(req);
