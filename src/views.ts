@@ -11,7 +11,8 @@ import { lastTable, triaging } from './triage.js';
 import { triageOf, untriaged } from './rating.js';
 import { nextAllowed } from './snapshot.js';
 import { parseSpec, type QaCase, type Task } from './spec.js';
-import { publishCommandFor, specPath } from './pipeline.js';
+import { driving, publishCommandFor, specPath } from './pipeline.js';
+import { liveRefusal } from './journey.js';
 import { resumeCommand } from './stops.js';
 import { inFlight, waitLine } from './concurrency.js';
 
@@ -236,6 +237,20 @@ export function cardView(n: number) {
     publishCommand: publishCommandFor(c),
     evidenceUrl: c.evidenceUrl ?? null,
     journey: c.journey ?? null,
+    // EVD-05: whether the owner can start a live run now, and why not; the cap; the last one.
+    live: c.journey
+      ? {
+          configured: !!cfg.live,
+          maxUsd: cfg.live?.maxUsd ?? null,
+          refusal: liveRefusal({
+            journey: c.journey,
+            stage: c.stage,
+            configured: !!cfg.live,
+            busy: live.has(n) || driving.has(n),
+          }),
+          last: c.journey.live ?? null,
+        }
+      : null,
     review: c.review || '',
     verified: c.verified || '',
     lastAgent: c.lastAgent || null,

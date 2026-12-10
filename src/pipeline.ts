@@ -33,7 +33,7 @@ import { splitQuestion } from './slicing.js';
 import { decidable } from './policy.js';
 import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
-import { describeStack, isStack, startStack, type Running } from './devstack.js';
+import { describeStack, isStack, startStack, type DevServer, type Running } from './devstack.js';
 import { agentEnv } from './limits.js';
 import { runWorkflow } from './workflows.js';
 import { describeResults, workflowsFor } from './handoffs.js';
@@ -56,6 +56,7 @@ import {
   fixIssue,
   journeyPrompt,
   journeyQuestions,
+  liveNote,
   unproved,
   type JourneyCase,
   type StoryProof,
@@ -218,9 +219,8 @@ const publishLine = (c: Card) => {
     : '';
 };
 // The evidence page as one file that opens without the board: the record and its screenshots inside it.
-function writeStaticPage(c: Card, record: Record<string, unknown>) {
+function writeStaticPage(c: Card, record: Record<string, unknown>, dir = evidenceDir(c.number)) {
   try {
-    const dir = evidenceDir(c.number);
     const type: Record<string, string> = {
       png: 'image/png',
       jpg: 'image/jpeg',
@@ -277,18 +277,32 @@ async function reportRules(c: Card, said: RuleNote[] = []) {
  * ready before the Verifier starts, and stopped by the caller afterwards whatever happens. A plain command is still the
  * Verifier's to start. Null after a stop when the stack would not start.
  */
-async function devFor(c: Card): Promise<{ stack: Running | null; dev: string } | null> {
-  if (!isStack(cfg.devServer))
+interface DevOptions {
+  server?: DevServer;
+  env?: Record<string, string>;
+  /** A live run reports a stack that would not start instead of stopping the card (it is not in a stage). */
+  report?: (why: string) => void;
+  capUsd?: number;
+}
+async function devFor(
+  c: Card,
+  { server = cfg.devServer, env = stackEnv(), report }: DevOptions = {},
+): Promise<{ stack: Running | null; dev: string } | null> {
+  if (!isStack(server))
     return {
       stack: null,
-      dev: `Dev server: ${typeof cfg.devServer === 'string' && cfg.devServer ? cfg.devServer : 'none'}`,
+      dev: `Dev server: ${typeof server === 'string' && server ? server : 'none'}`,
     };
   emit(c.number, { kind: 'progress', text: 'starting the dev stack' });
   try {
-    const stack = await startStack(cfg.devServer, c.worktree, stackEnv());
+    const stack = await startStack(server, c.worktree, env);
     return { stack, dev: describeStack(stack) };
   } catch (e) {
     record('factory', 'The dev stack did not start.', { card: c.number, kind: 'error' });
+    if (report) {
+      report(errText(e));
+      return null;
+    }
     c.stackFailed = true;
     await stop(c, 'dev stack did not start', [
       {
@@ -300,18 +314,18 @@ async function devFor(c: Card): Promise<{ stack: Running | null; dev: string } |
   }
 }
 /** A Verifier session with the dev stack up, asked once more if its answer has no cases. */
-async function verifierRun(c: Card, prompt: string): Promise<Answer | null | undefined> {
-  const started = await devFor(c);
+async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise<Answer | null | undefined> {
+  const started = await devFor(c, o);
   if (!started) return undefined;
   try {
-    const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}`);
+    const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}`, { capUsd: o.capUsd });
     if (r && !r.cases?.length)
       return (
         (await runAgent(
           c,
           'verifier',
           'Your answer had no `cases`. Send the same answer again with every case you ran in `cases`, and what the run used in `ran`.',
-          { resume: c.sessions.verifier },
+          { resume: c.sessions.verifier, capUsd: o.capUsd },
         )) || r
       );
     return r;
@@ -335,6 +349,80 @@ function storyProof(n: number): StoryProof {
     spec: card ? specPath(card) : 'none from this factory',
     unproved: unproved(proof?.cases ?? []),
   };
+}
+/** A journey's evidence record: no single spec, so it names the journey and its stories (docs/format/evidence.md). */
+function journeyRecord(c: Card, r: Answer, live = false): Record<string, unknown> {
+  const j = c.journey;
+  const { spec, ...rest } = evidenceRecord(c, r, '');
+  return {
+    ...rest,
+    kind: 'journey',
+    ...(live ? { live: true } : {}),
+    journey: j?.journey ?? '',
+    stories: j?.stories ?? [],
+    pr: null,
+    round: Math.max((j?.runs ?? 1) - 1, 0),
+    ...(spec ? { spec } : {}),
+  };
+}
+/**
+ * A live run (EVD-05): the feature's journey once against real providers, with factory.json `live`'s dev stack and its
+ * cap on the session. Started only from the board by the owner (POST /api/live), never by Auto; the card stays in Done.
+ */
+export async function liveRun(c: Card): Promise<void> {
+  const j = c.journey;
+  const live = cfg.live;
+  if (!j || !live || driving.has(c.number)) return;
+  driving.add(c.number);
+  const dir = path.join(evidenceDir(c.number), 'live');
+  const spentBefore = c.cost;
+  const end = async (status: string, summary: string, table = '') => {
+    j.live = { at: new Date().toISOString(), status, cost: c.cost - spentBefore, summary };
+    save();
+    await commentOnce(
+      c.number,
+      `live:${j.live.at}`,
+      `Factory · live run · ${status}\n\n${summary} The session cost $${j.live.cost.toFixed(2)} of its $${live.maxUsd.toFixed(2)} cap; the providers' own bills are on top.${table ? `\n\n${table}` : ''}`,
+    );
+  };
+  try {
+    j.liveFor = j.runs;
+    save();
+    await ensureBaseWorktree(c);
+    const env = { ...stackEnv() };
+    for (const k of live.env ?? []) if (process.env[k] !== undefined) env[k] = process.env[k] ?? '';
+    let failed = '';
+    const prompt = `${journeyPrompt({
+      repo: cfg.repo,
+      base: cfg.base,
+      feature: { number: c.number, title: c.title, journey: j.journey, stories: j.stories },
+      stories: j.stories.map(storyProof),
+      checks: 'none: a live run proves the journey in the browser only',
+      folder: dir,
+      run: j.runs,
+    })}\n\n${liveNote(live.maxUsd)}`;
+    fs.mkdirSync(dir, { recursive: true });
+    const r = await verifierRun(c, prompt, {
+      server: live.devServer,
+      env,
+      capUsd: live.maxUsd,
+      report: (why) => (failed = why),
+    });
+    if (failed) return await end('did not start', `The live stack did not start: ${failed.split('\n')[0] ?? ''}`);
+    if (!r) return await end('stopped', 'The live run stopped before it answered, at its cap or on a pause.');
+    const proof = journeyRecord(c, r, true);
+    fs.writeFileSync(path.join(dir, 'evidence.json'), JSON.stringify(proof, null, 2));
+    writeStaticPage(c, proof, dir);
+    record('verifier', `Ran the journey live: ${String(proof.score)}.`, { card: c.number });
+    await end(r.status === 'pass' ? 'passed' : 'failed', r.summary, r.evidence || '');
+  } catch (e) {
+    c.error = errText(e).slice(0, 2000);
+    save();
+  } finally {
+    driving.delete(c.number);
+    await dropWorktree(c);
+    broadcast({ type: 'board' });
+  }
 }
 /** The owner's choice for each failing case: fix cards opened (once each, saved as they are made) or accepted. */
 async function settleJourney(c: Card, pick: number[]) {
@@ -612,16 +700,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (!r) return;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
-    // A journey has no single spec: the record names the journey and its stories instead (docs/format/evidence.md).
-    const proof: Record<string, unknown> = {
-      ...evidenceRecord(c, r, ''),
-      kind: 'journey',
-      journey: j.journey,
-      stories: j.stories,
-      pr: null,
-      round: j.runs - 1,
-    };
-    delete proof.spec;
+    const proof = journeyRecord(c, r);
     fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(proof, null, 2));
     writeStaticPage(c, proof);
     const failed = failingOf((r.cases ?? []) as JourneyCase[]);

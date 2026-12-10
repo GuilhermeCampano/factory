@@ -169,3 +169,50 @@ test('a feature with a story still open gets no journey card', async (t) => {
     undefined,
   );
 });
+
+// EVD-05: a live run is the journey once more against real providers, only when the owner starts it, within its cap.
+const { liveRefusal, liveNote } = await import('../dist/journey.js');
+
+test('a live run starts only for a settled journey, with live set up, once per journey run', () => {
+  const ok = { journey: { runs: 1 }, stage: 'done', configured: true, busy: false };
+  assert.equal(liveRefusal(ok), null);
+  assert.match(liveRefusal({ ...ok, journey: undefined }), /journey card/);
+  assert.match(liveRefusal({ ...ok, configured: false }), /add `live`/);
+  assert.match(liveRefusal({ ...ok, busy: true }), /wait for it/);
+  assert.match(liveRefusal({ ...ok, stage: 'journey' }), /journey runs first/);
+  assert.match(liveRefusal({ ...ok, journey: { runs: 1, liveFor: 1 } }), /already had its live run/);
+  assert.equal(liveRefusal({ ...ok, journey: { runs: 2, liveFor: 1 } }), null);
+  assert.match(liveNote(0.5), /real providers.*\$0\.50\.$/);
+});
+
+test('the owner starts a live run: one capped session, its result on the feature issue; Auto never starts one', async (t) => {
+  const f = await factory(
+    { verifier: [answer('pass', 'pass'), answer('pass', 'pass')] },
+    { issues, config: { live: { devServer: 'npm run dev:live', maxUsd: 0.5 } } },
+  );
+  t.after(f.close);
+  await f.api('POST', '/api/auto', { on: true });
+  await f.until('done', 5);
+  // Auto carries on, but a live run is the owner's to start: still one Verifier session after another tick.
+  await f.api('POST', '/api/auto', { on: false });
+  await f.api('POST', '/api/auto', { on: true });
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(f.sessions().filter((s) => s.agent === 'verifier').length, 1);
+  assert.equal((await f.card(5)).live.refusal, null);
+
+  assert.deepEqual(await f.api('POST', '/api/live?n=5', {}), { ok: true });
+  await f.eventually(() => f.comments(5).some((b) => b.startsWith('Factory · live run · passed')), 30000);
+  const runs = f.sessions().filter((s) => s.agent === 'verifier');
+  assert.equal(runs.length, 2);
+  assert.match(runs[1].prompt, /Live run: the dev stack below runs on real providers/);
+  assert.match(runs[1].prompt, /Dev server: npm run dev:live/);
+  assert.equal(runs[1].maxBudgetUsd, 0.5);
+  const ev = JSON.parse(fs.readFileSync(path.join(f.proj, '.factory/evidence/5/live/evidence.json'), 'utf8'));
+  assert.equal(ev.live, true);
+  assert.equal(ev.kind, 'journey');
+  // Once per journey run: a second one is refused.
+  const again = await f.api('POST', '/api/live?n=5', {});
+  assert.match(again.error, /already had its live run/);
+  assert.equal((await f.card(5)).live.last.status, 'passed');
+  await f.api('POST', '/api/auto', { on: false });
+});
