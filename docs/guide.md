@@ -134,11 +134,11 @@ The skills adapt ideas from [BMAD Method](https://github.com/bmad-code-org/BMAD-
 
 ## Checking the artifacts
 
-Every file the factory writes or reads has a format: a versioned frontmatter, its sections and a JSON Schema ([Artifact formats](format/README.md)). `factory validate` checks them:
+Every file the factory writes or reads has a format: a versioned frontmatter, its sections and a JSON Schema ([Artifact formats](format/README.md)). `factory validate` checks them, and checks `factory.json` against `schemas/factory.schema.json` (the same check the server makes when it starts and Settings makes before it saves):
 
 ```sh
-factory validate                     # every artifact where the formats put them
-factory validate docs/specs          # a folder, or single files
+factory validate                     # factory.json and every artifact where the formats put them
+factory validate docs/specs          # a folder, or single files (factory.json only when named)
 factory validate --skip-old          # leave files from before v1 for `factory migrate`
 factory validate --json              # the results as JSON
 ```

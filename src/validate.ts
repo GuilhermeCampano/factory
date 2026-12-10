@@ -4,10 +4,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkText, readFrontmatter, type Kind, type Problem } from './format.js';
+import { configProblems } from './settings.js';
 
 export interface Result {
   file: string; // relative to the repo
-  kind: Kind | null;
+  kind: Kind | 'config' | null;
   problems: Problem[];
 }
 
@@ -100,10 +101,43 @@ export function validateFiles(root: string, files: string[], opts: { skipOld?: b
   return results;
 }
 
+/** The line of `"key"` for the last key of a JSON path (`deploy.targets.0.health`), searched in order. */
+function lineOfPath(text: string, keys: string[]): number {
+  let at = 0;
+  for (const k of keys) {
+    if (/^\d+$/.test(k)) continue;
+    const i = text.indexOf(`"${k}"`, at);
+    if (i < 0) break;
+    at = i;
+  }
+  return text.slice(0, at).split('\n').length;
+}
+
+/** factory.json against schemas/factory.schema.json, as the server reads it at start. */
+export function validateConfig(root: string, file = 'factory.json'): Result {
+  const text = fs.readFileSync(path.join(root, file), 'utf8');
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    return { file, kind: 'config', problems: [{ line: 1, rule: 'config/json', message: (e as Error).message }] };
+  }
+  const problems = configProblems(data).map((m) => {
+    // "factory.json deploy.targets.0.envs: must NOT have fewer than 1 items" or "factory.json: unknown field “x”"
+    const [, where = '', message = m] = /^factory\.json(?: ([^:]+))?: (.*)$/.exec(m) ?? [];
+    const unknown = /unknown field “([^”]+)”/.exec(message)?.[1];
+    const keys = [...(where ? where.split('.') : []), ...(unknown ? [unknown] : [])];
+    return { line: lineOfPath(text, keys), rule: 'config/schema', message: where ? `${where}: ${message}` : message };
+  });
+  return { file, kind: 'config', problems };
+}
+
 const USAGE = `Usage: factory validate [--json] [--skip-old] [path ...]
 
-Checks factory artifacts (specs, epics, product docs, evidence) against their formats.
-With no path: every artifact where the formats put them in this repo. A folder takes its .md and evidence.json files.
+Checks factory artifacts (specs, epics, product docs, evidence) against their formats, and factory.json
+against schemas/factory.schema.json.
+With no path: factory.json and every artifact where the formats put them in this repo. A folder takes its .md and
+evidence.json files; factory.json is checked when it is named.
 
   --json      print the results as JSON
   --skip-old  skip files from before v1 (no frontmatter or no \`format\`): they wait for \`factory migrate\`
@@ -130,7 +164,20 @@ export function validate(
   } catch (e) {
     return { out: [], err: [`factory validate: ${(e as Error).message}`], code: 2 };
   }
-  const results = validateFiles(root, files, { skipOld: flags.has('--skip-old') });
+  const isConfig = (f: string) => path.basename(f) === 'factory.json';
+  const config = args.length
+    ? files.filter(isConfig)
+    : fs.existsSync(path.join(root, 'factory.json'))
+      ? ['factory.json']
+      : [];
+  const results = [
+    ...config.map((f) => validateConfig(root, f)),
+    ...validateFiles(
+      root,
+      files.filter((f) => !isConfig(f)),
+      { skipOld: flags.has('--skip-old') },
+    ),
+  ];
   const bad = results.filter((r) => r.problems.length);
   const count = bad.reduce((n, r) => n + r.problems.length, 0);
   const out: string[] = [];
