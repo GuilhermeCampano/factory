@@ -163,7 +163,7 @@ test('the header, the Menu and the keys reach every page', async ({ page }, info
     await expect(page.locator('#page .phead h2')).toHaveText('Deploy');
     await expect(page.locator('header nav.menu [aria-current="page"]')).toHaveText('Deploy');
     await page.keyboard.press('2');
-    await expect(page.locator('#page h2')).toHaveText('Epics');
+    await expect(page.locator('#page .phead h2')).toHaveText('Epics'); // the Deploy page has two h2s until Epics lands
     await page.keyboard.press('?');
     await expect(page.locator('#side')).toContainText('Shortcuts');
     await page.keyboard.press('Escape');
