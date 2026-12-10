@@ -77,7 +77,8 @@ function trusted(i: SnapshotIssue, labels: string[]): boolean {
   return labelledByOwner(i);
 }
 
-export const PRIORITY = /^(?:priority[\s:/-]*)?p([0-3])$/i;
+export { PRIORITY } from './rating.js';
+import { PRIORITY } from './rating.js';
 export let issues: Item[] = [];
 export let epics: Epic[] = [];
 export let features: Feature[] = [];

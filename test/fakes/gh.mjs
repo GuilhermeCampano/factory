@@ -108,7 +108,8 @@ else if (cmd === 'issue' && sub === 'comment') {
   save();
 } else if (cmd === 'issue' && sub === 'edit') {
   const i = issue();
-  if (a.includes('--add-label')) i.labels = [...new Set([...i.labels, opt('--add-label')])];
+  const added = a.flatMap((x, k) => (x === '--add-label' ? [a[k + 1]] : []));
+  if (added.length) i.labels = [...new Set([...i.labels, ...added])];
   if (a.includes('--remove-label')) i.labels = i.labels.filter((l) => l !== opt('--remove-label'));
   save();
 } else if (cmd === 'issue' && sub === 'view') out({ comments: issue().comments });

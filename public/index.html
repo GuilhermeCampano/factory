@@ -636,6 +636,21 @@
         font-size: 16px;
         font-weight: 800;
       }
+      .triagebar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 12px 16px;
+      }
+      .tchip {
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: var(--well);
+        color: var(--sub);
+        font-size: 11px;
+        font-weight: 800;
+      }
       .colhint {
         margin: 0 0 12px 16px;
         font-size: 14px;
@@ -658,8 +673,9 @@
       }
       .ctop {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 6px;
+        gap: 4px 6px;
         min-height: 28px;
         margin-right: -12px;
       }
@@ -3856,6 +3872,8 @@
               who ? av(who, 's') : null,
               c.code ? h('span', { class: 'ticket', title: `#${c.number}` }, c.code) : h('strong', {}, `#${c.number}`),
               c.priority ? h('span', {}, c.priority) : null,
+              c.column === 'Inbox' && c.size ? h('span', { class: 'tchip', title: `Size ${c.size}` }, c.size) : null,
+              c.column === 'Inbox' && c.type ? h('span', { class: 'tchip' }, c.type) : null,
               tab ? h('span', { class: `tabc num ${tab[1]}` }, tab[0]) : null,
             ),
             h('strong', { class: 'ctitle' }, c.title),
@@ -4330,6 +4348,7 @@
                 cards.length ? h('strong', { class: 'soft2' }, cards.length) : null,
               ),
               h('p', { class: 'soft2 colhint' }, h('span', { class: 'colname' }, `${name}: `), HINT[name]),
+              name === 'Inbox' ? triageBar() : null,
               list,
               st && st !== 'you' ? stationAgent(st) : null,
               name !== board.columns.at(-1) ? h('p', { class: 'soft2 swipehint' }, 'Swipe for the next station') : null,
@@ -4340,6 +4359,35 @@
         if (had?.startsWith('nav-')) $(had)?.focus({ preventScroll: true });
         paintKeys();
         setCur(cur);
+      }
+
+      // Triage: the Planner rates every Inbox card that lacks a priority, size or type, in one session.
+      function triageBar() {
+        const t = board.triage;
+        if (!t || (!t.running && !t.untriaged)) return null;
+        return h(
+          'p',
+          { class: 'triagebar sub', id: 'triagebar' },
+          t.running
+            ? [h('span', { class: 'dot pulse' }), ' The planner is rating the Inbox…']
+            : [
+                `${plural(t.untriaged, 'card')} without a priority, size or type. `,
+                h(
+                  'button',
+                  {
+                    class: 'btn two small',
+                    type: 'button',
+                    onclick: async (e) => {
+                      e.currentTarget.disabled = true;
+                      const r = await api('/api/triage', {}).catch(() => null);
+                      if (r?.error) flash(r.error);
+                      else if (r) flash(`Triaged ${plural(r.rows.length, 'card')}. Drag a card to overrule it.`);
+                    },
+                  },
+                  'Triage',
+                ),
+              ],
+        );
       }
 
       // ---------- one cursor, and the help line that says what it is on ----------

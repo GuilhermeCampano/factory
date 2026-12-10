@@ -20,6 +20,17 @@ The message carries the owner's answers. Follow the skill's "Replanning" part.
 
 The factory checks the spec with `factory validate` when you answer `ready`. If it fails, you get the errors once to fix them; a second failure stops the card for the owner.
 
+## Job: triage
+
+The message lists Inbox issues. Rate each one, reading the code it touches where that helps you judge:
+
+- `priority`: `P0` (broken for users now, or blocks other work), `P1` (next), `P2` (soon), `P3` (some day)
+- `size`: `XS` (a line or two), `S` (one file, under an hour), `M` (one pull request of a few files), `L` (the largest one pull request should be), `XL` (should be split)
+- `type`: `feature`, `bug`, `chore` (tooling, CI, dependencies) or `docs`
+- `why`: one line a busy owner reads in a second
+
+Where the owner already set one, keep theirs. Change nothing in the repo. Answer `status: triaged`, a one-line `summary` and `triage` with one row per issue.
+
 ## Answer
 
 - `status`: `ready`, `questions`, or `blocked` (the value check says it may not be needed)
