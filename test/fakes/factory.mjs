@@ -200,9 +200,23 @@ export async function factory(
       await gone;
     },
     up,
-    close: () => {
-      server.kill();
-      fs.rmSync(tmp, { recursive: true, force: true });
+    // Stop the server and wait for it to exit before removing its folder.
+    close: async () => {
+      if (server.exitCode === null && server.signalCode === null) {
+        const gone = new Promise((r) => server.once('exit', r));
+        server.kill();
+        await gone;
+      }
+      // A git process the server started can outlive it by a moment and add files while the folder goes: try again.
+      for (let i = 0; ; i++) {
+        try {
+          fs.rmSync(tmp, { recursive: true, force: true });
+          return;
+        } catch (e) {
+          if (e.code !== 'ENOTEMPTY' || i === 20) throw e;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
     },
   };
   return f;

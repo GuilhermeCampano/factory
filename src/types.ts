@@ -24,6 +24,13 @@ export interface Config {
   owners: string[];
   /** Each agent's model and effort, where they differ from agents/<name>.md (the board's Settings → Crew). */
   crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel }>>;
+  /** What the Planner reads as the repo's truth, highest precedence first (src/context.ts). Unset: the defaults. */
+  context?: { path: string; for?: string; archive?: boolean }[];
+  /** Where the product docs live, from the repo root (defaults under docs/product/). */
+  prd?: string;
+  design?: string;
+  experience?: string;
+  architecture?: string;
 }
 /** An open issue as `gh issue list --json` gives it. */
 export interface GhIssue {

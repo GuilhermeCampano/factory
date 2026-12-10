@@ -24,6 +24,7 @@ import {
 } from './history.js';
 
 import { tick } from './loop.js';
+import { contextBlock, defaultSources } from './context.js';
 import { record, type Who } from './activity.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
@@ -105,12 +106,22 @@ export function specProblems(c: Card): string {
   return problems.map((p) => `${specPath(c)}:${p.line}: ${p.rule}: ${p.message}`).join('\n');
 }
 
+// The repo's truth for the Planner, from `context` in factory.json, as it stands in the card's worktree.
+function sourcesFor(c: Card): string {
+  const product = { prd: cfg.prd, design: cfg.design, experience: cfg.experience, architecture: cfg.architecture };
+  const sources =
+    cfg.context ??
+    defaultSources(Object.fromEntries(Object.entries(product).filter(([, v]) => v)) as Record<string, string>);
+  const block = contextBlock(sources, (p) => fs.existsSync(path.join(c.worktree, p)));
+  return block ? `\n\n${block}` : '';
+}
+
 export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   async plan(c) {
     await ensureWorktree(c);
     const prompt = c.answer
       ? `${ctx(c)} Job: replan. The owner answered:\n\n${c.answer}`
-      : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.`;
+      : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.${sourcesFor(c)}`;
     let r = await runAgent(c, 'planner', prompt, { resume: c.answer ? c.sessions.planner : undefined });
     c.answer = null;
     if (!r) return;
