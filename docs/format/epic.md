@@ -28,8 +28,14 @@ steps wrote. The board shows it as the epic's page.
 | `## Idea` | yes | the owner's own words, unedited |
 | `## Steps` | yes | a table: step, status (`done`, `current`, `next`, `skipped`, `stale`), artifact link, one line on the outcome |
 | `## Decisions` | yes | numbered `D<n>`, newest last: the question, the answer, who answered (owner, or recommended and accepted) |
-| `## Stories` | from the stories step | a table: code, issue, title, requirements served (`FR-<n>`), depends on |
+| `## Stories` | from the stories step | a table: code, issue, title, layer (`ui`, `api`, `data`, `infra` or `docs`), requirements served (`FR-<n>`), depends on |
 | `## Open questions` | yes | what is still undecided; `None.` when empty |
+
+Before the hand-off, `factory ready <slug>` checks the epic is ready: every step before the stories is done or skipped
+with its reason, every `FR` the epic added to the PRD is served by a story and every story serves one, every `ui`
+story is named by a screen's `Stories:` line in EXPERIENCE (once the UX step has run), the architecture doc has a
+decision record for the epic (once the architecture step has run), and no question is open. It lists each gap and
+exits 1, or exits 0.
 
 A step that does not apply is `skipped` with its reason in the outcome column, such as "no screens change". A step
 rerun with `--step` marks the steps after it `stale` until they run again.
@@ -73,13 +79,13 @@ Sellers get paid on time, and a shop with two owners stops splitting payouts by 
 
 ## Stories
 
-| Code | Issue | Title | Serves | Depends on |
-| --- | --- | --- | --- | --- |
-| PAY-01 | #19 | Card charge | FR-14 | |
-| PAY-02 | #20 | Refunds | FR-15, FR-16 | PAY-01 |
-| PAY-03 | #21 | Payout schedule | FR-17 | PAY-01 |
-| PAY-04 | #22 | Split payouts | FR-18 | PAY-03 |
-| PAY-05 | #23 | Payout emails | FR-19 | PAY-04 |
+| Code | Issue | Title | Layer | Serves | Depends on |
+| --- | --- | --- | --- | --- | --- |
+| PAY-01 | #19 | Card charge | ui | FR-14 | |
+| PAY-02 | #20 | Refunds | ui | FR-15, FR-16 | PAY-01 |
+| PAY-03 | #21 | Payout schedule | ui | FR-17 | PAY-01 |
+| PAY-04 | #22 | Split payouts | ui | FR-18 | PAY-03 |
+| PAY-05 | #23 | Payout emails | ui | FR-19 | PAY-04 |
 
 ## Open questions
 

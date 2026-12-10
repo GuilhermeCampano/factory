@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Added
 
+- `factory ready <slug>`: the readiness check before an epic's hand-off. Every requirement the epic added is served by a story, every UI story has a screen, the epic's architecture decisions are recorded, no step is open or stale and no question is undecided; it lists each gap. The epic's stories table gains a `Layer` column (`ui`, `api`, `data`, `infra`, `docs`).
 - `docs/format/`: the reference for every artifact the factory reads or writes (epic, forge brief, PRD, DESIGN, EXPERIENCE, architecture, spec, evidence, retro, deferred work), each with its frontmatter, its sections and a full example. Each format is versioned (`format: factory/<kind>@1`).
 - JSON Schemas for every artifact in `schemas/`, and `src/format.ts`, which checks a file against its schema and names the line and rule of each problem. The Planner now writes the spec's frontmatter (`status`, `baseline`, `review_round`, `impact`), and the board reads the impact from it.
 - `factory validate [path ...]` checks the repo's artifacts against their formats and prints `file:line: rule: message` for each problem (exit 1), with GitHub Actions annotations, `--json` and `--skip-old`.
