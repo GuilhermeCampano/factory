@@ -46,7 +46,7 @@ export function stopPush(
   };
 }
 
-/** The push for a hand-off: the PR is ready for the owner to merge. */
+/** The push for a hand-off, sent once CI passed on the PR's latest commit: it is the owner's to merge. */
 export function handoffPush(
   c: { number: number; code?: string; title: string },
   pr: number,
@@ -56,7 +56,7 @@ export function handoffPush(
   return {
     key: `handoff:${String(pr)}:${String(round)}`,
     title: short(`${label(c)}: ready to merge`, 120),
-    body: `PR #${String(pr)} is reviewed and verified. Read the walkthrough and merge it when CI is green.`,
+    body: `PR #${String(pr)} is reviewed, verified and green on CI. Read the walkthrough and merge it.`,
     click: prUrl,
     tags: ['rocket'],
     priority: 'default',

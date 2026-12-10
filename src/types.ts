@@ -263,6 +263,8 @@ export interface Card {
   diff?: { added: number; removed: number; files: number };
   checks?: Check[];
   ci?: 'failing' | 'passing' | 'pending';
+  /** The PR conflicts with the base branch (GitHub's mergeable state). */
+  conflicting?: boolean;
   doneAt?: number;
 }
 export interface State {

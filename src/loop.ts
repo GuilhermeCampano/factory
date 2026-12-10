@@ -2,7 +2,9 @@
 import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
 import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout } from './pipeline.js';
-import { ciKey, ciProblems } from './cifix.js';
+import { ciKey, ciProblems, ciState, mergeReady } from './cifix.js';
+import { handoffPush } from './notify.js';
+import { push } from './push.js';
 import { answerStop } from './stops.js';
 import { move } from './transitions.js';
 import { auto, broadcast, card, emit, overBudget, save, state } from './state.js';
@@ -151,8 +153,14 @@ export function journeysDue(open: Set<number>) {
   }
 }
 export let ticking = false;
-export async function tick() {
-  if (ticking) return;
+// A tick asked for while one runs (Auto turned on, a webhook) reads GitHub again once that one ends: the running one may
+// have read before the change, and dropping the ask left it unseen until the next interval.
+let again = false;
+export async function tick(): Promise<void> {
+  if (ticking) {
+    again = true;
+    return;
+  }
   ticking = true;
   try {
     const snap = await read();
@@ -188,12 +196,12 @@ export async function tick() {
           status: (k.conclusion || k.state || '').toLowerCase() || 'pending',
           url: k.detailsUrl || k.targetUrl || '',
         }));
-        const statuses = c.checks.map((k) => k.status.toUpperCase());
-        c.ci = statuses.some((k) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT'].includes(k))
-          ? 'failing'
-          : statuses.every((k) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(k))
-            ? 'passing'
-            : 'pending';
+        // Passing only on proof: the latest commit's checks all green, the required ones among them (src/cifix.ts).
+        c.ci = ciState(pr.checks, cfg.requiredChecks);
+        c.conflicting = pr.mergeable === 'CONFLICTING';
+        // The phone hears "ready to merge" once CI is green on the handed-over PR, not at hand-off (sent once a round).
+        if (c.stage === 'merge' && pr.state === 'OPEN' && mergeReady(c.ci, pr.mergeable))
+          void push(handoffPush(c, c.pr ?? 0, `https://github.com/${cfg.repo}/pull/${String(c.pr)}`, c.fixRounds));
         // Handed over but red or conflicting: back to the Builder, once per head (src/cifix.ts). Only while Auto is on,
         // as for any other agent work the owner didn't start.
         const problems = ciProblems(pr, cfg.requiredChecks, cfg.base);
@@ -243,5 +251,9 @@ export async function tick() {
     console.error('tick:', errText(e));
   } finally {
     ticking = false;
+    if (again) {
+      again = false;
+      void tick();
+    }
   }
 }

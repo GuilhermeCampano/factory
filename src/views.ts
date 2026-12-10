@@ -15,6 +15,7 @@ import { driving, publishCommandFor, specPath } from './pipeline.js';
 import { liveRefusal } from './journey.js';
 import { resumeCommand } from './stops.js';
 import { inFlight, waitLine } from './concurrency.js';
+import { mergeReady } from './cifix.js';
 import { turnDeploys } from './deployer.js';
 import { turnWatch } from './watcher.js';
 
@@ -100,6 +101,9 @@ export function summary(i: Item) {
     pr: c?.pr || null,
     sliceIssues: c?.sliceIssues || [],
     ci: c?.ci || null,
+    conflicting: !!c?.conflicting,
+    // On the owner's desk to merge only once CI passed on the latest commit and the branch merges cleanly.
+    ready: c?.stage === 'merge' && mergeReady(c.ci, c.conflicting ? 'CONFLICTING' : undefined),
     checks: c?.checks || [],
     impact: c?.impact || null,
     cost: c?.cost || 0,
