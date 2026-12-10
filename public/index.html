@@ -9018,18 +9018,11 @@
       function paintNav() {
         const hsh = location.hash,
           menu = document.querySelector('.menu');
-        const at =
-          /^#\/(turn|keys)/.test(hsh) && !pageKey
-            ? ''
-            : /^#\/settings/.test(hsh) || pageKey?.startsWith('#/settings')
-              ? ''
-              : /^#\/epic/.test(hsh) || pageKey?.startsWith('#/epic')
-                ? 'epics'
-                : /^#\/activity/.test(hsh) || pageKey?.startsWith('#/activity')
-                  ? 'activity'
-                  : /^#\/deploy/.test(hsh) || pageKey?.startsWith('#/deploy')
-                    ? 'deploy'
-                    : 'board';
+        // The address wins over the page under a side menu: pageKey may still name the page you are leaving.
+        const PAGE = /^#\/(settings|epic|activity|deploy)/;
+        const k =
+          hsh.match(PAGE)?.[1] || (/^#\/(turn|keys)/.test(hsh) && !pageKey ? 'none' : pageKey?.match(PAGE)?.[1]);
+        const at = { settings: '', none: '', epic: 'epics', activity: 'activity', deploy: 'deploy' }[k] ?? 'board';
         const on = menu.querySelector(`[data-nav="${at}"]`);
         menu
           .querySelectorAll('a')
