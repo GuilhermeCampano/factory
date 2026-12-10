@@ -7,6 +7,8 @@ import { cfg, sh } from './config.js';
 // ---------- GitHub ----------
 export const gh = (...args: string[]) => sh('gh', args);
 export const repo = ['--repo', cfg.repo];
+/** An owner changed a story's plan while its card was in flight (src/change.ts). */
+export const CHANGE_LABEL = 'factory:change';
 export const comment = (n: number, body: string) => gh('issue', 'comment', String(n), ...repo, '--body', body);
 /**
  * Posts a comment once: the body carries a hidden marker made from `key`, and a comment that already has it is not
@@ -49,6 +51,17 @@ export async function ensureLabels() {
     '--description',
     'Split into smaller stories: its sub-issues',
   ).catch(() => {});
+  // The change step (`factory idea <slug> --change`) put a story in flight on a new plan: its card stops.
+  await gh(
+    'label',
+    'create',
+    CHANGE_LABEL,
+    ...repo,
+    '--color',
+    'FBCA04',
+    '--description',
+    'Its plan changed while it was being built: the card stops',
+  ).catch(() => {});
   // A feature groups stories that only make sense together; like an epic, it is never a card.
   await gh(
     'label',
@@ -88,6 +101,16 @@ function trusted(i: SnapshotIssue, labels: string[]): boolean {
   return labelledByOwner(i);
 }
 
+/**
+ * The change an owner made to the story's plan while its card was in flight (the change step's `Spec changed:` line),
+ * once an owner gave the issue `factory:change`. Anyone else's label is ignored: it would stop the owner's card.
+ */
+function specChanged(i: SnapshotIssue, labels: string[]): string | undefined {
+  if (!labels.includes(CHANGE_LABEL)) return undefined;
+  if (!isOwner(i.labelled.findLast((e) => e.label === CHANGE_LABEL)?.actor)) return undefined;
+  return [...(i.body || '').matchAll(/^\s*Spec changed:\s*(.+?)\s*$/gim)].pop()?.[1] || 'the plan changed';
+}
+
 export { PRIORITY } from './rating.js';
 import { PRIORITY } from './rating.js';
 export let issues: Item[] = [];
@@ -116,6 +139,7 @@ export function refreshIssues(snap: Snapshot) {
       waitsFor: deps.filter((d) => open.has(d)),
       dependsOn: deps,
       trusted: trusted(i, labels),
+      specChanged: specChanged(i, labels),
     };
   });
   // An epic (factory:idea's parent issue) is not a card: its stories, its sub-issues, are.

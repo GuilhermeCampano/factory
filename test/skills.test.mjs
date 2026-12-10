@@ -51,3 +51,11 @@ test('the hand-off waits for the readiness check, and the review lenses run befo
   assert.match(read('idea'), /--step <step>/);
   assert.match(read('idea'), /stale/);
 });
+
+test('a change mid-epic goes through factory:change, which reads factory impact and asks the owner once', () => {
+  assert.match(read('idea'), /--change "<what>"[\s\S]*factory:change/);
+  assert.match(read('change'), /factory impact <slug>/);
+  assert.match(read('change'), /Ask once/);
+  assert.match(read('change'), /Spec changed: D<n>/);
+  assert.match(read('change'), /factory:change/);
+});

@@ -25,6 +25,12 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'review', to: 'done', when: 'the owner merged the PR early' },
   { from: 'verify', to: 'done', when: 'the owner merged the PR early' },
   { from: 'handoff', to: 'done', when: 'the owner merged the PR early' },
+  // The epic's plan changed mid-flight (src/change.ts): the owner asked for the card to be planned again.
+  { from: 'build', to: 'plan', when: 'the plan changed: plan it again' },
+  { from: 'review', to: 'plan', when: 'the plan changed: plan it again' },
+  { from: 'verify', to: 'plan', when: 'the plan changed: plan it again' },
+  { from: 'handoff', to: 'plan', when: 'the plan changed: plan it again' },
+  { from: 'merge', to: 'plan', when: 'the plan changed: plan it again' },
 ];
 
 export class IllegalTransition extends Error {
@@ -50,17 +56,22 @@ export function mermaid(): string {
     const key = `${t.to}|${t.when}`;
     groups.set(key, [...(groups.get(key) ?? []), t]);
   }
-  const boxes = [...groups.values()].filter((g) => g.length > 1);
+  // Moves that share a target and a reason from several stages are drawn once, from a box around those stages. Two
+  // such groups over the same stages share a box; a group that overlaps a box only in part is drawn arrow by arrow.
+  const boxes: Stage[][] = [];
+  const boxOf = new Map<string, number>();
+  for (const [key, g] of groups) {
+    if (g.length < 2) continue;
+    const froms = g.map((t) => t.from);
+    const same = boxes.findIndex((b) => b.length === froms.length && b.every((x) => froms.includes(x)));
+    if (same >= 0) boxOf.set(key, same);
+    else if (!froms.some((x) => boxes.some((b) => b.includes(x)))) boxOf.set(key, boxes.push(froms) - 1);
+  }
   const boxed = new Map<Stage, number>();
-  boxes.forEach((g, i) =>
-    g.forEach((t) => {
-      if (boxed.has(t.from)) throw new Error(`${t.from} would be drawn in two boxes`);
-      boxed.set(t.from, i);
-    }),
-  );
+  boxes.forEach((b, i) => b.forEach((x) => boxed.set(x, i)));
   const lines = ['stateDiagram-v2', '  [*] --> plan: issue taken'];
-  boxes.forEach((g, i) => {
-    lines.push(`  state "${g.map((t) => t.from).join(', ')}" as box${String(i)} {`);
+  boxes.forEach((b, i) => {
+    lines.push(`  state "${b.join(', ')}" as box${String(i)} {`);
     for (const t of TRANSITIONS)
       if (boxed.get(t.from) === i && boxed.get(t.to) === i) lines.push(`    ${t.from} --> ${t.to}: ${t.when}`);
     lines.push('  }');
@@ -68,13 +79,13 @@ export function mermaid(): string {
   for (const t of TRANSITIONS) {
     const inBox = boxed.get(t.from);
     if (inBox !== undefined && boxed.get(t.to) === inBox) continue;
-    if ((groups.get(`${t.to}|${t.when}`)?.length ?? 0) > 1) continue;
+    if (boxOf.has(`${t.to}|${t.when}`)) continue;
     lines.push(`  ${t.from} --> ${t.to}: ${t.when}`);
   }
-  boxes.forEach((g, i) => {
-    const [t] = g;
-    if (t) lines.push(`  box${String(i)} --> ${t.to}: ${t.when}`);
-  });
+  for (const [key, i] of boxOf) {
+    const [to, when] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)];
+    lines.push(`  box${String(i)} --> ${to}: ${when}`);
+  }
   lines.push('  done --> [*]', '  split --> [*]');
   return lines.join('\n');
 }

@@ -7,6 +7,7 @@ import { move } from './transitions.js';
 import { reloadBudgets } from './config.js';
 import { record } from './activity.js';
 import { splitCard } from './slices.js';
+import { answerChange } from './change.js';
 
 /** The command that resumes an epic's planning at the step a design question belongs to. */
 export const resumeCommand = (e: { slug: string; step: string }) => `/factory:idea ${e.slug} --step ${e.step}`;
@@ -61,6 +62,14 @@ export async function answerStop(c: Card, text: string, { post = true } = {}) {
   await label(c.number, false);
   if (c.waiting.kind === 'budget') reloadBudgets();
   const approved = c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text);
+  // A change to the epic's plan: `a` (or "replan") plans the card again; anything else carries it on as it was.
+  if (c.waiting.kind === 'change') {
+    c.waiting = null;
+    await answerChange(c, text);
+    emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
+    void drive(c.number);
+    return;
+  }
   // A split: `a` (or "approve", "split") makes the issues and parks the card; `b` (or "whole") plans it as one story.
   if (c.waiting.kind === 'split') {
     const split = /^\s*(1?a\b|approve|split)/i.test(text);

@@ -9,6 +9,7 @@ import { busy } from './crew.js';
 import { cfg, sh } from './config.js';
 import { isEpic, isFeature, isOwner, issues, refreshIssues } from './github.js';
 import { triage, triaging } from './triage.js';
+import { changeStop, pendingChange } from './change.js';
 import { untriaged } from './rating.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
@@ -89,6 +90,15 @@ export async function tick() {
     const snap = await read();
     if (!snap) return;
     for (const c of Object.values(state.cards)) {
+      // The epic's plan changed under a card in flight: it stops, naming the change, before it builds any further.
+      const change = pendingChange(
+        c,
+        issues.find((i) => i.number === c.number),
+      );
+      if (change) {
+        await changeStop(c, change);
+        continue;
+      }
       // An owner reply posted on GitHub releases a stop. Anyone else's reply is logged once and ignored.
       const comments = snap.comments.get(c.number);
       if (c.waiting && comments) {

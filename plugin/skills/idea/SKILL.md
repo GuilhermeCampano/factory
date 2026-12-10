@@ -74,6 +74,12 @@ commit with `docs(epic-<slug>): <step>`. The work can then stop and resume at an
   stories), and the next resume runs them again in order. Hand-off is never marked stale once issues exist: say what
   changed and ask before editing issues.
 
+- `/factory:idea <slug> --change "<what>"` changes the plan of an epic already in flight: follow `factory:change`. It
+  lists what the change touches (`factory impact <slug>`), asks the owner once, then updates the docs and the stories
+  not built yet, adds or closes story issues, and stops the cards in flight. Built stories are left alone; a follow-up
+  story carries what the change needs from them. A stop on the board or a retro's action item that changes the plan
+  goes through here too.
+
 **Questions sent back from the line.** When the Planner finds a UX or architecture decision missing while it plans
 one of the epic's stories, the card stops and the question lands on the epic issue as a `Factory · design question
 from #<n>` comment, naming the step that settles it. On `--step ux` or `--step architecture` (and on a resume), read

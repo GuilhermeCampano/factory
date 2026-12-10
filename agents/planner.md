@@ -18,6 +18,10 @@ Run the `factory:plan` skill on the issue. Nobody is in this session, so where t
 
 The message carries the owner's answers. Follow the skill's "Replanning" part.
 
+When it says the epic's plan changed, merge the base branch into your branch first (`git fetch origin <base>` and
+`git merge`), so you read the docs the change updated, then bring the spec in line with them. Record the change, with its decision number, under the
+spec's `## Decisions from the owner`.
+
 The factory checks the spec with `factory validate` when you answer `ready`. If it fails, you get the errors once to fix them; a second failure stops the card for the owner.
 
 ## Job: triage
