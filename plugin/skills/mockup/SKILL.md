@@ -25,14 +25,27 @@ title, an empty list, an error with its fix.
 ## Where they go
 
 One page the owner can open: an artifact page when you can publish one, otherwise HTML files under
-`docs/epics/<slug>/mockups/` with an `index.html` that shows them all. Each frame is labelled `<Screen> · <state> ·
-<width>`.
+`docs/epics/<slug>/mockups/` with an `index.html` that shows them all. Label every frame `<Screen> · <state> ·
+<width>` (the screen and state exactly as EXPERIENCE names them, the width 390 or 1280), in its caption or a
+`data-frame` attribute. Title the layouts `Option A`, `Option B` (and `Option C`), mark one `Recommended`, and title
+the board `Art direction`.
 
-Before you hand it over, check it: list every screen and state from EXPERIENCE and confirm each has a frame at both
-widths (a short script over the page's labels does this). Name any that is missing and draw it.
+## Check it
+
+Link the page from the epic's Mockups row first (`[<Code> mockups](<url or path>)`), then run:
+
+```
+factory mockups <slug> --base <base branch>
+```
+
+For an artifact page, save its HTML to a file outside the repo first and add `--page <file>`. It reads the epic's
+screens and their `States` tables from EXPERIENCE and names every frame that is missing (a state whose row says
+`n/a` needs none), a missing option, recommendation or art-direction board, a missing link from the epic, and any file
+changed outside `docs/` since the base branch. Draw what it names, revert app code, and run it again until it exits 0.
+It prints the outcome line for the epic.
 
 ## Hand-over
 
-Add a `Mockup:` line to each screen in EXPERIENCE linking its frames, link the page from the epic's Mockups row
-(`[<Code> mockups](<url or path>)`), and write the outcome as `<n> screens, <n> states each, phone and desktop`. When
-the owner picks another option than the UX step's, record it as `D<n>` and mark UX stale.
+Add a `Mockup:` line to each screen in EXPERIENCE linking its frames, and write the outcome `factory mockups` printed
+(`<n> screens, <n> states each, phone and desktop`) on the epic's Mockups row. When the owner picks another option
+than the UX step's, record it as `D<n>` and mark UX stale.

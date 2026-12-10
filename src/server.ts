@@ -9,6 +9,7 @@
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
 //        factory retro <slug> [--json]   what an epic's retro reads: its specs, review logs, evidence and deferred work
 //        factory actions [--json]   the action items every retro left, with their issues
+//        factory mockups <slug> [--page <file>] [--base <ref>]   checks every screen is drawn in every state, both widths
 //        factory impact <slug> [--json]   what a change to an epic in flight can touch: docs, specs, stories by standing
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -67,6 +68,14 @@ if (process.argv[2] === 'retro' || process.argv[2] === 'actions') {
 if (process.argv[2] === 'impact') {
   const { impactCli } = await import('./impact.js');
   const r = impactCli(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (process.argv[2] === 'mockups') {
+  const { mockupsCli } = await import('./mockups.js');
+  const r = mockupsCli(process.argv.slice(3), process.cwd());
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
   process.exit(r.code);
