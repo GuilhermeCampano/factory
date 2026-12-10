@@ -373,7 +373,30 @@ const envs = {
 fs.writeFileSync(
   path.join(proj, '.factory/state.json'),
   JSON.stringify(
-    { cards, deploys, envs, watches, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } },
+    {
+      cards,
+      deploys,
+      envs,
+      watches,
+      // OPS-12 screens only: FACTORY_DEMO_LINESTOP=1 shows the line stopped by the 24 h watch's finding.
+      ...(process.env.FACTORY_DEMO_LINESTOP
+        ? {
+            lineStop: {
+              at: Date.now(),
+              watchId: 'd1-w24',
+              deployId: 'd1',
+              target: 'api',
+              targetName: 'API',
+              env: 'production',
+              sha: merged[9],
+              text: 'AWS · Lambda errors went from 3 to 41 in the 24 h after the release.',
+              issue: 21,
+            },
+          }
+        : {}),
+      order: [2, 4],
+      spend: { [new Date().toISOString().slice(0, 10)]: 11.2 },
+    },
     null,
     2,
   ),

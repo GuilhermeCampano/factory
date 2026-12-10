@@ -98,7 +98,7 @@ export async function read(): Promise<Snapshot | undefined> {
  * Reads only what the last tick read from GitHub.
  */
 export function takeNext() {
-  if (!auto || overBudget()) return;
+  if (!auto || overBudget() || state.lineStop) return; // OPS-12: a watch finding stopped the line
   const cards = Object.values(state.cards);
   const planning = cards.filter((c) => c.stage === 'plan' && driving.has(c.number)).length;
   if (!agentFree(Math.max(busy.planner.length, planning), agents.planner.limit) || triaging) return;

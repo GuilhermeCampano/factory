@@ -491,6 +491,10 @@
           "items": { "type": "string", "minLength": 1 },
           "description": "environments to watch (default: each target's last one)"
         },
+        "stopAt": {
+          "oneOf": [{ "type": "number", "minimum": 1.5 }, { "const": false }],
+          "description": "OPS-12: a finding this many times its number before (or this many from nothing) stops the line until the owner rolls back or keeps the release (default 10; false: never)"
+        },
         "sources": {
           "type": "array",
           "minItems": 1,

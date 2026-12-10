@@ -6,6 +6,17 @@ import type { DevServer } from './devstack.js';
 import type { HandoffWorkflow, WorkflowResult } from './handoffs.js';
 import type { Deploy, DeployConfig } from './deploy.js';
 import type { Watch } from './watch.js';
+export interface LineStop {
+  at: number;
+  watchId: string;
+  deployId: string;
+  target: string;
+  targetName: string;
+  env: string;
+  sha: string;
+  text: string;
+  issue: number | null;
+}
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
@@ -266,6 +277,8 @@ export interface State {
   envs?: Record<string, { sha: string; at: number; deployId: string }>;
   /** OPS-04: each good deploy's watch runs, one per window (src/watcher.ts), newest first. */
   watches?: Watch[];
+  /** OPS-12: a watch finding past `watch.stopAt` stopped the line: Auto takes no new card until the owner decides. */
+  lineStop?: LineStop | null;
   /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
   triaged?: number[];
 }

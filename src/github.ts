@@ -51,6 +51,17 @@ export async function ensureLabels() {
     '--description',
     'Deployed to production by the factory',
   ).catch(() => {});
+  // OPS-12: a problem the release watcher found after a deploy, filed in the Inbox for triage.
+  await gh(
+    'label',
+    'create',
+    'watch',
+    ...repo,
+    '--color',
+    'B60205',
+    '--description',
+    'A problem the release watcher found after a deploy',
+  ).catch(() => {});
   // A story the owner approved splitting: its slices are its sub-issues, and the factory never builds it itself.
   await gh(
     'label',

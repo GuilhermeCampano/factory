@@ -4004,6 +4004,14 @@
         padding: 6px 18px 12px;
         color: var(--sub);
       }
+      .lstop {
+        margin: 8px 18px 0;
+        background: var(--redbg);
+        color: var(--red);
+      }
+      .lstop .acts {
+        padding: 6px 0 0;
+      }
       .dwarn {
         padding: 12px 16px;
         border-radius: 14px;
@@ -4571,11 +4579,13 @@
               h(
                 'strong',
                 { style: 'display: block; font-size: 18px; line-height: 1.25' },
-                `The deploy to ${d.targetName} ${d.env} failed`,
+                d.watch
+                  ? `Watch stopped the line after ${d.targetName} ${d.env}`
+                  : `The deploy to ${d.targetName} ${d.env} failed`,
               ),
               h('span', { class: 'sub', style: 'display: block; font-size: 14px' }, d.kept),
             ),
-            h('span', { class: 'ring', 'aria-hidden': 'true' }, '✕'),
+            h('span', { class: 'ring', 'aria-hidden': 'true' }, d.watch ? '!' : '✕'),
           ),
         );
       }
@@ -7145,6 +7155,32 @@
           h('p', { class: 'what' }, what),
           versionLine(e),
           watchLine(e),
+          e.lineStop
+            ? h(
+                'div',
+                { class: 'dwarn lstop', role: 'status' },
+                h('b', {}, 'Watch stopped the line. '),
+                e.lineStop.text,
+                ' Auto takes no new card until you roll it back or keep it.',
+                h(
+                  'div',
+                  { class: 'acts' },
+                  e.lineStop.issue
+                    ? h(
+                        'a',
+                        {
+                          class: 'link',
+                          href: `https://github.com/${board.repo}/issues/${e.lineStop.issue}`,
+                          target: '_blank',
+                          rel: 'noopener',
+                        },
+                        `Issue #${e.lineStop.issue} ↗`,
+                      )
+                    : null,
+                  h('button', { class: 'link', type: 'button', onclick: () => keepIt(e) }, 'Keep it running'),
+                ),
+              )
+            : null,
           bar,
           steps,
           h('div', { class: 'acts' }, acts),
@@ -7195,6 +7231,16 @@
           ' ',
           h('a', { class: 'link', href: `#/deploy/log/${ws[0].deployId}` }, 'Report'),
         );
+      }
+      async function keepIt(e) {
+        const ok = await confirmBox(
+          `Keep ${short(e.lineStop.sha)} on ${e.name}? Auto takes cards again; the watch issue stays in the Inbox for triage.`,
+          'Keep it running',
+          'Not yet',
+        );
+        if (!ok) return;
+        if (!(await api('/api/watch/keep', {}).catch(() => null))) return;
+        flash(`${cap(e.name)} keeps ${short(e.lineStop.sha)}. Auto takes cards again.`);
       }
       async function stopEnv(t, e, r) {
         const ok = await confirmBox(

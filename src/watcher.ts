@@ -11,7 +11,9 @@ import { loadAgent } from './crew.js';
 import { PLUGIN, ROOT, cfg, sh } from './config.js';
 import { readBuiltin } from './sourcerun.js';
 import { short, type Deploy, type Target } from './deploy.js';
-import { commentOnce } from './github.js';
+import { commentOnce, gh, repo } from './github.js';
+import { foundIn, followUp, issueBody, issueTitle, keyOf, overStop } from './findings.js';
+import { push } from './push.js';
 import { agentEnv, readOnlyHooks } from './limits.js';
 import { inbox } from './runner.js';
 import { broadcast, overBudget, save, state, today } from './state.js';
@@ -53,6 +55,18 @@ export function scheduleWatches(t: Target, d: Deploy) {
       w.status = 'skipped';
       w.reason = d.rollbackOf ? 'Rolled back before this window closed.' : 'A newer release replaced it.';
     }
+  // A rollback, or a newer release, of the environment that stopped the line answers it.
+  const ls = state.lineStop;
+  if (ls && ls.target === d.target && ls.env === d.env && ls.deployId !== d.id) {
+    state.lineStop = null;
+    record(
+      'factory',
+      `The line runs again: ${t.name} ${d.env} ${d.rollbackOf ? 'rolled back' : 'got a new release'}.`,
+      {
+        kind: 'deploy',
+      },
+    );
+  }
   if (!watched(d, t.envs, c.envs)) return;
   list.unshift(...plan(d, t.name, c.windows));
   state.watches = list.slice(0, 300);
@@ -252,6 +266,7 @@ export async function runWatch(w: Watch) {
           kind: 'error',
         });
       }
+    await fileFindings(w);
   } catch (e) {
     // Reading failed as a whole (not one source): try again at the next tick.
     w.status = 'waiting';
@@ -261,6 +276,142 @@ export async function runWatch(w: Watch) {
     broadcast({ type: 'deploy' });
   }
 }
+
+/**
+ * OPS-12: each problem becomes one Inbox issue labelled `watch`, or a comment on the open one for the same problem; a
+ * finding past `watch.stopAt` stops the line. Marks the run filed only once every finding went somewhere, so a run cut
+ * off here is filed at the next tick (the open issue's marker keeps it from filing twice).
+ */
+export async function fileFindings(w: Watch) {
+  if (w.result !== 'problem' || w.filed) return;
+  const d = state.deploys?.find((x) => x.id === w.deployId);
+  const ships = (d?.ships ?? []).flatMap((s) => (s.n != null ? [s.n] : []));
+  const found = foundIn(w, ships);
+  let open: { number: number; body?: string }[];
+  try {
+    open = JSON.parse(
+      await gh(
+        'issue',
+        'list',
+        ...repo,
+        '--label',
+        'watch',
+        '--state',
+        'open',
+        '--json',
+        'number,body',
+        '--limit',
+        '200',
+      ),
+    ) as { number: number; body?: string }[];
+  } catch (e) {
+    record('factory', `Couldn't read the open watch issues: ${errText(e)}`, { kind: 'error' });
+    return;
+  }
+  const stopAt = watchConfig().stopAt;
+  const stopper = found.find((f) => overStop(f, stopAt));
+  const issues = (w.issues ??= {});
+  let all = true;
+  for (const f of found) {
+    if (issues[f.key]) continue;
+    const had = open.find((i) => keyOf(i.body ?? '') === f.key);
+    try {
+      if (had) {
+        await commentOnce(had.number, `watch-seen:${w.id}:${f.key}`, followUp(f, w));
+        issues[f.key] = had.number;
+        record('factory', `Watch saw #${String(had.number)} again: ${f.source} · ${f.check}.`, {
+          card: had.number,
+          kind: 'deploy',
+        });
+      } else {
+        const url = await gh(
+          'issue',
+          'create',
+          ...repo,
+          '--title',
+          issueTitle(f, w),
+          '--body',
+          issueBody(f, w, f === stopper),
+          '--label',
+          'watch',
+          ...(cfg.inboxLabel ? ['--label', cfg.inboxLabel] : []),
+        );
+        const n = Number(/(\d+)\s*$/.exec(url.trim())?.[1]);
+        if (!n) throw new Error(`gh issue create gave no issue number: ${url}`);
+        issues[f.key] = n;
+        record('factory', `Watch filed #${String(n)}: ${f.source} · ${f.check} after ${w.targetName} ${w.env}.`, {
+          card: n,
+          kind: 'deploy',
+        });
+      }
+      save();
+    } catch (e) {
+      all = false;
+      record('factory', `Couldn't file the watch finding ${f.source} · ${f.check}: ${errText(e)}`, { kind: 'error' });
+    }
+  }
+  if (stopper && !state.lineStop) {
+    state.lineStop = {
+      at: Date.now(),
+      watchId: w.id,
+      deployId: w.deployId,
+      target: w.target,
+      targetName: w.targetName,
+      env: w.env,
+      sha: w.sha,
+      text: `${stopper.source} · ${stopper.check} went from ${String(stopper.before ?? 0)} to ${String(stopper.after)} in the ${hoursLabel(w.hours)} after the release.`,
+      issue: issues[stopper.key] ?? null,
+    };
+    record('factory', `Watch stopped the line: ${state.lineStop.text} Auto takes no new card until you decide.`, {
+      kind: 'error',
+    });
+    void push({
+      key: `linestop:${w.id}`,
+      title: `${w.targetName} ${w.env}: watch stopped the line`,
+      body: `${state.lineStop.text} Roll back or keep it on the Deploy page.`,
+      click: state.lineStop.issue
+        ? `https://github.com/${cfg.repo}/issues/${String(state.lineStop.issue)}`
+        : `https://github.com/${cfg.repo}`,
+      tags: ['rotating_light'],
+      priority: 'high',
+    });
+  }
+  if (all) w.filed = true;
+  save();
+  broadcast({ type: 'board' });
+}
+
+/** The owner keeps the release that stopped the line: Auto takes cards again. */
+export function keepRelease(): boolean {
+  const s = state.lineStop;
+  if (!s) return false;
+  state.lineStop = null;
+  record('you', `Kept ${s.targetName} ${s.env} ${short(s.sha)} after the watch stopped the line.`, {
+    kind: 'decision',
+  });
+  save();
+  broadcast({ type: 'board' });
+  broadcast({ type: 'deploy' });
+  return true;
+}
+
+/** Your turn: the stopped line, as the Deploy item it is. */
+export const turnWatch = () => {
+  const s = state.lineStop;
+  return s
+    ? [
+        {
+          id: `watch-${s.watchId}`,
+          target: s.target,
+          targetName: s.targetName,
+          env: s.env,
+          watch: true,
+          issue: s.issue,
+          kept: `${s.text} Roll it back, or keep it.`,
+        },
+      ]
+    : [];
+};
 
 let busy = false;
 /** Runs every watch whose window has closed, one after another. */
@@ -272,7 +423,12 @@ export async function watchTick() {
       const due = (state.watches ?? [])
         .filter((w) => w.status === 'waiting' && w.to <= Date.now())
         .sort((a, b) => a.to - b.to)[0];
-      if (!due) break;
+      if (!due) {
+        // A run cut off before its findings were all filed.
+        for (const w of state.watches ?? [])
+          if (w.status === 'done' && w.result === 'problem' && !w.filed) await fileFindings(w);
+        break;
+      }
       await runWatch(due);
       if (due.status === 'waiting') break; // it failed as a whole: the next tick tries again
     }

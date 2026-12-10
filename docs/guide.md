@@ -285,3 +285,20 @@ Three kinds are built in. They read with your own credentials, and every query a
   - a budget's forecast against its limit
   - Every call is a describe, a get or a query.
 - **anthropic** reads the Usage and Cost Analytics API with an Admin API key in `ANTHROPIC_ADMIN_KEY`: model cost, tokens and requests for the window, as totals only. Its data lands 4 to 24 hours late, so an early window may be unchecked or say how far it counted.
+
+### Findings become Inbox issues
+
+Every problem a watch run finds becomes one issue labelled `watch`. Triage ranks it with the rest of the Inbox.
+
+- The issue holds:
+  - the release
+  - a before/after table of the numbers
+  - the source's links
+  - the card the Watcher tied the problem to
+- The same problem (same target, environment, source and check) seen again comments on its open issue instead of opening another.
+- A finding at `watch.stopAt` times its number before stops the line. From nothing, it takes `stopAt` itself. The default is 10; set `false` to turn it off.
+- When the line stops:
+  - Auto takes no new card.
+  - The stop waits on Your turn and on the environment's card, and the phone gets a push.
+  - It clears when you roll the release back, ship a newer one, or press **Keep it running**.
+- Watch itself never rolls back.

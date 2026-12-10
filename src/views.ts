@@ -16,6 +16,7 @@ import { liveRefusal } from './journey.js';
 import { resumeCommand } from './stops.js';
 import { inFlight, waitLine } from './concurrency.js';
 import { turnDeploys } from './deployer.js';
+import { turnWatch } from './watcher.js';
 
 // ---------- what the page reads ----------
 export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
@@ -126,14 +127,19 @@ export function boardView() {
     // Cards between plan and merge, the cap on them, and the line the Inbox shows while Auto waits for a slot.
     inFlight: inFlight(Object.values(state.cards)),
     maxInFlight: cfg.maxInFlight ?? null,
-    flightWait: auto ? waitLine(Object.values(state.cards), cfg.maxInFlight ?? null) : null,
+    flightWait: !auto
+      ? null
+      : state.lineStop
+        ? `Auto waits: watch stopped the line after ${state.lineStop.targetName} ${state.lineStop.env}. Roll it back or keep it on the Deploy page.`
+        : waitLine(Object.values(state.cards), cfg.maxInFlight ?? null),
     // GitHub asked the loop to slow down: when it reads again (null: it reads every tick).
     githubWaitsUntil: nextAllowed > Date.now() ? nextAllowed : null,
     // Why GitHub couldn't be read (null when it could), and whether it ever was since the start.
     loadError,
     loaded,
     // OPS-08: failed deploys the owner hasn't set aside, each with what users kept. They count on Your turn.
-    deployStops: turnDeploys(),
+    // OPS-12: a watch finding that stopped the line comes first.
+    deployStops: [...turnWatch(), ...turnDeploys()],
     // Triage: whether the Planner is rating the Inbox, how many cards still lack a priority, size or type, and its last table.
     triage: {
       running: triaging,
