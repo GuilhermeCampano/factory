@@ -287,3 +287,32 @@ export function healthReason(url: string, wait: number, last: { status: number; 
   const said = last.status ? `answered ${String(last.status)}` : `didn’t answer (${last.text})`;
   return `The health check failed: ${url} ${said} ${tries === 1 ? 'once' : `${String(tries)} times`} in ${String(wait)} seconds.`;
 }
+
+/**
+ * OPS-07: the board's target editor saves one target. `id` names the target it replaces (null: a new one). Returns the
+ * list to write and the edited target's errors, keyed by field (`name`, `health.url`, ...), or `next: null`.
+ */
+export function putTarget(
+  list: unknown[],
+  id: string | null,
+  draft: Record<string, unknown>,
+): { errors: Record<string, string>; next: unknown[] | null } {
+  const now = checkTargets(list).targets;
+  const at = id == null ? -1 : now.findIndex((t) => t.id === id);
+  if (id != null && at < 0)
+    return { errors: { '': 'That target is gone from factory.json: reload the page.' }, next: null };
+  // A target keeps its id through a rename, so its deploys and environments stay its own.
+  const clean = Object.fromEntries(
+    Object.entries({ ...draft, id: id ?? undefined }).filter(([, v]) => v !== undefined && v !== ''),
+  );
+  const next = at < 0 ? [...list, clean] : list.map((t, i) => (i === at ? clean : t));
+  const i = at < 0 ? next.length - 1 : at;
+  const errors: Record<string, string> = {};
+  for (const [k, m] of Object.entries(checkTargets(next).errors))
+    if (k.startsWith(`${String(i)}.`)) errors[k.slice(String(i).length + 1)] = m;
+  if (id == null) {
+    const mine = slug(str(draft.name));
+    if (mine && now.some((t) => t.id === mine)) errors.name = 'Another target has this name.';
+  }
+  return Object.keys(errors).length ? { errors, next: null } : { errors, next };
+}

@@ -34,7 +34,7 @@ import {
   startRollback,
   stopDeploy,
 } from './deployer.js';
-import { refusal } from './deploy.js';
+import { putTarget, refusal, type DeployConfig } from './deploy.js';
 import { untriaged } from './rating.js';
 
 // A setting as the Activity page says it: `crew.builder.model` is "the Builder's model".
@@ -396,6 +396,27 @@ export const routes: Record<string, Handler> = {
     if (why) return json(res, 409, { error: why });
     const d = startDeploy(t, env, { sha: plan.source, ships: plan.pending ?? [], migrations: plan.migrations });
     json(res, 200, { ok: true, id: d.id });
+  },
+  // OPS-07: the target editor saves one target to factory.json, checked field by field; nothing changes on an error.
+  'POST /api/deploy/target': async (req, res) => {
+    const body = await readBody(req);
+    const id = typeof body.id === 'string' && body.id ? body.id : null;
+    const draft = body.target && typeof body.target === 'object' ? (body.target as Record<string, unknown>) : {};
+    if (id && isDeploying(id)) return json(res, 409, { error: 'That target is deploying now: save once it ends.' });
+    const file = readJson<Record<string, unknown>>(CONFIG_FILE, {});
+    const dep = (file.deploy && typeof file.deploy === 'object' ? file.deploy : {}) as DeployConfig;
+    const { errors, next } = putTarget(Array.isArray(dep.targets) ? dep.targets : [], id, draft);
+    if (!next) {
+      const n = Object.keys(errors).length;
+      return json(res, 400, { error: `Fix ${n === 1 ? '1 field' : `${String(n)} fields`} to save.`, errors });
+    }
+    file.deploy = { ...dep, targets: next };
+    writeConfig(file);
+    cfg.deploy = file.deploy as DeployConfig;
+    const saved = deployTargets().targets.find((t) => t.id === id) ?? deployTargets().targets.at(-1);
+    record('you', `${id ? 'Changed' : 'Added'} the deploy target ${saved?.name ?? ''}.`, { kind: 'decision' });
+    broadcast({ type: 'deploy' });
+    json(res, 200, { ok: true, id: saved?.id });
   },
   // OPS-08: the owner stops a running deploy; what already ran stays done.
   'POST /api/deploy/stop': async (req, res) => {
