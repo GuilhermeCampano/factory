@@ -25,13 +25,17 @@ test('a move not in the table throws and leaves the card where it was', () => {
   }
 });
 
-test('every stage but done has a way out, and done has none', () => {
-  for (const s of ['plan', 'build', 'review', 'verify', 'handoff', 'merge'])
+test('every stage but done has a way out, and done has none but a journey run again', () => {
+  for (const s of ['plan', 'build', 'review', 'verify', 'handoff', 'merge', 'journey'])
     assert.ok(
       TRANSITIONS.some((t) => t.from === s),
       `${s} has no transition out`,
     );
-  assert.ok(!TRANSITIONS.some((t) => t.from === 'done'));
+  // A feature's journey card runs again once its fix cards merge (src/journey.ts); a story's card never leaves Done.
+  assert.deepEqual(
+    TRANSITIONS.filter((t) => t.from === 'done').map((t) => t.to),
+    ['journey'],
+  );
   assert.ok(!allowed('done', 'done'));
 });
 

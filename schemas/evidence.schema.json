@@ -9,7 +9,6 @@
     "number",
     "title",
     "pr",
-    "spec",
     "at",
     "round",
     "status",
@@ -24,6 +23,10 @@
   "properties": {
     "format": {
       "const": "factory/evidence@1"
+    },
+    "kind": {
+      "enum": ["story", "journey"],
+      "description": "story (the default): one PR's run; journey: a feature's run across its merged stories, on the base branch"
     },
     "number": {
       "type": "integer",
@@ -43,6 +46,19 @@
     "spec": {
       "type": "string",
       "minLength": 1
+    },
+    "journey": {
+      "type": "string",
+      "description": "a journey run: the feature's Journey line"
+    },
+    "stories": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "minItems": 1,
+      "description": "a journey run: the feature's stories, in the journey's order"
     },
     "at": {
       "type": "string",
@@ -152,5 +168,23 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "journey"
+          }
+        },
+        "required": ["kind"]
+      },
+      "then": {
+        "required": ["journey", "stories"]
+      },
+      "else": {
+        "required": ["spec"]
+      }
+    }
+  ]
 }

@@ -442,10 +442,13 @@
           found = e.found || [];
         document.title = `Evidence #${e.number}`;
         document.getElementById('title').textContent = `#${e.number} ${e.title || ''}`;
+        const journey = e.kind === 'journey';
         document.getElementById('meta').textContent = [
+          journey && `Journey across ${(e.stories || []).map((s) => `#${s}`).join(', ')}`,
           e.pr && `PR #${e.pr}`,
           e.spec,
-          e.round ? `after ${e.round} fix round${e.round > 1 ? 's' : ''}` : null,
+          journey && e.journey,
+          e.round ? (journey ? `run ${e.round + 1}` : `after ${e.round} fix round${e.round > 1 ? 's' : ''}`) : null,
           e.at && new Date(e.at).toLocaleString(), // an older or hand-written file may have no date
         ]
           .filter(Boolean)

@@ -114,7 +114,7 @@ export interface Question {
 }
 export interface Waiting {
   title: string;
-  kind: 'questions' | 'approve' | 'budget' | 'split' | 'design' | 'change';
+  kind: 'questions' | 'approve' | 'budget' | 'split' | 'design' | 'change' | 'journey';
   /** A `design` stop: the epic it went back to, and the command that resumes the epic's planning there. */
   epic?: { number: number; slug: string; step: string };
   from: AgentName | undefined;
@@ -125,7 +125,23 @@ export interface Waiting {
   /** Comments from people not in `owners` that were seen and ignored (createdAt + login), so each is logged once. */
   ignored?: string[];
 }
-export type Stage = 'plan' | 'build' | 'review' | 'verify' | 'handoff' | 'merge' | 'done' | 'split';
+export type Stage = 'plan' | 'build' | 'review' | 'verify' | 'handoff' | 'merge' | 'done' | 'split' | 'journey';
+/** A feature's journey run (src/journey.ts): the card is the feature issue, and it never builds anything. */
+export interface Journey {
+  feature: number;
+  journey: string;
+  stories: number[];
+  /** How many times the journey has run. */
+  runs: number;
+  /** The failing cases of the last run, while the owner decides what to do with them. */
+  failing?: { id: string; kind?: string; text: string; proof?: string }[];
+  /** The fix cards opened, by case id: once every one is merged, the journey runs again. */
+  fixes?: Record<string, number>;
+  /** The fix cards the last rerun already waited for, so a set of fixes reruns the journey once. */
+  reranFor?: number[];
+  /** Case ids the owner accepted as they are. */
+  accepted?: string[];
+}
 /** One slice of a split the Planner proposes: a story of its own, in the order they build. */
 export interface Slice {
   title: string;
@@ -192,6 +208,8 @@ export interface Card {
   reviewFrom?: string;
   /** The evidence page's link in the evidence artifact, once the owner published it (EVD-03). */
   evidenceUrl?: string;
+  /** Set on a feature's journey card only. */
+  journey?: Journey;
   /** The PR head and problems last sent back to the Builder (src/cifix.ts), so one failing head starts one round. */
   ciSent?: string;
   /** The hand-off workflows run for this card, the last run of each. */

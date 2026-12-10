@@ -5,11 +5,12 @@ import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout } from './pip
 import { ciKey, ciProblems } from './cifix.js';
 import { answerStop } from './stops.js';
 import { move } from './transitions.js';
-import { auto, broadcast, emit, overBudget, save, state } from './state.js';
+import { auto, broadcast, card, emit, overBudget, save, state } from './state.js';
 import { agents, busy } from './crew.js';
 import { agentFree, roomForCard } from './concurrency.js';
 import { cfg, sh } from './config.js';
-import { isEpic, isFeature, isOwner, issues, refreshIssues } from './github.js';
+import { epics, features, isEpic, isFeature, isOwner, issues, refreshIssues } from './github.js';
+import { allMerged } from './journey.js';
 import { triage, triaging } from './triage.js';
 import { changeStop, pendingChange } from './change.js';
 import { untriaged } from './rating.js';
@@ -112,6 +113,36 @@ export function takeNext() {
 afterStage.push((_c, was) => {
   if (was === 'plan') takeNext();
 });
+/**
+ * Journey runs that are due (src/journey.ts): a journey card for each feature whose stories are all merged, and the
+ * journey again once every fix card it opened is merged. `open` holds the issues open on GitHub now.
+ */
+export function journeysDue(open: Set<number>) {
+  const merged = (n: number) =>
+    !open.has(n) &&
+    (epics.some((e) => e.stories.some((x) => x.number === n && x.closed)) || state.cards[n]?.stage === 'done');
+  for (const f of features) {
+    const c = state.cards[f.number];
+    if (!c) {
+      if (!allMerged(f, merged)) continue;
+      const j = card(f.number);
+      j.title = f.title;
+      j.stage = 'journey'; // where a journey card starts, as an Inbox card starts in plan
+      j.journey = { feature: f.number, journey: f.journey, stories: f.stories, runs: 0 };
+      record('factory', `Every story of ${f.title} is merged: the journey runs next.`, { card: f.number });
+      save();
+      continue;
+    }
+    const j = c.journey;
+    const fixes = Object.values(j?.fixes ?? {});
+    if (!j || c.stage !== 'done' || !fixes.length || fixes.some((n) => open.has(n))) continue;
+    if (fixes.every((n) => (j.reranFor ?? []).includes(n))) continue;
+    j.reranFor = fixes;
+    move(c, 'journey');
+    record('factory', 'Every fix card from the journey is merged: the journey runs again.', { card: c.number });
+    save();
+  }
+}
 export let ticking = false;
 export async function tick() {
   if (ticking) return;
@@ -181,6 +212,7 @@ export async function tick() {
         save();
       }
     }
+    journeysDue(new Set(snap.issues.map((i) => i.number)));
     broadcast({ type: 'board' });
     if (!auto) return;
     // Carry on every card that is mid-way; the agent queues keep it to one card per agent.

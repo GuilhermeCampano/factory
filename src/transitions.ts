@@ -33,6 +33,9 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'verify', to: 'plan', when: 'the plan changed: plan it again' },
   { from: 'handoff', to: 'plan', when: 'the plan changed: plan it again' },
   { from: 'merge', to: 'plan', when: 'the plan changed: plan it again' },
+  // A feature's journey card (src/journey.ts) starts in `journey` once every story is merged, and never builds.
+  { from: 'journey', to: 'done', when: 'the journey passed, or you settled each failing case' },
+  { from: 'done', to: 'journey', when: 'every fix card from the journey merged: run it again' },
 ];
 
 export class IllegalTransition extends Error {
@@ -71,7 +74,7 @@ export function mermaid(): string {
   }
   const boxed = new Map<Stage, number>();
   boxes.forEach((b, i) => b.forEach((x) => boxed.set(x, i)));
-  const lines = ['stateDiagram-v2', '  [*] --> plan: issue taken'];
+  const lines = ['stateDiagram-v2', '  [*] --> plan: issue taken', "  [*] --> journey: a feature's last story merged"];
   boxes.forEach((b, i) => {
     lines.push(`  state "${b.join(', ')}" as box${String(i)} {`);
     for (const t of TRANSITIONS)
