@@ -113,6 +113,18 @@
       "exclusiveMinimum": 0,
       "description": "the most one card may spend, all its agents together; null for no cap"
     },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publish": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["board", "pr"] },
+          "description": "where a card's evidence goes: board (the page on the factory board, default) and pr (a case table in the PR, no images)"
+        }
+      }
+    },
     "review": {
       "type": "object",
       "additionalProperties": false,
