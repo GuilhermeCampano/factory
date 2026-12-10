@@ -81,13 +81,17 @@ export interface Epic {
 }
 export interface Question {
   type?: string;
+  /** A `design` question: the epic's planning step that should have settled it. */
+  step?: 'ux' | 'architecture';
   text: string;
   options?: string[];
   recommended?: number;
 }
 export interface Waiting {
   title: string;
-  kind: 'questions' | 'approve' | 'budget' | 'split';
+  kind: 'questions' | 'approve' | 'budget' | 'split' | 'design';
+  /** A `design` stop: the epic it went back to, and the command that resumes the epic's planning there. */
+  epic?: { number: number; slug: string; step: string };
   from: AgentName | undefined;
   questions: Question[];
   at: string;

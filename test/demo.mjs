@@ -93,6 +93,26 @@ const cards = {
       ],
     },
   }),
+  // A design question the Planner sent back to the BOOK epic's UX step.
+  4: card(4, 'Order history', 'BOOK-03', 'plan', {
+    cost: 0.21,
+    waiting: {
+      title: 'back to planning: UX',
+      kind: 'design',
+      from: 'planner',
+      at: new Date().toISOString(),
+      epic: { number: 1, slug: 'book', step: 'ux' },
+      questions: [
+        {
+          type: 'design',
+          step: 'ux',
+          text: 'Does a reader see past orders as a list on their account page, or as a page of their own?',
+          options: ['a list on the account page', 'a page of its own'],
+          recommended: 0,
+        },
+      ],
+    },
+  }),
   7: card(7, 'Refunds', 'PAY-02', 'review', { cost: 3.1, pr: 12, fixRounds: 1, ci: 'passing' }),
   8: card(8, 'Payout schedule', 'PAY-03', 'merge', {
     cost: 4.4,

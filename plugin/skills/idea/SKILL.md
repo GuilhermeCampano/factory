@@ -67,6 +67,15 @@ commit with `docs(epic-<slug>): <step>`. The work can then stop and resume at an
   stories), and the next resume runs them again in order. Hand-off is never marked stale once issues exist: say what
   changed and ask before editing issues.
 
+**Questions sent back from the line.** When the Planner finds a UX or architecture decision missing while it plans
+one of the epic's stories, the card stops and the question lands on the epic issue as a `Factory · design question
+from #<n>` comment, naming the step that settles it. On `--step ux` or `--step architecture` (and on a resume), read
+those comments first (`gh issue view <epic> --comments`) and settle each one in that step, with the owner where it is
+a decision, recorded as `D<n>`. Once the step is done and committed, answer each story's issue with a comment that
+starts `replan:` and says what the step decided and where (`replan: EXPERIENCE now says …, D7`); that reply releases
+the card, and the Planner plans it again against the updated docs. Then mark the later steps stale as usual. Hand-off
+stays done: the story's issue already exists.
+
 For each step, say in one line what it is for, then follow its skill. A step that does not apply is `skipped`, with
 the reason in its outcome. A `drop` verdict at the forge ends the epic: status `dropped`, the reason kept.
 

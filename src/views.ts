@@ -12,6 +12,7 @@ import { triageOf, untriaged } from './rating.js';
 import { nextAllowed } from './snapshot.js';
 import { parseSpec, type QaCase, type Task } from './spec.js';
 import { specPath } from './pipeline.js';
+import { resumeCommand } from './stops.js';
 
 // ---------- what the page reads ----------
 export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
@@ -149,7 +150,23 @@ export function boardView() {
           dependsOn: issues.find((i) => i.number === x.number)?.dependsOn || [],
         };
       });
-      return { ...d, body: undefined, stories, features: featuresOf(stories) };
+      // Its stories' questions that went back to its planning, each with the command that settles it.
+      const design = Object.values(state.cards).flatMap((c) => {
+        const w = c.waiting;
+        return w?.kind === 'design' && w.epic?.number === d.number
+          ? [
+              {
+                number: c.number,
+                code: c.code || '',
+                title: c.title,
+                step: w.epic.step,
+                command: resumeCommand(w.epic),
+                questions: w.questions.filter((q) => q.type === 'design').map((q) => q.text),
+              },
+            ]
+          : [];
+      });
+      return { ...d, body: undefined, stories, features: featuresOf(stories), design };
     }),
   };
 }

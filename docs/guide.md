@@ -139,6 +139,8 @@ Each problem prints as `file:line: rule: message` and the command exits 1, so a 
 - run: npx --yes github:GuilhermeCampano/factory#v0.2.0 validate
 ```
 
+**Back to planning.** When the Planner finds that the epic's UX or architecture should have decided something it needs, the card stops as "back to planning: UX" (or architecture) instead of asking you on the card. The question goes on the epic's issue and its page, with the command that settles it: `/factory:idea <slug> --step ux`. That step reads the questions, settles them with you, and answers each story with a `replan:` comment, which sends the card back to the Planner against the updated docs.
+
 **Splits.** When the Planner finds a story too big for one pull request, it proposes slices instead of a spec, and the card stops on "approve the split". Answer `a` and the factory creates one sub-issue per slice, with the epic's next codes and `Depends on` lines, labels the story `factory:split` and parks its card; the slices come to the Inbox as cards of their own. Answer `b` to have it planned whole, or write what to change.
 
 **Triage.** A card in the Inbox without a priority, size or type label is untriaged. With Auto on, the Planner rates every new one in a single session before it takes a card; the Inbox's Triage button does the same on demand. It adds `P0`..`P3`, `size:XS`..`size:XL` and `type:feature|bug|chore|docs` where a label is missing (yours are never changed), comments its row with one line of why on each issue, and logs the table in Activity. Drag a card to put it elsewhere: your order beats the priority.
