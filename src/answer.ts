@@ -5,7 +5,19 @@ export const ANSWER = {
   properties: {
     status: {
       type: 'string',
-      enum: ['ready', 'questions', 'blocked', 'built', 'fixed', 'question', 'clean', 'blockers', 'pass', 'fail'],
+      enum: [
+        'ready',
+        'questions',
+        'blocked',
+        'built',
+        'fixed',
+        'question',
+        'clean',
+        'blockers',
+        'pass',
+        'fail',
+        'triaged',
+      ],
     },
     summary: { type: 'string' },
     impact: { type: 'string', enum: ['high', 'medium', 'low'] },
@@ -33,6 +45,21 @@ export const ANSWER = {
       },
     },
     found: { type: 'array', items: { type: 'string' } },
+    // The Planner's triage: priority, size and type for each issue it was given, with why in one line.
+    triage: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['number', 'priority', 'size', 'type', 'why'],
+        properties: {
+          number: { type: 'integer' },
+          priority: { type: 'string', enum: ['P0', 'P1', 'P2', 'P3'] },
+          size: { type: 'string', enum: ['XS', 'S', 'M', 'L', 'XL'] },
+          type: { type: 'string', enum: ['feature', 'bug', 'chore', 'docs'] },
+          why: { type: 'string' },
+        },
+      },
+    },
     // What the run used (commands, dev server, widths, stack), and the code that decides the outcomes.
     ran: { type: 'array', items: { type: 'string' } },
     excerpts: {

@@ -16,7 +16,9 @@ import { drive, driving } from './pipeline.js';
 import { epics, issues } from './github.js';
 import { epicDoc } from './epicdoc.js';
 import { estimate, sayEstimate, spendBySetting, type Setting } from './costs.js';
-import { loadError, read, tick } from './loop.js';
+import { inboxCards, loadError, read, tick } from './loop.js';
+import { triage } from './triage.js';
+import { untriaged } from './rating.js';
 
 // A setting as the Activity page says it: `crew.builder.model` is "the Builder's model".
 const SETTING: Record<string, string> = {
@@ -169,6 +171,14 @@ export const routes: Record<string, Handler> = {
     json(res, 200, { lines, text: sayEstimate(lines) });
   },
   'GET /api/card': (req, res, n) => json(res, 200, cardView(n)),
+  // Triage every Inbox card that lacks a priority, size or type, in one Planner session (answers when it is done).
+  'POST /api/triage': async (req, res) => {
+    const list = inboxCards().filter(untriaged);
+    record('you', `Asked for triage of ${String(list.length)} Inbox ${list.length === 1 ? 'card' : 'cards'}.`, {
+      kind: 'decision',
+    });
+    json(res, 200, await triage(list));
+  },
   // Activity, newest first: ?card=<n>, ?who=<agent|you|factory> and ?kind=<decision|deploy|error|stop|work> narrow it.
   'GET /api/activity': (req, res, n, url) => {
     const q = url.searchParams;

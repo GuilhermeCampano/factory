@@ -8,6 +8,8 @@ import { auto, broadcast, emit, overBudget, save, state } from './state.js';
 import { busy } from './crew.js';
 import { cfg, sh } from './config.js';
 import { isEpic, isFeature, isOwner, issues, refreshIssues } from './github.js';
+import { triage, triaging } from './triage.js';
+import { untriaged } from './rating.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
 // ---------- the loop ----------
@@ -132,7 +134,15 @@ export async function tick() {
     // Take a new card when the planner is free and no card waits for it.
     const plannerFree =
       busy.planner === undefined &&
+      !triaging &&
       !Object.values(state.cards).some((c) => c.stage === 'plan' && driving.has(c.number));
+    // New untriaged cards are rated first, in one Planner session, so the Inbox is ranked before Auto picks from it.
+    const fresh = inboxCards().filter((i) => untriaged(i) && !(state.triaged ?? []).includes(i.number));
+    if (plannerFree && !overBudget() && fresh.length) {
+      // Once rated, look again at once: Auto takes the top card without waiting for the next tick.
+      void triage(fresh).then(() => tick());
+      return;
+    }
     if (plannerFree && !overBudget()) {
       const next = inboxCards().find((i) => !i.waitsFor?.length);
       if (next) {

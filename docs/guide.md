@@ -139,6 +139,8 @@ Each problem prints as `file:line: rule: message` and the command exits 1, so a 
 - run: npx --yes github:GuilhermeCampano/factory#v0.2.0 validate
 ```
 
+**Triage.** A card in the Inbox without a priority, size or type label is untriaged. With Auto on, the Planner rates every new one in a single session before it takes a card; the Inbox's Triage button does the same on demand. It adds `P0`..`P3`, `size:XS`..`size:XL` and `type:feature|bug|chore|docs` where a label is missing (yours are never changed), comments its row with one line of why on each issue, and logs the table in Activity. Drag a card to put it elsewhere: your order beats the priority.
+
 Before an epic's stories become issues, `factory ready <slug>` checks the plan holds together: every step before the stories is done or skipped with a reason, every requirement the epic added to the PRD is served by a story, every `ui` story has a screen in EXPERIENCE, the architecture doc records the epic's decisions, and no question is open. It lists the gaps and exits 1, or exits 0.
 
 The factory keeps each spec's history itself: its `status` as the card moves, a `## Review log` round per review or fix round, and the `## Run result` at hand-off, as commits on the card's branch.

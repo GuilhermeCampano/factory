@@ -7,6 +7,8 @@ import { agents, busy, evidenceDir, readEvidence, waiting } from './crew.js';
 import { auto, lastLine, live, state, today } from './state.js';
 import { epics, features, issues } from './github.js';
 import { inboxCards, loadError, loaded } from './loop.js';
+import { lastTable, triaging } from './triage.js';
+import { triageOf, untriaged } from './rating.js';
 import { nextAllowed } from './snapshot.js';
 import { parseSpec, type QaCase, type Task } from './spec.js';
 import { specPath } from './pipeline.js';
@@ -72,6 +74,8 @@ export function summary(i: Item) {
     code: i.code || '',
     url: i.url,
     priority: i.priority,
+    size: triageOf(i.labels).size,
+    type: triageOf(i.labels).type,
     waitsFor: c ? [] : i.waitsFor || [],
     column: c ? COLUMN[c.stage] || 'Plan' : 'Inbox',
     stage: c?.stage || null,
@@ -113,6 +117,12 @@ export function boardView() {
     // Why GitHub couldn't be read (null when it could), and whether it ever was since the start.
     loadError,
     loaded,
+    // Triage: whether the Planner is rating the Inbox, how many cards still lack a priority, size or type, and its last table.
+    triage: {
+      running: triaging,
+      untriaged: inboxCards().filter(untriaged).length,
+      last: lastTable,
+    },
     columns: COLUMNS,
     crew: CREW.map((name) => {
       const n = busy[name];

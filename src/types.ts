@@ -161,6 +161,8 @@ export interface State {
   auto?: boolean;
   /** The next deferred-work id the factory gives out (DW-<n>), so two branches never get the same one. */
   deferredNext?: number;
+  /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
+  triaged?: number[];
 }
 export interface OpenRound {
   reviewers: 'solo' | string[];
@@ -185,6 +187,8 @@ export interface Answer {
   /** The Builder's fix: the items it did not fix, by id, and why. */
   rejected?: { id: string; why: string }[];
   questions?: Question[];
+  /** The Planner's triage: one row per issue. */
+  triage?: { number: number; priority: string; size: string; type: string; why: string }[];
 }
 /** One line of a card's log, .factory/log/<n>.jsonl. */
 export interface LogEvent {

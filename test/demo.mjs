@@ -28,11 +28,11 @@ const iss = (n, title, labels = [], body = 'Value for the reader.') => ({
 });
 const issues = [
   iss(1, 'BOOK: Online bookstore', ['epic'], 'Brief: docs/epics/book.md'),
-  iss(2, 'BOOK-01: Catalogue page', ['P1']),
+  iss(2, 'BOOK-01: Catalogue page', ['P1', 'size:M', 'type:feature']),
   iss(3, 'BOOK-02: Checkout flow', ['P1']),
   iss(4, 'BOOK-03: Order history', [], 'Depends on: #3'),
   iss(5, 'PAY: Payments', ['epic'], 'Brief: docs/epics/pay.md'),
-  iss(6, 'PAY-01: Card charge', ['P0']),
+  iss(6, 'PAY-01: Card charge', ['P0', 'size:L', 'type:feature']),
   iss(7, 'PAY-02: Refunds'),
   iss(8, 'PAY-03: Payout schedule'),
   iss(9, 'PAY-04: Split payouts'),
