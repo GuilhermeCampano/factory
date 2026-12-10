@@ -253,3 +253,35 @@ With `watch` in factory.json, every good deploy to a watched environment is read
 - The release report is on the deploy's log side. The environment card shows each window's result.
 - A newer release or a rollback skips the windows still waiting.
 - Watch only reads. It never rolls back: you decide on the Deploy page.
+
+### Built-in sources
+
+Three kinds are built in. They read with your own credentials, and every query asks only for counts, rates, durations or dollars. A source never reads an event's text, a log line or a request's content, so a report can't quote what a user wrote.
+
+```json
+"sources": [
+  { "name": "PostHog", "kind": "posthog", "project": 12345, "pages": { "apps/web/src/pages/Study*": "/study" },
+    "funnels": [{ "name": "Review", "steps": ["review_started", "review_finished"] }] },
+  { "name": "AWS", "kind": "aws", "profile": "readonly", "functions": ["saolora-api"], "apis": ["a1b2c3"],
+    "distributions": ["E1ABC"], "tables": ["saolora-owned"], "logGroups": ["/aws/lambda/saolora-api"],
+    "routes": { "apps/api/src/**/sync/**": "POST /v1/sync/push" }, "budget": "monthly" },
+  { "name": "Claude", "kind": "anthropic", "workspaces": ["wrkspc_..."] }
+]
+```
+
+- **posthog** reads, through HogQL with `POSTHOG_PERSONAL_API_KEY` (`keyEnv` to rename it):
+  - errors and new error issues
+  - pageviews and bounce on the pages the release changed (`pages` maps file globs to paths)
+  - each funnel's conversion
+  - A fall is the problem for pageviews and funnels.
+- **aws** reads, through your `aws` CLI (`profile`, `region`, default eu-west-1):
+  - alarms that went to ALARM
+  - Lambda errors, throttles and p95 duration
+  - API Gateway 4xx and 5xx
+  - CloudFront 5xx rate (from us-east-1)
+  - DynamoDB throttles
+  - a Logs Insights count of error lines on the routes the release changed
+  - cost per day from Cost Explorer, from the 24 h window on (each call costs $0.01; `"cost": false` turns it off)
+  - a budget's forecast against its limit
+  - Every call is a describe, a get or a query.
+- **anthropic** reads the Usage and Cost Analytics API with an Admin API key in `ANTHROPIC_ADMIN_KEY`: model cost, tokens and requests for the window, as totals only. Its data lands 4 to 24 hours late, so an early window may be unchecked or say how far it counted.
