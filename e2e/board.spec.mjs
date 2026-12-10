@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { factory } from '../test/fakes/factory.mjs';
+import path from 'node:path';
 
 const highImpactPlan = {
   status: 'ready',
@@ -220,6 +221,68 @@ test('a lost connection shows a banner and reconnects by itself', async ({ page 
     await expect(banner).toBeHidden({ timeout: 15_000 }); // the first retry comes after 4 seconds
     await expect(page.locator('body')).not.toHaveClass(/offline/);
     await expect(page.locator('#nav-c1')).toBeVisible();
+  } finally {
+    f.close();
+  }
+});
+
+test('an epic opens on its product brief, and its tabs show the UX, the architecture, the stories and the decisions', async ({
+  page,
+}, info) => {
+  const examples = path.join(import.meta.dirname, '../test/fakes/examples.mjs');
+  const f = await factory(
+    {},
+    {
+      issues: [
+        {
+          number: 18,
+          title: 'PAY: Payments',
+          labels: ['epic'],
+          body: 'Brief: docs/epics/pay.md',
+          subIssues: [
+            { number: 19, title: 'PAY-01: Card charge', state: 'OPEN' },
+            { number: 20, title: 'PAY-02: Refunds', state: 'OPEN' },
+          ],
+        },
+        { number: 19, title: 'PAY-01: Card charge', labels: [] },
+        { number: 20, title: 'PAY-02: Refunds', labels: [], body: 'Depends on: #19' },
+      ],
+      seed: [`node ${JSON.stringify(examples)} .`],
+    },
+  );
+  try {
+    await page.goto(`${f.url}/#/epic/18`);
+    const doc = page.locator('#page .pdoc');
+    await expect(page.locator('#page h2').first()).toContainText('Payments');
+    await expect(page.locator('#page .lede')).toContainText('Sellers get paid on time');
+    await expect(page.getByRole('tab', { name: /Product brief/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(doc).toContainText('FR-14 A buyer can pay by card at checkout.');
+    await expect(doc).not.toContainText('FR-1 A buyer can browse'); // another epic's requirement
+    await expectNoAxeViolations(page);
+    const next = async () => (info.project.name === 'phone' ? null : page.keyboard.press('ArrowRight'));
+    const open = async (name) => {
+      if (info.project.name === 'phone') await page.getByRole('tab', { name }).click();
+      else await next();
+      await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+    };
+    await open(/UX/);
+    await expect(doc.getByRole('link', { name: 'Payments mockups ↗' })).toBeVisible();
+    await expect(doc).toContainText('UX-8 A refund taken from a payout');
+    await open(/Architecture/);
+    await expect(doc).toContainText('AD-10: A payout is written to the ledger before it is sent');
+    await expect(doc.getByRole('link', { name: 'architecture.md ↗' }).first()).toHaveAttribute(
+      'href',
+      'https://github.com/me/app/blob/main/docs/product/architecture.md#system',
+    );
+    await open(/Stories/);
+    const rows = doc.locator('table.stories tbody tr');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toContainText('PAY-02');
+    await expect(rows.nth(1)).toContainText('FR-15, FR-16');
+    await expect(rows.nth(1).locator('td').nth(2)).toContainText('PAY-01');
+    await expect(doc.locator('pre.mermaid')).toContainText('s19 --> s20');
+    await open(/Decisions/);
+    await expect(doc).toContainText('D2 How often?');
   } finally {
     f.close();
   }
