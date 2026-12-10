@@ -1,6 +1,6 @@
 // Every page of the board against a screenshot baseline, at phone (390) and desktop (1280) widths, on the
-// demo data (test/demo.mjs). Baselines are Linux only, made in the CI container: refresh them with
-// Actions → Refresh e2e baselines on the PR branch, never by hand (another Chromium draws text differently).
+// demo data (test/demo.mjs). Baselines are Linux only, made in the CI container: refresh them with the
+// `refresh-baselines` label on the PR, never by hand (another Chromium draws text differently).
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import path from 'node:path';

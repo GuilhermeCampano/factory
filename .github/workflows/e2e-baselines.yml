@@ -1,22 +1,28 @@
-# Actions → Refresh e2e baselines, on a PR's branch: remakes the screenshot baselines of e2e/visual.spec.mjs in
-# the same Playwright image as CI, commits the ones that changed to that branch, then starts CI on it again.
+# Add the `refresh-baselines` label to a PR (or run Actions → Refresh e2e baselines on its branch): it remakes
+# the screenshot baselines of e2e/visual.spec.mjs in the same Playwright image as CI, commits the ones that
+# changed to the PR's branch, starts CI on it again and takes the label off.
 # Review the changed images in the PR before merging. Never refresh them by hand: another Chromium draws text
 # a pixel or two differently, and every run would fail.
 name: Refresh e2e baselines
 
 on:
   workflow_dispatch:
+  pull_request:
+    types: [labeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: baselines-${{ github.ref }}
+  group: baselines-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   shoot:
-    if: github.ref != 'refs/heads/main'
+    # A PR from a fork can't be pushed to, so only this repo's branches, and never main.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') ||
+      (github.event.label.name == 'refresh-baselines' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     container:
@@ -24,6 +30,8 @@ jobs:
       options: --ipc=host
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: package.json
@@ -44,8 +52,14 @@ jobs:
     permissions:
       contents: write
       actions: write
+      pull-requests: write
+    env:
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
       - uses: actions/download-artifact@v4
         with:
           name: baselines
@@ -62,10 +76,10 @@ jobs:
           git diff --cached --stat
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m "Refresh e2e baselines"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          git push origin "HEAD:${BRANCH}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
       # A push made with this workflow's token starts no workflow, so start CI on the branch by hand.
       - if: steps.commit.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --ref "$GITHUB_REF_NAME"
+        run: gh workflow run ci.yml --ref "$BRANCH"
+      - if: always() && github.event_name == 'pull_request'
+        run: gh pr edit "${{ github.event.pull_request.number }}" --remove-label refresh-baselines
