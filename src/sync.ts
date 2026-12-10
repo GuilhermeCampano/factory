@@ -59,6 +59,7 @@ export async function answerPrClosed(c: Card, text: string): Promise<'resume' | 
     const was = c.pr;
     c.pr = undefined;
     c.ci = undefined;
+    c.conflicting = undefined;
     c.checks = [];
     c.answer = `PR #${String(was)} was closed without merging. The owner asked to plan the story again: check the spec still holds, and update it where it does not.`;
     move(c, 'plan');

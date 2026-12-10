@@ -5,6 +5,10 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ## [Unreleased]
 
+### Fixed
+- A tick asked for while another runs (Auto turned on, a refresh) now runs once that one ends. Before it was dropped, so a change GitHub showed after the running tick's read (an issue reopened, say) waited for the next interval. This was the cause of the flaky "issue closed while its card is in flight" test.
+- A handed-over PR is yours to merge only once CI passed on its latest commit. Before, a PR with no check run yet read "CI passing", and the card showed as Your turn, Ready to merge and with a Merge button while CI was still pending. Now CI passes only when at least one check reported, every check finished green and each `requiredChecks` entry is among them; until then the card stays in the Merge column as "waiting for CI" (or "CI failing", or "conflicts with the base") with a link to the PR and no Merge button, and the phone's "ready to merge" push goes out when it turns green, not at hand-off.
+
 ### Changed
 - Your turn: each option of a stop is a button that sends that choice (the recommended one too), with the words in the box under it, if any, after it. The box is only for something extra; it no longer fills with `1a` and needs its own Send. With several questions, you pick one per question (each starts on its recommended option) and press Send my choices. Send only my words answers with the box alone, in place of the options. A plan's "replan with my notes" asks for the notes first.
 

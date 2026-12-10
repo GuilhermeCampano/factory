@@ -9,8 +9,6 @@ import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
 import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
 import { runAgent } from './runner.js';
-import { handoffPush } from './notify.js';
-import { push } from './push.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
 import { evidenceRecord } from './evidence.js';
@@ -805,7 +803,6 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       `ready:${pr}:${String(c.fixRounds)}`,
       `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}${publish}`,
     );
-    void push(handoffPush(c, c.pr ?? 0, `https://github.com/${cfg.repo}/pull/${pr}`, c.fixRounds));
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
     move(c, 'merge');
   },

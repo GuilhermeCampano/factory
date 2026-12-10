@@ -4377,7 +4377,17 @@
         );
       const bl = (btn) => h('span', { class: 'bl' }, btn);
       const mins = (ms) => `${Math.max(1, Math.round(ms / 60000))} min`;
-      const onDesk = (c) => !!c.waiting || c.stage === 'merge';
+      // On your desk: a stop to answer, or a PR to merge once CI passed on its latest commit (the server's `ready`).
+      const onDesk = (c) => !!c.waiting || !!c.ready;
+      // Where a handed-over PR stands until it is yours to merge.
+      const mergeNote = (c) =>
+        c.ready
+          ? `Merge PR #${c.pr} · CI passing`
+          : c.conflicting
+            ? `PR #${c.pr} · conflicts with the base`
+            : c.ci === 'failing'
+              ? `PR #${c.pr} · CI failing`
+              : `PR #${c.pr} · waiting for CI`;
       const prUrl = (c) => `${c.url.replace(/\/issues\/\d+$/, '')}/pull/${c.pr}`;
       let board = null;
 
@@ -4397,7 +4407,7 @@
         return c.waiting
           ? c.waiting.title
           : c.stage === 'merge'
-            ? `Merge PR #${c.pr}${c.ci ? ` · CI ${c.ci}` : ''}`
+            ? mergeNote(c)
             : c.error
               ? 'Stopped on an error'
               : c.paused
@@ -5063,7 +5073,11 @@
         if (c.waiting)
           return `The ${AGENT[c.waiting.from]?.name || 'crew'} stopped on #${c.number} and needs your answer to carry on.`;
         if (c.stage === 'merge')
-          return `PR #${c.pr} passed review and verification${c.ci ? `, CI ${c.ci}` : ''}. Only you merge.`;
+          return c.ready
+            ? `PR #${c.pr} passed review, verification and CI. Only you merge.`
+            : c.conflicting || c.ci === 'failing'
+              ? `PR #${c.pr} passed review and verification, but ${c.conflicting ? 'conflicts with the base' : 'CI failed'}. With Auto on, the Builder fixes it.`
+              : `PR #${c.pr} passed review and verification. It is yours to merge once CI passes on its latest commit.`;
         if (c.column === 'Done') return `#${c.number} is merged. Its spec stays in docs/specs.`;
         if (c.error) return `#${c.number} stopped on an error. Open it to read it, then continue.`;
         if (c.paused) return `#${c.number} is paused. Open it to continue.`;
@@ -5556,8 +5570,8 @@
         return h(
           'section',
           { class: 'turn' },
-          h('span', { class: 'eyebrow' }, 'Your turn: only you merge'),
-          h('h3', {}, `PR #${c.pr} is ready to merge`),
+          h('span', { class: 'eyebrow' }, c.ready ? 'Your turn: only you merge' : 'Waiting for CI'),
+          h('h3', {}, c.ready ? `PR #${c.pr} is ready to merge` : mergeNote(c)),
           h(
             'ul',
             { class: 'stack', style: 'gap: 8px' },
@@ -5572,7 +5586,12 @@
               'li',
               { class: 'line' },
               h('span', { class: `mark ${ci[0]}`, 'aria-hidden': 'true' }, ci[1]),
-              h('span', {}, h('strong', {}, 'CI: '), c.ci || 'checking'),
+              h(
+                'span',
+                {},
+                h('strong', {}, 'CI: '),
+                c.ci === 'pending' && !c.checks?.length ? 'no check has reported yet' : c.ci || 'checking',
+              ),
             ),
             c.diff || c.fixRounds
               ? h(
@@ -5599,8 +5618,16 @@
           h(
             'div',
             { style: 'display: flex; align-items: center; gap: 16px; flex-wrap: wrap' },
-            bl(h('a', { class: 'btn', href: prUrl(c), target: '_blank', rel: 'noopener' }, 'Merge on GitHub ↗')),
-            h('span', { class: 'sub' }, 'The factory never merges: you do, on GitHub.'),
+            c.ready
+              ? bl(h('a', { class: 'btn', href: prUrl(c), target: '_blank', rel: 'noopener' }, 'Merge on GitHub ↗'))
+              : h('a', { href: prUrl(c), target: '_blank', rel: 'noopener' }, `PR #${c.pr} on GitHub ↗`),
+            h(
+              'span',
+              { class: 'sub' },
+              c.ready
+                ? 'The factory never merges: you do, on GitHub.'
+                : 'The Merge button appears once every check passes on the latest commit.',
+            ),
           ),
         );
       }

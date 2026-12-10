@@ -2,7 +2,8 @@
 // back to the Builder for a fix round, counted toward maxFixRounds, and the Reviewer reviews only the new commits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ciKey, ciProblems } from '../dist/cifix.js';
+import { ciKey, ciProblems, ciState, mergeReady } from '../dist/cifix.js';
+import http from 'node:http';
 import { factory } from './fakes/factory.mjs';
 
 const pr = (checks, extra = {}) => ({ state: 'OPEN', additions: 1, deletions: 0, changedFiles: 1, checks, ...extra });
@@ -50,6 +51,32 @@ const script = {
   verifier: [pass, pass],
 };
 
+test('CI passes only on proof: every check on the latest commit green, the required ones among them', () => {
+  const ok = { name: 'check', conclusion: 'SUCCESS' };
+  // No check has reported yet: GitHub has no passing run, so it is not passing.
+  assert.equal(ciState([], undefined), 'pending');
+  assert.equal(
+    ciState([ok, { name: 'skip', conclusion: 'SKIPPED' }, { context: 'x', state: 'SUCCESS' }], undefined),
+    'passing',
+  );
+  assert.equal(ciState([ok, { name: 'e2e', conclusion: null, status: 'IN_PROGRESS' }], undefined), 'pending');
+  assert.equal(ciState([ok, { context: 'deploy', state: 'PENDING' }], undefined), 'pending');
+  assert.equal(ciState([ok, { name: 'e2e', conclusion: 'FAILURE' }], undefined), 'failing');
+  assert.equal(ciState([ok, { name: 'e2e', conclusion: 'STARTUP_FAILURE' }], undefined), 'failing');
+  // Required checks: a missing one is pending, a failing other one doesn't count, all required green passes.
+  assert.equal(ciState([ok], ['check', 'e2e']), 'pending');
+  assert.equal(ciState([ok, { name: 'lint', conclusion: 'FAILURE' }], ['check']), 'passing');
+  assert.equal(ciState([{ name: 'lint', conclusion: 'SUCCESS' }], ['check']), 'pending');
+  assert.equal(ciState([ok, { name: 'e2e', conclusion: 'SUCCESS' }], ['check', 'e2e']), 'passing');
+  assert.equal(ciState([ok, { name: 'e2e', conclusion: 'CANCELLED' }], ['check', 'e2e']), 'failing');
+  // Yours to merge: passing and no conflict.
+  assert.equal(mergeReady('passing', 'MERGEABLE'), true);
+  assert.equal(mergeReady('passing', 'UNKNOWN'), true);
+  assert.equal(mergeReady('passing', 'CONFLICTING'), false);
+  assert.equal(mergeReady('pending', 'MERGEABLE'), false);
+  assert.equal(mergeReady(undefined, undefined), false);
+});
+
 async function handedOver(t, opts = {}) {
   const f = await factory(script, opts);
   t.after(f.close);
@@ -96,4 +123,52 @@ test('a conflict with the base is a fix round too, and the fix rounds cap still 
   assert.match(c.waiting.questions[0].text, /The branch conflicts with main: merge origin\/main/);
   assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 1);
   assert.equal(c.stage, 'review', 'answered like any other review fix');
+});
+
+test('a handed-over PR is yours to merge, and pushed to the phone, only once CI is green on its latest commit', async (t) => {
+  const got = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => {
+      got.push({ title: req.headers.title, body });
+      res.end('{}');
+    });
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  t.after(() => server.close());
+  const ntfy = `http://127.0.0.1:${server.address().port}/topic`;
+  const f = await factory(script, { config: { notify: { ntfy } } });
+  t.after(f.close);
+  // GitHub has no run for the PR's commit yet.
+  f.setGh((s) => (s.prs[7] = { state: 'OPEN', body: '', ready: false, checks: [] }));
+  await f.run();
+  await f.until('merge');
+  // Auto on reads GitHub at once (and has nothing to fix here); off again keeps the card where it is.
+  const tick = async () => {
+    await f.api('POST', '/api/auto', { on: true });
+    await f.api('POST', '/api/auto', { on: false });
+  };
+  await tick();
+  let c = await f.until((x) => x.ci);
+  assert.equal(c.ci, 'pending');
+  assert.equal(c.ready, false, 'no check reported: not yours yet');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(got.length, 0, 'no "ready to merge" push while CI has not passed');
+  // A check still running: still pending.
+  f.setGh((s) => (s.prs[7].checks = [{ name: 'check', conclusion: null, status: 'IN_PROGRESS' }]));
+  await tick();
+  c = await f.until((x) => x.checks.length === 1);
+  assert.deepEqual([c.ci, c.ready], ['pending', false]);
+  // Green on the latest commit: yours, with one push.
+  f.setGh((s) => (s.prs[7].checks = [{ name: 'check', conclusion: 'SUCCESS' }]));
+  await tick();
+  c = await f.until((x) => x.ready);
+  assert.equal(c.ci, 'passing');
+  await f.eventually(() => got.length === 1);
+  assert.match(got[0].title, /ready to merge$/);
+  assert.match(got[0].body, /green on CI/);
+  await tick();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(got.length, 1, 'sent once');
 });
