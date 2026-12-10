@@ -3625,6 +3625,368 @@
           width: 100%;
         }
       }
+      /* Deploy (OPS-02): each target on the left, its environments left to right in the order they deploy */
+      :root {
+        --D: #076a7e;
+        --Dbg: #e2f3f6;
+      }
+      :root.dark {
+        --D: #6ad2e6;
+        --Dbg: #12384f;
+      }
+      .c-D {
+        background: var(--D);
+      }
+      dialog.dbox {
+        border: 0;
+        padding: 0;
+        border-radius: 24px;
+        width: min(560px, calc(100% - 32px));
+        background: var(--card);
+        color: var(--ink);
+        box-shadow: 0 18px 48px rgba(11, 36, 71, 0.3);
+      }
+      dialog.dbox::backdrop {
+        background: rgba(11, 36, 71, 0.45);
+      }
+      .dep {
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        gap: 22px;
+        align-items: start;
+      }
+      .targets {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-left: -16px;
+      }
+      .target {
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+      }
+      .target b {
+        display: block;
+        line-height: 1.2;
+      }
+      .tico {
+        width: 40px;
+        height: 40px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        background: var(--Dbg);
+        color: var(--D);
+        flex: none;
+      }
+      :is(.row.on > .lift > .target, .target.sel) .tico {
+        background: rgba(255, 255, 255, 0.14);
+        color: var(--onsel);
+      }
+      :root.dark :is(.row.on > .lift > .target, .target.sel) .tico {
+        background: rgba(11, 36, 71, 0.12);
+      }
+      .dmain {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+      .pipe {
+        display: grid;
+        align-items: stretch;
+      }
+      .env {
+        flex-direction: column;
+        padding: 0 0 18px;
+        border-radius: 20px;
+        min-width: 0;
+      }
+      .env .eh {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 18px 0;
+      }
+      .env .eh h3 {
+        font-size: 18px;
+        font-weight: 800;
+      }
+      .env .eh .sub {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 14px;
+      }
+      .env .ver {
+        padding: 6px 18px 0;
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .env .ver b {
+        font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+        font-size: 34px;
+        font-weight: 400;
+        line-height: 1.1;
+      }
+      .env .ver .to {
+        font-size: 20px;
+        font-weight: 800;
+        color: var(--D);
+      }
+      .env .what {
+        padding: 2px 18px 0;
+        color: var(--sub2);
+      }
+      .env .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        align-items: center;
+        padding: 14px 18px 0;
+        margin-top: auto;
+      }
+      .env.bad {
+        background: var(--redbg);
+        box-shadow: inset 0 6px 0 var(--red);
+      }
+      .env.bad .what {
+        color: var(--redsub);
+        font-weight: 700;
+      }
+      .env.going {
+        box-shadow: inset 0 6px 0 var(--D);
+      }
+      .dsteps {
+        list-style: none;
+        margin: 0;
+        padding: 12px 18px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 15px;
+      }
+      .dsteps li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .dsteps li.job {
+        padding-left: 32px;
+      }
+      .dsteps li > span:nth-child(2) {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .st {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 800;
+        flex: none;
+      }
+      .st.ok {
+        background: var(--okbg);
+        color: var(--live);
+      }
+      .st.now {
+        background: var(--D);
+        color: var(--card);
+      }
+      .st.todo {
+        background: var(--well);
+        color: var(--sub);
+      }
+      .st.no {
+        background: var(--red);
+        color: var(--onred);
+      }
+      .conn {
+        display: grid;
+        place-items: center;
+      }
+      .conn span {
+        width: 30px;
+        height: 64px;
+        background: var(--well2);
+        clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%, 45% 50%);
+      }
+      .lists {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      .plist {
+        flex-direction: column;
+        padding: 6px 0;
+        border-radius: 20px;
+      }
+      .plist h3 {
+        font-size: 16px;
+        font-weight: 800;
+        padding: 10px 18px 6px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .lrow {
+        display: grid;
+        align-items: center;
+        gap: 12px;
+        padding: 9px 18px;
+        font-size: 15px;
+        min-width: 0;
+      }
+      .lrow > * {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lrow + .lrow {
+        box-shadow: 0 -1px 0 var(--well);
+      }
+      .lrow .ok {
+        color: var(--live);
+        font-weight: 800;
+      }
+      .lrow .no {
+        color: var(--red);
+        font-weight: 800;
+      }
+      .lrow time {
+        color: var(--sub);
+      }
+      .lrow .link {
+        min-height: 0;
+        padding: 0;
+      }
+      .plist .none {
+        padding: 6px 18px 12px;
+        color: var(--sub);
+      }
+      .dwarn {
+        padding: 12px 16px;
+        border-radius: 14px;
+        background: var(--warnbg);
+        color: var(--warn);
+      }
+      .ddb {
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: var(--redbg);
+        color: var(--redsub);
+      }
+      .ddb b {
+        color: var(--red);
+      }
+      .dbox .ships {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 4px 0 0;
+      }
+      .dbox .ships > div {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        min-width: 0;
+      }
+      .dbox .body {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 0 24px 20px;
+      }
+      .dbox h2 {
+        font-size: 22px;
+        font-weight: 800;
+        padding: 20px 24px 0;
+      }
+      .dbox .lede2 {
+        padding: 2px 24px 14px;
+        color: var(--sub2);
+      }
+      .dbox .acts {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding-top: 4px;
+      }
+      .btn.red {
+        background: var(--red);
+        color: var(--onred);
+      }
+      .dlog {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+        font-size: 13px;
+        background: var(--well);
+        padding: 14px 16px;
+        border-radius: 14px;
+        margin: 0;
+      }
+      @media (max-width: 1100px) {
+        .dep {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .targets {
+          flex-direction: row;
+          flex-wrap: wrap;
+        }
+        .targets > .row {
+          flex: 1 1 200px;
+        }
+      }
+      @media (max-width: 960px) {
+        .lists {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 720px) {
+        .pipe {
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        .pipe .conn {
+          height: 28px;
+        }
+        .pipe .conn span {
+          transform: rotate(90deg);
+          height: 44px;
+          width: 22px;
+        }
+        .targets {
+          margin-left: 0;
+        }
+        .targets > .row {
+          flex: 1 1 40%;
+          padding-left: 0;
+        }
+        .targets .chev {
+          display: none;
+        }
+        .target {
+          padding: 10px 12px;
+        }
+        .target .tico {
+          display: none;
+        }
+        .env .ver b {
+          font-size: 28px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -3642,6 +4004,9 @@
         ></a>
         <a href="#/activity" data-nav="activity" title="Activity (3)"
           ><i data-ic="activity"></i><span class="lbl">Activity</span></a
+        >
+        <a href="#/deploy" data-nav="deploy" title="Deploy (4)"
+          ><i data-ic="deploy"></i><span class="lbl">Deploy</span></a
         >
       </nav>
       <span class="grow"></span>
@@ -3700,6 +4065,7 @@
 
     <dialog class="side" id="side" aria-labelledby="side-title" tabindex="-1"></dialog>
     <dialog class="confirm" id="confirm" role="alertdialog"></dialog>
+    <dialog class="dbox" id="dbox" aria-labelledby="dbox-title"></dialog>
     <div id="toast" popover="manual" role="status"><span></span></div>
 
     <script>
@@ -3746,6 +4112,12 @@
           '<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="8.5" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v2.5h11V9M12 11.5V15"/>',
         list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
         check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+        deploy:
+          '<path d="M12 15V3.5"/><path d="M7 8.5l5-5 5 5"/><path d="M4 14v4.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V14"/>',
+        server:
+          '<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
+        web: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
+        lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
         repo: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 4.5-6 3.5-11 7.8"/>',
       };
       function ic(name, size = 22, w = 2.2) {
@@ -4231,6 +4603,7 @@
         if (pageKey?.startsWith('#/activity'))
           return actToday ? `${plural(actToday, 'thing')} happened today.` : 'Nothing has happened today yet.';
         if (pageKey?.startsWith('#/settings')) return 'Saved to factory.json. The next step uses a change.';
+        if (pageKey?.startsWith('#/deploy')) return deployHelp || 'Deploy: ship merged work to each target.';
         if (pageKey?.startsWith('#/epic/') && epicFoot) return epicFoot;
         return ' ';
       }
@@ -4428,6 +4801,12 @@
       // ---------- one cursor, and the help line that says what it is on ----------
       let cur = null;
       function helpFor(id) {
+        if (id.startsWith('t-')) {
+          const t = dep?.targets.find((x) => `t-${x.id}` === id);
+          return t
+            ? `${t.name}: ${targetState(t)[0].toLowerCase()}. ${t.envs.map((e) => `${cap(e.name)} runs ${e.sha ? short(e.sha) : 'nothing Factory deployed yet'}`).join('. ')}.`
+            : '';
+        }
         if (id.startsWith('i')) {
           const d = board.epics?.find((x) => `i${x.number}` === id);
           return d
@@ -6286,6 +6665,423 @@
           ),
         );
       }
+      // ---------- Deploy (OPS-02): each target, its environments in the order they deploy, and what ships ----------
+      // Nothing deploys by itself: every environment waits for your click, then a box that lists what ships.
+      let dep = null,
+        deployHelp = '';
+      const short = (sha) => (sha || '').slice(0, 7);
+      // Short: the time today, "yesterday", else the day and month ("2 Dec").
+      const at = (t) => {
+        const d = dayLabel(t);
+        return d === 'Today'
+          ? clock(t)
+          : d === 'Yesterday'
+            ? 'yesterday'
+            : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+      };
+      // A time on the Deploy page, in a <time> element (screenshots mask what moves with the clock).
+      const atEl = (t, text = at(t)) => h('time', { datetime: new Date(t).toISOString() }, text);
+      const took = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : mins(ms));
+      const TICO = (t) => (t.kind === 'workflow' ? 'web' : 'server');
+      function targetState(t) {
+        const going = t.envs.find((e) => e.running),
+          bad = t.envs.find((e) => e.last?.status === 'failed'),
+          last = t.envs.at(-1);
+        if (going) return ['Deploying', 'going'];
+        if (bad) return ['Last deploy failed', 'bad'];
+        if (!t.envs.some((e) => e.sha)) return ['Not deployed by Factory yet', ''];
+        const n = last?.pending?.length;
+        return n ? [`${n} to ship`, 'ship'] : last?.sha ? ['Up to date', 'ok'] : [`${cap(last.name)} not deployed`, ''];
+      }
+      async function deployPage(sel) {
+        dep = await api('/api/deploy');
+        const T = dep.targets,
+          t = T.find((x) => x.id === sel) || T[0];
+        const head = h(
+          'div',
+          { class: 'phead' },
+          backLink('#/', 'Board'),
+          h('h2', {}, 'Deploy'),
+          h(
+            'p',
+            { class: 'lede' },
+            'Ships merged work to each target. Nothing deploys by itself: every environment waits for your click and a confirm.',
+          ),
+        );
+        if (!T.length) {
+          deployHelp = 'No deploy targets in factory.json yet.';
+          return h('div', { class: 'pagein' }, head, firstRun());
+        }
+        deployHelp = `${t.name}: ${targetState(t)[0].toLowerCase()}.`;
+        const list = h(
+          'div',
+          { class: 'targets', role: 'list', 'aria-label': 'Targets' },
+          T.map((x) => {
+            const [st, k] = targetState(x);
+            return navRow(
+              `t-${x.id}`,
+              `#/deploy/${x.id}`,
+              h(
+                'span',
+                { class: `slant plate target ${x.id === t.id ? 'sel' : ''}` },
+                h('span', { class: 'tico' }, ic(TICO(x), 22)),
+                h(
+                  'span',
+                  { class: 'grow' },
+                  h('b', {}, x.name),
+                  h('span', { class: 'sub cut', style: 'display: block' }, st),
+                ),
+                k === 'going' ? h('span', { class: 'dot pulse' }) : null,
+              ),
+              { role: 'listitem', 'aria-current': x.id === t.id ? 'page' : null },
+            );
+          }),
+        );
+        const cols = t.envs.flatMap((e, i) => (i ? ['44px', 'minmax(0, 1fr)'] : ['minmax(0, 1fr)'])).join(' ');
+        const pipe = h(
+          'div',
+          { class: 'pipe', style: `grid-template-columns: ${cols}` },
+          t.envs.flatMap((e, i) => [
+            i ? h('div', { class: 'conn', 'aria-hidden': 'true' }, h('span')) : null,
+            envEl(t, e, i),
+          ]),
+        );
+        const last = t.envs.at(-1);
+        const waiting = h(
+          'section',
+          { class: 'plate plist lift', 'aria-label': `Waiting for ${last.name}` },
+          h(
+            'h3',
+            {},
+            `Waiting for ${last.name}`,
+            last.pending?.length ? h('span', { class: 'ticket' }, last.pending.length) : null,
+          ),
+          last.pending == null
+            ? h(
+                'p',
+                { class: 'none' },
+                `${cap(last.name)} hasn’t been deployed by Factory yet, so it can’t tell what is new.`,
+              )
+            : !last.pending.length
+              ? h(
+                  'p',
+                  { class: 'none' },
+                  `Nothing waits. ${cap(last.name)} runs the latest ${t.paths.length ? 'change to this target' : 'merge'}.`,
+                )
+              : [
+                  last.pending.slice(0, 8).map(shipRow),
+                  last.pending.length > 8 ? h('p', { class: 'none' }, `and ${last.pending.length - 8} more`) : null,
+                ],
+        );
+        const mine = dep.recent.filter((d) => d.target === t.id).slice(0, 8);
+        const recent = h(
+          'section',
+          { class: 'plate plist lift', 'aria-label': 'Recent deploys' },
+          h('h3', {}, 'Recent deploys'),
+          mine.length
+            ? mine.map((d) =>
+                h(
+                  'div',
+                  { class: 'lrow', style: 'grid-template-columns: 22px minmax(70px, auto) 70px minmax(0, 1fr) auto' },
+                  h(
+                    'span',
+                    { class: d.status === 'ok' ? 'ok' : d.status === 'failed' ? 'no' : '', title: d.status },
+                    d.status === 'ok'
+                      ? ic('check', 18, 3)
+                      : d.status === 'failed'
+                        ? '✕'
+                        : h('span', { class: 'dot pulse', style: 'background: var(--D)' }),
+                  ),
+                  h('b', {}, d.env),
+                  h('span', { class: 'mono' }, short(d.sha)),
+                  atEl(d.at, `${cap(at(d.at))}${d.end ? `, ${took(d.end - d.at)}` : ''}`),
+                  h('a', { class: 'link', href: `#/deploy/log/${d.id}` }, d.status === 'running' ? 'Watch' : 'Log'),
+                ),
+              )
+            : h('p', { class: 'none' }, 'Nothing deployed from Factory yet.'),
+        );
+        return h(
+          'div',
+          { class: 'pagein', style: 'max-width: 1400px' },
+          head,
+          h(
+            'div',
+            { class: 'dep' },
+            list,
+            h(
+              'div',
+              { class: 'dmain' },
+              t.afterNote ? h('p', { class: 'dwarn' }, t.afterNote) : null,
+              pipe,
+              h('div', { class: 'lists' }, waiting, recent),
+            ),
+          ),
+        );
+      }
+      const shipRow = (c) =>
+        h(
+          'div',
+          { class: 'lrow', style: 'grid-template-columns: 84px minmax(0, 1fr) auto' },
+          c.n
+            ? h('a', { class: 'ticket', href: `#/card/${c.n}`, style: 'justify-self: start' }, c.code || `#${c.n}`)
+            : h('span', { class: 'ticket', style: 'justify-self: start' }, c.pr ? `PR ${c.pr}` : short(c.sha)),
+          h('b', {}, c.title || c.subject),
+          atEl(c.at, `merged ${at(c.at)}`),
+        );
+      function envEl(t, e, i) {
+        const r = e.running,
+          bad = !r && e.last?.status === 'failed' ? e.last : null,
+          prev = t.envs[i - 1];
+        let what;
+        if (r) {
+          const k = r.steps.findIndex((s) => s.status === 'now');
+          what = `Deploying. Step ${Math.max(1, k + 1)} of ${r.steps.length}.`;
+        } else if (bad) what = bad.reason || 'The last deploy failed.';
+        else if (!e.sha)
+          what =
+            i === 0
+              ? `Not deployed by Factory yet. Deploy ${e.next || dep.base} to start.`
+              : prev?.sha
+                ? `Not deployed by Factory yet. Gets what ${prev.name} runs.`
+                : `Deploys what ${prev?.name} runs, once it has a version.`;
+        else
+          what = [
+            'Live since ',
+            atEl(e.at),
+            `. ${e.pending?.length ? `${plural(e.pending.length, 'change')} ${e.pending.length === 1 ? 'waits' : 'wait'} for it.` : 'Up to date.'}`,
+          ];
+        const show = r || bad;
+        const steps = show
+          ? h(
+              'ul',
+              { class: 'dsteps', 'aria-label': 'Steps' },
+              [...show.steps, ...(show.jobs || []).map((j) => ({ ...j, job: true }))].map((s) =>
+                h(
+                  'li',
+                  { class: s.job ? 'job' : null },
+                  h(
+                    'span',
+                    {
+                      class: `st ${s.status}`,
+                      'aria-label':
+                        s.status === 'no'
+                          ? 'failed'
+                          : s.status === 'now'
+                            ? 'running'
+                            : s.status === 'ok'
+                              ? 'done'
+                              : 'to do',
+                    },
+                    s.status === 'ok'
+                      ? ic('check', 14, 3.4)
+                      : s.status === 'no'
+                        ? '✕'
+                        : s.status === 'now'
+                          ? h('span', { class: 'dot pulse', style: 'background: currentColor' })
+                          : '',
+                  ),
+                  h(
+                    'span',
+                    { class: s.status === 'now' ? '' : 'soft2', title: s.name },
+                    s.status === 'now' ? h('b', {}, s.name) : s.name,
+                  ),
+                  h('span', { class: 'grow' }),
+                  s.ms ? h('span', { class: 'sub num' }, took(s.ms)) : null,
+                ),
+              ),
+            )
+          : null;
+        const canShip = !r && !t.busy && e.source && e.source !== e.sha;
+        const acts = r
+          ? [h('a', { class: 'link', href: `#/deploy/log/${r.id}` }, 'Watch the log')]
+          : [
+              canShip
+                ? bl(
+                    h(
+                      'button',
+                      { class: 'btn', type: 'button', onclick: () => shipEnv(t, e) },
+                      `Deploy ${e.next} to ${e.name}`,
+                    ),
+                  )
+                : null,
+              !e.source && i > 0 ? h('span', { class: 'sub' }, `Deploy ${prev.name} first.`) : null,
+              !canShip && e.sha && !bad ? h('span', { class: 'sub' }, 'Nothing new to ship.') : null,
+              bad ? h('a', { class: 'link', href: `#/deploy/log/${bad.id}` }, 'Read the log') : null,
+            ];
+        return h(
+          'section',
+          { class: `plate env lift ${r ? 'going' : bad ? 'bad' : ''}`, 'aria-label': cap(e.name) },
+          h(
+            'div',
+            { class: 'eh' },
+            h('h3', {}, cap(e.name)),
+            h(
+              'span',
+              { class: 'sub', title: 'Deploys only when you press Deploy and confirm' },
+              ic('lock', 16),
+              'Asks you first',
+            ),
+          ),
+          h(
+            'div',
+            { class: 'ver' },
+            h('b', { title: e.sha || '' }, e.sha ? short(e.sha) : '—'),
+            r ? h('span', { class: 'to' }, `to ${short(r.sha)}`) : null,
+          ),
+          h('p', { class: 'what' }, what),
+          steps,
+          h('div', { class: 'acts' }, acts),
+        );
+      }
+      async function shipEnv(t, e) {
+        // The box reads the plan again: what ships is what the base branch holds now, not when the page loaded.
+        const plan = await api(`/api/deploy/plan?target=${encodeURIComponent(t.id)}&env=${encodeURIComponent(e.name)}`);
+        if (!plan.source) return flash(`Nothing to deploy to ${e.name} yet.`);
+        if (!(await confirmDeploy(t, plan))) return;
+        await api('/api/deploy', { target: t.id, env: e.name, sha: plan.source, confirm: true });
+        flash(`Deploying ${plan.next} to ${t.name} ${e.name}.`);
+      }
+      // The box before a deploy: what ships, and a database change called out before you press.
+      function confirmDeploy(t, e) {
+        const d = $('dbox'),
+          ships = e.pending || [];
+        d.replaceChildren(
+          h(
+            'form',
+            { method: 'dialog' },
+            h('h2', { id: 'dbox-title' }, `Deploy ${e.next} to ${e.name}?`),
+            h(
+              'p',
+              { class: 'lede2' },
+              `${t.name}${e.sha ? `, from ${short(e.sha)}` : ''}. ${t.kind === 'workflow' ? `Starts ${t.workflow} on ${dep.base}.` : 'Runs its command in a clean copy of that commit.'}`,
+            ),
+            h(
+              'div',
+              { class: 'body' },
+              t.afterNote ? h('p', { class: 'dwarn' }, t.afterNote) : null,
+              e.pending == null
+                ? h(
+                    'p',
+                    {},
+                    `The first deploy by Factory: ${t.envs[0] === e.name ? `the head of ${dep.base}` : `what ${t.envs[t.envs.indexOf(e.name) - 1]} runs`}. Factory can’t list what changes until it knows what ${e.name} runs.`,
+                  )
+                : h(
+                    'div',
+                    { class: 'ships' },
+                    h(
+                      'b',
+                      {},
+                      ships.length ? `What ships (${ships.length})` : 'Nothing new for this target’s paths ships',
+                    ),
+                    ships
+                      .slice(0, 6)
+                      .map((c) =>
+                        h(
+                          'div',
+                          {},
+                          h('span', { class: 'ticket' }, c.code || (c.pr ? `PR ${c.pr}` : short(c.sha))),
+                          h('span', { class: 'cut' }, c.title || c.subject),
+                        ),
+                      ),
+                    ships.length > 6 ? h('p', { class: 'sub' }, `and ${ships.length - 6} more`) : null,
+                  ),
+              e.migrations?.length
+                ? h(
+                    'p',
+                    { class: 'ddb' },
+                    h('b', {}, 'Changes the database. '),
+                    `${plural(e.migrations.length, 'migration file')}: ${e.migrations.slice(0, 3).join(', ')}${e.migrations.length > 3 ? ', …' : ''}. Rolling back the code leaves the database as it is.`,
+                  )
+                : null,
+              h(
+                'div',
+                { class: 'acts' },
+                bl(h('button', { class: 'btn red', value: 'yes' }, `Deploy to ${e.name}`)),
+                bl(h('button', { class: 'btn two', value: 'no', autofocus: true }, 'Not now')),
+              ),
+            ),
+          ),
+        );
+        d.returnValue = '';
+        d.showModal();
+        return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'yes'), { once: true }));
+      }
+      $('dbox').addEventListener('click', (e) => {
+        if (e.target === $('dbox')) $('dbox').close();
+      });
+      function firstRun() {
+        const example = JSON.stringify(
+          {
+            deploy: {
+              targets: [
+                { name: 'API', kind: 'workflow', workflow: 'api-deploy.yml', envs: ['production'] },
+                {
+                  name: 'Web',
+                  kind: 'command',
+                  command: 'npm ci\nnpm run deploy -- --env {env}',
+                  envs: ['staging', 'production'],
+                  after: 'api',
+                },
+              ],
+            },
+          },
+          null,
+          2,
+        );
+        return h(
+          'div',
+          { class: 'notice', style: 'width: min(760px, 100%); margin: 10px 0 0' },
+          h('div', { class: 'nh' }, h('span', { class: 'tabc' }, 'No targets yet')),
+          h('h2', {}, 'Tell Factory where your code goes'),
+          h(
+            'p',
+            {},
+            'A target is one thing you ship, like an API or a website. It runs a command, or starts a GitHub workflow you already have, once per environment. One environment is fine. Add targets to factory.json:',
+          ),
+          h('pre', { class: 'dlog', style: 'margin: 14px 28px 0' }, example),
+        );
+      }
+      // The deploy's log, live while it runs.
+      async function logSide(id) {
+        const d = await api(`/api/deploy/log?id=${encodeURIComponent(id)}`).catch(() => null);
+        if (!d) return panel('', [h('h2', { id: 'side-title' }, 'No such deploy'), closeBtn()], h('div', SBODY()));
+        const head = h(
+          'div',
+          { style: 'display: flex; align-items: flex-start; gap: 16px' },
+          h('span', { class: 'tico' }, ic('deploy', 22)),
+          h(
+            'div',
+            { class: 'grow' },
+            h('h2', { id: 'side-title' }, `${d.targetName} ${d.env}: ${short(d.sha)}`),
+            h(
+              'p',
+              { class: 'sub' },
+              `${{ ok: 'Deployed', failed: 'Failed', running: 'Running' }[d.status]}, started ${at(d.at)}${d.end ? `, took ${took(d.end - d.at)}` : ''}.`,
+            ),
+          ),
+          closeBtn(),
+        );
+        return panel(
+          '',
+          head,
+          h(
+            'div',
+            SBODY(),
+            d.reason ? h('p', { class: 'ddb' }, h('b', {}, 'Why it failed: '), d.reason) : null,
+            d.runUrl
+              ? h(
+                  'p',
+                  {},
+                  h('a', { href: d.runUrl, target: '_blank', rel: 'noopener' }, 'The workflow run on GitHub ↗'),
+                )
+              : null,
+            d.ships?.length
+              ? h('div', { class: 'stack', style: 'gap: 6px' }, h('h4', {}, 'What it shipped'), d.ships.map(shipRow))
+              : null,
+            h('pre', { class: 'dlog', id: 'dlog' }, d.log || 'Nothing logged yet.'),
+          ),
+        );
+      }
       // ---------- Activity: one log of what the crew and you did, newest first ----------
       // Filters live in the address (#/activity?kind=decision&card=12&who=builder), so a filtered view can be linked.
       const ACT_KINDS = [
@@ -7143,7 +7939,7 @@
           ['Esc', 'Close, or go back to the board'],
           ['M', 'Open the Menu'],
           ['Y', 'Your turn'],
-          ['1 – 3', 'Board, Epics, Activity'],
+          ['1 – 4', 'Board, Epics, Activity, Deploy'],
           ['T', 'Switch between light and dark'],
           ['?', 'This list'],
         ];
@@ -7208,6 +8004,7 @@
             badge: n,
           },
           { k: 'activity', label: 'Activity', c: 'c-V', sub: 'Everything, in order', href: '#/activity' },
+          { k: 'deploy', label: 'Deploy', c: 'c-D', sub: 'Ship merged work', href: '#/deploy' },
           {
             k: 'crew',
             label: 'Crew',
@@ -7371,7 +8168,7 @@
         if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.ctrlKey) return;
         if (e.target.closest('textarea,input,select,[contenteditable]')) return;
         const k = e.key.toLowerCase();
-        const go = { 1: '#/', 2: '#/epics', 3: '#/activity', y: '#/turn', '?': '#/keys' }[k];
+        const go = { 1: '#/', 2: '#/epics', 3: '#/activity', 4: '#/deploy', y: '#/turn', '?': '#/keys' }[k];
         if (go) {
           e.preventDefault();
           location.hash = go;
@@ -8110,9 +8907,9 @@
         // Epics are pages of their own, in place of the board. A card or agent opened from one slides over it, and closing goes back to it.
         if (/^#\/ideas?\b/.test(location.hash)) return location.replace(location.hash.replace(/^#\/idea/, '#/epic')); // old links
         const pg = location.hash.match(
-          /^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)(?:\?[\w=&%-]*)?$|^#\/(settings)(?:\/(\w+))?$/,
+          /^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)(?:\?[\w=&%-]*)?$|^#\/(settings)(?:\/(\w+))?$|^#\/(deploy)(?:\/([\w-]+))?$/,
         );
-        const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys)$/);
+        const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys)$|^#\/deploy\/log\/(\w+)$/);
         if (pg) {
           if (side.open) {
             openKey = null;
@@ -8127,15 +8924,19 @@
           document.body.classList.add('paged');
           page.hidden = false;
           if (!same) {
-            page.replaceChildren(
-              pg[1]
-                ? await epicPage(Number(pg[1]))
-                : pg[2]
-                  ? await activityPage()
-                  : pg[3]
-                    ? await settingsPage(pg[4])
-                    : epicsPage(),
-            );
+            const want = location.hash;
+            const el = pg[1]
+              ? await epicPage(Number(pg[1]))
+              : pg[2]
+                ? await activityPage()
+                : pg[3]
+                  ? await settingsPage(pg[4])
+                  : pg[5]
+                    ? await deployPage(pg[6])
+                    : epicsPage();
+            // A page that took a while to load (Deploy fetches git) must not land over the one you went to since.
+            if (location.hash !== want) return;
+            page.replaceChildren(el);
             if (pg[3]) {
               paintSnav();
               paintSetBar();
@@ -8148,9 +8949,12 @@
           } else if (pg[1]) {
             const d = board.epics?.find((x) => x.number === Number(pg[1]));
             if (d) $('epicprogress')?.replaceWith(epicProgress(d));
-          } else if (pg[2]) {
+          } else if (pg[2] || pg[5]) {
             const top = page.scrollTop;
-            page.replaceChildren(await activityPage()); // a new line arrived: keep the reader where they were
+            const want = location.hash,
+              el = pg[2] ? await activityPage() : await deployPage(pg[6]);
+            if (location.hash !== want) return;
+            page.replaceChildren(el); // keep the reader where they were
             page.scrollTop = top;
           } else page.replaceChildren(epicsPage());
           if (same && had) $(had)?.focus({ preventScroll: true });
@@ -8175,9 +8979,11 @@
           ? await cardSide(Number(r[1]))
           : r[2]
             ? await agentSide(r[2])
-            : r[3] === 'turn'
-              ? turnSide()
-              : keysSide();
+            : r[4]
+              ? await logSide(r[4])
+              : r[3] === 'turn'
+                ? turnSide()
+                : keysSide();
         openKey = r[0];
         side.classList.toggle('fresh', !same);
         side.replaceChildren(el);
@@ -8191,7 +8997,7 @@
       }
 
       $('side').addEventListener('close', () => {
-        if (/^#\/(card|agent|turn|keys)/.test(location.hash)) location.hash = pageKey || '#/';
+        if (/^#\/(card|agent|turn|keys|deploy\/log)/.test(location.hash)) location.hash = pageKey || '#/';
         $(`nav-${cur}`)?.focus({ preventScroll: true });
       });
       $('side').addEventListener('click', (e) => {
@@ -8217,16 +9023,11 @@
       function paintNav() {
         const hsh = location.hash,
           menu = document.querySelector('.menu');
-        const at =
-          /^#\/(turn|keys)/.test(hsh) && !pageKey
-            ? ''
-            : /^#\/settings/.test(hsh) || pageKey?.startsWith('#/settings')
-              ? ''
-              : /^#\/epic/.test(hsh) || pageKey?.startsWith('#/epic')
-                ? 'epics'
-                : /^#\/activity/.test(hsh) || pageKey?.startsWith('#/activity')
-                  ? 'activity'
-                  : 'board';
+        // The address wins over the page under a side menu: pageKey may still name the page you are leaving.
+        const PAGE = /^#\/(settings|epic|activity|deploy)/;
+        const k =
+          hsh.match(PAGE)?.[1] || (/^#\/(turn|keys)/.test(hsh) && !pageKey ? 'none' : pageKey?.match(PAGE)?.[1]);
+        const at = { settings: '', none: '', epic: 'epics', activity: 'activity', deploy: 'deploy' }[k] ?? 'board';
         const on = menu.querySelector(`[data-nav="${at}"]`);
         menu
           .querySelectorAll('a')

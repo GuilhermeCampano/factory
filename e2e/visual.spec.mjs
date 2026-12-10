@@ -16,6 +16,9 @@ const PAGES = [
   ['epic-architecture', '/#/epic/5', (page) => page.getByRole('tab', { name: /Architecture/ }).click()],
   ['activity', '/#/activity'],
   ['settings-crew', '/#/settings/crew'],
+  ['deploy', '/#/deploy'],
+  ['deploy-confirm', '/#/deploy', (page) => page.getByRole('button', { name: /to production/ }).click()],
+  ['deploy-failed', '/#/deploy/web'],
   ['menu', '/#/', (page) => page.locator('#menubtn:visible, #menutab:visible').click()],
   ['shortcuts', '/#/keys'],
 ];

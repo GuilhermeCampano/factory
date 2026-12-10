@@ -149,7 +149,7 @@ test('the header, the Menu and the keys reach every page', async ({ page }, info
     const menu = page.locator('#launcher');
     await expect(menu).toBeVisible();
     await expect(menu.locator('.tile.on')).toHaveAttribute('data-k', 'you'); // something waits, so the cursor starts there
-    await expect(menu.locator('.tile')).toHaveCount(11);
+    await expect(menu.locator('.tile')).toHaveCount(12);
     if (phone) return;
     await page.keyboard.press('ArrowRight');
     await expect(menu.locator('.tile.on')).toHaveAttribute('data-k', 'activity');
@@ -159,8 +159,11 @@ test('the header, the Menu and the keys reach every page', async ({ page }, info
     await expect(page).toHaveURL(/#\/activity$/);
     await expect(page.locator('#page h2')).toHaveText('Activity');
     await expect(page.locator('header nav.menu [aria-current="page"]')).toHaveText('Activity');
+    await page.keyboard.press('4');
+    await expect(page.locator('#page .phead h2')).toHaveText('Deploy');
+    await expect(page.locator('header nav.menu [aria-current="page"]')).toHaveText('Deploy');
     await page.keyboard.press('2');
-    await expect(page.locator('#page h2')).toHaveText('Epics');
+    await expect(page.locator('#page .phead h2')).toHaveText('Epics'); // the Deploy page has two h2s until Epics lands
     await page.keyboard.press('?');
     await expect(page.locator('#side')).toContainText('Shortcuts');
     await page.keyboard.press('Escape');

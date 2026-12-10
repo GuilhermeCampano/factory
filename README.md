@@ -75,7 +75,7 @@ v0.1. The loop from idea to merge works today. Deploy, the release watcher and r
 | Idea | brief, screens, stories, epic on GitHub | full PRD, UX with mockups, architecture ([PLAN](https://github.com/GuilhermeCampano/factory/issues/38)) |
 | Plan, build, review, verify | the whole crew, stops, fix rounds, evidence pages | deeper build and review, CI fix loop ([DLV](https://github.com/GuilhermeCampano/factory/issues/47)) |
 | Safety | owner-only answers and issues, crash-safe state, resume after restart | state machine, budgets ([SAFE](https://github.com/GuilhermeCampano/factory/issues/15)) |
-| Deploy and watch | nothing yet | one-click deploy with rollback, release watcher ([OPS](https://github.com/GuilhermeCampano/factory/issues/61)) |
+| Deploy and watch | Deploy page with a confirm box, production-only targets | one-click deploy with rollback, release watcher ([OPS](https://github.com/GuilhermeCampano/factory/issues/61)) |
 | Board | crew, Your turn, live sessions, epics, keyboard | redesign, phone board ([BOARD](https://github.com/GuilhermeCampano/factory/issues/31)) |
 
 ## Docs

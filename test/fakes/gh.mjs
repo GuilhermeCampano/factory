@@ -173,6 +173,10 @@ else if (cmd === 'pr') {
       branch: ref,
       polls: w.polls ?? 0,
       conclusion: w.conclusion ?? 'success',
+      jobs: w.jobs ?? ['deploy'],
+      inputs: Object.fromEntries(
+        a.filter((x) => /^inputs\[/.test(x)).map((x) => [x.slice(7, x.indexOf(']')), x.slice(x.indexOf('=') + 1)]),
+      ),
       created_at: new Date().toISOString(),
       html_url: `https://github.com/${s.repo}/actions/runs/${(s.runs?.length ?? 0) + 1}`,
     },
@@ -193,6 +197,17 @@ else if (cmd === 'pr') {
   for (const r of runs) if (r.polls > 0) r.polls--;
   save();
   out({ workflow_runs: seen });
+} else if (cmd === 'api' && /\/actions\/runs\/\d+(\/jobs)?$/.test(sub)) {
+  // One run (a deploy follows it until it ends), or its jobs: both read the run's `polls` like the list does.
+  const r = (s.runs ?? []).find((x) => x.id === Number(sub.split('/actions/runs/')[1].split('/')[0]));
+  const status = r.polls > 0 ? 'in_progress' : 'completed',
+    conclusion = r.polls > 0 ? null : r.conclusion;
+  if (sub.endsWith('/jobs')) out({ jobs: (r.jobs ?? []).map((name) => ({ name, status, conclusion })) });
+  else {
+    if (r.polls > 0) r.polls--;
+    save();
+    out({ id: r.id, status, conclusion, created_at: r.created_at, html_url: r.html_url });
+  }
 } else {
   process.stderr.write(`fake gh: no answer for ${a.join(' ')}\n`);
   process.exit(1);
