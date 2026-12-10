@@ -16,6 +16,7 @@ export const EDITABLE = [
   'devServer',
   'dailyBudgetUsd',
   'cardBudgetUsd',
+  'maxInFlight',
   'maxFixRounds',
   'permissionMode',
   'highImpact',
@@ -24,7 +25,10 @@ export type Editable = (typeof EDITABLE)[number];
 export interface AgentChoice {
   model?: string;
   effort?: string;
+  /** How many cards the agent works on at once (src/concurrency.ts). */
+  limit?: number;
 }
+const CREW_FIELDS = ['model', 'effort', 'limit'] as const;
 export type CrewChoices = Partial<Record<AgentName, AgentChoice>>;
 /** A change from the board, as it arrived: the editable fields, and `crew` with each agent's model and effort. Not trusted. */
 export type SettingsChange = Record<string, unknown>;
@@ -38,8 +42,8 @@ export interface Checked {
   changed: string[];
 }
 
-const NUMBERS = new Set<string>(['maxFixRounds', 'dailyBudgetUsd', 'cardBudgetUsd']);
-const CAPS = new Set<string>(['dailyBudgetUsd', 'cardBudgetUsd']);
+const NUMBERS = new Set<string>(['maxFixRounds', 'dailyBudgetUsd', 'cardBudgetUsd', 'maxInFlight']);
+const CAPS = new Set<string>(['dailyBudgetUsd', 'cardBudgetUsd', 'maxInFlight']);
 
 // What the page sends, made into the value the file holds: text trimmed, one command per line, a number or null.
 function normalise(k: Editable, v: unknown): unknown {
@@ -74,6 +78,7 @@ const SAYS: Partial<Record<string, (e: ErrorObject) => string>> = {
   maxFixRounds: () => 'A whole number from 0 to 9.',
   dailyBudgetUsd: () => 'An amount in dollars above 0, or empty for no cap.',
   cardBudgetUsd: () => 'An amount in dollars above 0, or empty for no cap.',
+  maxInFlight: () => 'A whole number of cards, 1 or more, or empty for no cap.',
   highImpact: () => 'Name at least one area, or plans never wait for you.',
   permissionMode: (e) => `One of ${(e.params as { allowedValues: string[] }).allowedValues.join(', ')}.`,
 };
@@ -127,9 +132,11 @@ export function checkSettings(
         const d = defaults[name as AgentName];
         const was = old[name as AgentName] ?? {};
         const o: AgentChoice = {};
-        for (const f of ['model', 'effort'] as const) {
-          const val = v[f] === undefined ? was[f] : (v[f] as string);
-          if (val !== undefined && val !== d[f]) o[f] = val; // the agent's own file still sets the rest
+        for (const f of CREW_FIELDS) {
+          let val = v[f] === undefined ? was[f] : v[f];
+          // The page sends the limit as text from a select; the schema checks the number.
+          if (f === 'limit' && typeof val === 'string' && /^\d+$/.test(val)) val = Number(val);
+          if (val !== undefined && val !== d[f]) (o as Record<string, unknown>)[f] = val; // the agent's own file sets the rest
         }
         if (Object.keys(o).length) crew[name] = o;
       }
@@ -153,7 +160,7 @@ export function checkSettings(
   for (const k of EDITABLE) if (JSON.stringify(next[k]) !== JSON.stringify(file[k])) changed.push(k);
   const crewOf = (o: Record<string, unknown>) => (o.crew ?? {}) as CrewChoices;
   for (const name of CREW)
-    for (const f of ['model', 'effort'] as const)
+    for (const f of CREW_FIELDS)
       if ((crewOf(next)[name]?.[f] ?? defaults[name][f]) !== (crewOf(file)[name]?.[f] ?? defaults[name][f]))
         changed.push(`crew.${name}.${f}`);
   return Object.keys(errors).length ? { errors, next: null, changed: [] } : { errors, next, changed };

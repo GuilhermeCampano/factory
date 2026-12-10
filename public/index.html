@@ -636,6 +636,11 @@
         font-size: 16px;
         font-weight: 800;
       }
+      .flightwait {
+        margin: 0 0 12px 16px;
+        color: var(--sub);
+        font-size: 14px;
+      }
       .triagebar {
         display: flex;
         flex-wrap: wrap;
@@ -2093,7 +2098,7 @@
       }
       .arow {
         display: grid;
-        grid-template-columns: 180px minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-columns: 180px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr);
         gap: 12px 16px;
         align-items: start;
         padding: 14px 0;
@@ -2237,6 +2242,9 @@
         }
         .arow {
           grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .arow > .fld:last-child {
+          grid-column: 1 / -1;
         }
         .arow .aname {
           grid-column: 1 / -1;
@@ -4351,6 +4359,9 @@
               ),
               h('p', { class: 'soft2 colhint' }, h('span', { class: 'colname' }, `${name}: `), HINT[name]),
               name === 'Inbox' ? triageBar() : null,
+              name === 'Inbox' && board.flightWait
+                ? h('p', { class: 'flightwait', role: 'status' }, board.flightWait)
+                : null,
               list,
               st && st !== 'you' ? stationAgent(st) : null,
               name !== board.columns.at(-1) ? h('p', { class: 'soft2 swipehint' }, 'Swipe for the next station') : null,
@@ -7284,6 +7295,7 @@
         devServer: 'checks',
         dailyBudgetUsd: 'limits',
         cardBudgetUsd: 'limits',
+        maxInFlight: 'limits',
         maxFixRounds: 'limits',
         permissionMode: 'limits',
         highImpact: 'limits',
@@ -7305,7 +7317,14 @@
         ['acceptEdits', 'Accept edits: file changes without asking'],
         ['bypassPermissions', 'Everything, without asking'],
       ];
-      const label = (list, v) => list.find(([k]) => k === v)?.[1] || v;
+      // How many cards an agent works on at once (src/concurrency.ts: 1 to 4).
+      const LIMITS = [
+        ['1', '1 card'],
+        ['2', '2 cards'],
+        ['3', '3 cards'],
+        ['4', '4 cards'],
+      ];
+      const label = (list, v) => list.find(([k]) => k === String(v))?.[1] || v;
       let setBase = null,
         setDraft = {},
         setErrors = {},
@@ -7356,8 +7375,8 @@
         if (kind === 'select')
           return h(
             'select',
-            { ...attrs, onchange: (e) => setField(k, e.target.value) },
-            o.options.map(([val, l]) => h('option', { value: val, selected: v === val }, l)),
+            { ...attrs, onchange: (e) => setField(k, o.num ? Number(e.target.value) : e.target.value) },
+            o.options.map(([val, l]) => h('option', { value: val, selected: String(v) === val }, l)),
           );
         if (kind === 'lines' || kind === 'area') {
           const t = h('textarea', {
@@ -7436,7 +7455,7 @@
           h(
             'p',
             { class: 'lede2' },
-            'Which model each agent uses, and how hard it thinks. A bigger model or more effort costs more per story. The next session an agent starts uses the change.',
+            'Which model each agent uses, how hard it thinks, and how many cards it works on at once. A bigger model or more effort costs more per story; more cards at once finish sooner but spend the budget faster. The next session an agent starts uses the change.',
           ),
           h(
             'div',
@@ -7444,7 +7463,7 @@
             h(
               'div',
               { class: 'arow ahead', role: 'row' },
-              ['Agent', 'Model', 'Effort'].map((t) => h('span', { role: 'columnheader' }, t)),
+              ['Agent', 'Model', 'Effort', 'At once'].map((t) => h('span', { role: 'columnheader' }, t)),
             ),
             s.crew.map((a) => {
               const def = a.defaults;
@@ -7454,6 +7473,10 @@
                   : 'From its own file';
               HELP[`crew.${a.name}.model`] = off('model', MODELS);
               HELP[`crew.${a.name}.effort`] = off('effort', EFFORTS);
+              HELP[`crew.${a.name}.limit`] = () =>
+                getS(`crew.${a.name}.limit`) !== def.limit
+                  ? `${label(LIMITS, def.limit)} by default`
+                  : 'One card at a time';
               return h(
                 'div',
                 { class: 'arow', role: 'row' },
@@ -7475,6 +7498,16 @@
                     label: `${AGENT[a.name]?.name} effort`,
                   }),
                   hintFor(`crew.${a.name}.effort`),
+                ),
+                h(
+                  'div',
+                  { role: 'cell', class: 'fld' },
+                  control(`crew.${a.name}.limit`, 'select', {
+                    options: LIMITS,
+                    num: true,
+                    label: `${AGENT[a.name]?.name} cards at once`,
+                  }),
+                  hintFor(`crew.${a.name}.limit`),
                 ),
               );
             }),
@@ -7512,6 +7545,12 @@
             'Card budget, in dollars',
             control('cardBudgetUsd', 'text', { num: true, empty: null, ph: 'No cap' }),
             'The most one card may spend, all its agents together.',
+          ),
+          field(
+            'maxInFlight',
+            'Cards in flight',
+            control('maxInFlight', 'text', { num: true, empty: null, ph: 'No cap' }),
+            'Auto takes no new card from the Inbox while this many are between plan and merge, waiting ones included. Cards already in flight carry on. Each agent’s cards at once is under Crew.',
           ),
           field(
             'maxFixRounds',
@@ -7582,7 +7621,7 @@
       // What a section's row says on the phone list.
       function sectionSays(k, s) {
         if (k === 'repo') return `${s.repo}, base ${getS('base')}`;
-        if (k === 'crew') return 'Models and effort';
+        if (k === 'crew') return 'Models, effort and cards at once';
         if (k === 'checks') return getS('verify').length ? getS('verify').join(', ') : 'No verify commands';
         if (k === 'limits') return getS('dailyBudgetUsd') != null ? `$${getS('dailyBudgetUsd')} a day` : 'No daily cap';
         const perm = 'Notification' in window ? Notification.permission : 'denied';
@@ -7663,11 +7702,13 @@
         const v = getS(k);
         if (k.startsWith('crew.')) {
           const [, n, f] = k.split('.');
+          if (f === 'limit') return `${AGENT[n]?.name || n} works on ${label(LIMITS, v)} at once`;
           return `${AGENT[n]?.name || n} uses ${f === 'model' ? label(MODELS, v) : `${label(EFFORTS, v).toLowerCase()} effort`}`;
         }
         if (k === 'dailyBudgetUsd') return v == null || v === '' ? 'no daily cap' : `daily budget $${v}`;
         if (k === 'cardBudgetUsd') return v == null || v === '' ? 'no card cap' : `card budget $${v}`;
         if (k === 'maxFixRounds') return `${v} fix rounds`;
+        if (k === 'maxInFlight') return v == null || v === '' ? 'no cap on cards in flight' : `at most ${v} in flight`;
         const names = {
           base: 'base branch',
           inboxLabel: 'Inbox label',
@@ -7756,7 +7797,11 @@
           body.crew = Object.fromEntries(
             setBase.crew.map((a) => [
               a.name,
-              { model: getS(`crew.${a.name}.model`), effort: getS(`crew.${a.name}.effort`) },
+              {
+                model: getS(`crew.${a.name}.model`),
+                effort: getS(`crew.${a.name}.effort`),
+                limit: getS(`crew.${a.name}.limit`),
+              },
             ]),
           );
         setSaving = true;

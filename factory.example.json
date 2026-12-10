@@ -8,6 +8,7 @@
   "highImpact": "data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts",
   "dailyBudgetUsd": 30,
   "cardBudgetUsd": 10,
+  "maxInFlight": 2,
   "permissionMode": "auto",
   "maxFixRounds": 2,
   "agentEnv": [],

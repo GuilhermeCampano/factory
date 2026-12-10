@@ -459,6 +459,8 @@ export async function ciFix(c: Card, items: string[], head: string) {
   }
   if (c.stage === 'review' && !c.waiting && !c.paused) void drive(c.number);
 }
+/** Called after a card moves on from a stage: the loop takes the next card once the planner is free (src/loop.ts). */
+export const afterStage: ((c: Card, was: Stage) => void)[] = [];
 export async function drive(n: number) {
   if (driving.has(n) || live.has(n)) return;
   driving.add(n);
@@ -477,6 +479,7 @@ export async function drive(n: number) {
       }
       save();
       broadcast({ type: 'board' });
+      if (c.stage !== was) for (const f of afterStage) f(c, was);
     }
   } catch (e) {
     c.error = errText(e).slice(0, 2000);

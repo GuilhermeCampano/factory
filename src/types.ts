@@ -34,8 +34,11 @@ export interface Config {
   agentEnv: string[];
   /** GitHub logins whose comments may answer a stop. Default: the repo's owner. */
   owners: string[];
-  /** Each agent's model and effort, where they differ from agents/<name>.md (the board's Settings → Crew). */
-  crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel }>>;
+  /** Each agent's model and effort, where they differ from agents/<name>.md, and how many cards it works on at once
+   * (`limit`, default 1). The board's Settings → Crew. */
+  crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel; limit?: number }>>;
+  /** The most cards in flight (plan to merge, waiting ones too) before Auto takes another from the Inbox. Null: no cap. */
+  maxInFlight?: number | null;
   /** What the Planner reads as the repo's truth, highest precedence first (src/context.ts). Unset: the defaults. */
   context?: { path: string; for?: string; archive?: boolean }[];
   /** Where the product docs live, from the repo root (defaults under docs/product/). */
@@ -248,8 +251,10 @@ export interface LogEvent {
 export interface AgentDef {
   model: string;
   effort: EffortLevel;
-  /** What agents/<name>.md sets; `model` and `effort` are these with factory.json's `crew` choices on top. */
-  defaults: { model: string; effort: EffortLevel };
+  /** How many cards it works on at once (src/concurrency.ts). */
+  limit: number;
+  /** What agents/<name>.md sets; `model`, `effort` and `limit` are these with factory.json's `crew` choices on top. */
+  defaults: { model: string; effort: EffortLevel; limit: number };
   tools: string[];
   skills: string[];
   mcp: string[];

@@ -1,12 +1,13 @@
 // The loop: the Inbox order, and the tick that reads GitHub, releases answered stops and starts cards.
 import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
-import { STAGES, ciFix, drive, driving, inMainCheckout } from './pipeline.js';
+import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout } from './pipeline.js';
 import { ciKey, ciProblems } from './cifix.js';
 import { answerStop } from './stops.js';
 import { move } from './transitions.js';
 import { auto, broadcast, emit, overBudget, save, state } from './state.js';
-import { busy } from './crew.js';
+import { agents, busy } from './crew.js';
+import { agentFree, roomForCard } from './concurrency.js';
 import { cfg, sh } from './config.js';
 import { isEpic, isFeature, isOwner, issues, refreshIssues } from './github.js';
 import { triage, triaging } from './triage.js';
@@ -83,6 +84,34 @@ export async function read(): Promise<Snapshot | undefined> {
   }
 }
 
+/**
+ * Takes a new card from the Inbox when the planner has a free slot that no card waits for, and fewer cards are in
+ * flight than `maxInFlight` (src/concurrency.ts). Cards already in flight always carry on; only new ones wait. Runs at
+ * the end of each tick and as soon as a card leaves the plan stage, so a freed planner doesn't idle until the next tick.
+ * Reads only what the last tick read from GitHub.
+ */
+export function takeNext() {
+  if (!auto || overBudget()) return;
+  const cards = Object.values(state.cards);
+  const planning = cards.filter((c) => c.stage === 'plan' && driving.has(c.number)).length;
+  if (!agentFree(Math.max(busy.planner.length, planning), agents.planner.limit) || triaging) return;
+  // New untriaged cards are rated first, in one Planner session, so the Inbox is ranked before Auto picks from it.
+  const fresh = inboxCards().filter((i) => untriaged(i) && !(state.triaged ?? []).includes(i.number));
+  if (fresh.length) {
+    // Once rated, look again at once: Auto takes the top card without waiting for the next tick.
+    void triage(fresh).then(() => tick());
+    return;
+  }
+  if (!roomForCard(cards, cfg.maxInFlight ?? null)) return;
+  const next = inboxCards().find((i) => !i.waitsFor?.length);
+  if (next) {
+    record('factory', 'Auto took it from the Inbox.', { card: next.number });
+    void drive(next.number);
+  }
+}
+afterStage.push((_c, was) => {
+  if (was === 'plan') takeNext();
+});
 export let ticking = false;
 export async function tick() {
   if (ticking) return;
@@ -157,25 +186,7 @@ export async function tick() {
     // Carry on every card that is mid-way; the agent queues keep it to one card per agent.
     for (const c of Object.values(state.cards))
       if (STAGES[c.stage] && !c.waiting && !c.paused && !driving.has(c.number)) void drive(c.number);
-    // Take a new card when the planner is free and no card waits for it.
-    const plannerFree =
-      busy.planner === undefined &&
-      !triaging &&
-      !Object.values(state.cards).some((c) => c.stage === 'plan' && driving.has(c.number));
-    // New untriaged cards are rated first, in one Planner session, so the Inbox is ranked before Auto picks from it.
-    const fresh = inboxCards().filter((i) => untriaged(i) && !(state.triaged ?? []).includes(i.number));
-    if (plannerFree && !overBudget() && fresh.length) {
-      // Once rated, look again at once: Auto takes the top card without waiting for the next tick.
-      void triage(fresh).then(() => tick());
-      return;
-    }
-    if (plannerFree && !overBudget()) {
-      const next = inboxCards().find((i) => !i.waitsFor?.length);
-      if (next) {
-        record('factory', 'Auto took it from the Inbox.', { card: next.number });
-        void drive(next.number);
-      }
-    }
+    takeNext();
   } catch (e) {
     console.error('tick:', errText(e));
   } finally {

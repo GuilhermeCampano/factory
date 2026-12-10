@@ -113,6 +113,11 @@
       "exclusiveMinimum": 0,
       "description": "the most one card may spend, all its agents together; null for no cap"
     },
+    "maxInFlight": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "the most cards in flight (plan to merge, waiting ones included) before Auto takes another from the Inbox; null for no cap"
+    },
     "highImpact": {
       "type": "string",
       "minLength": 1,
@@ -199,7 +204,7 @@
     "crew": {
       "type": "object",
       "additionalProperties": false,
-      "description": "each agent's model and effort, where they differ from agents/<name>.md",
+      "description": "each agent's model and effort, where they differ from agents/<name>.md, and how many cards it works on at once",
       "properties": {
         "planner": {
           "$ref": "#/$defs/agent"
@@ -281,6 +286,12 @@
         "effort": {
           "enum": ["low", "medium", "high", "xhigh", "max"],
           "description": "how hard it thinks"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "how many cards it works on at once, each in its own worktree; default 1"
         }
       }
     },
