@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeEpicExamples } from './fakes/examples.mjs';
+import { staticPage } from '../dist/publish.js';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-demo-'));
 fs.rmSync(root, { recursive: true, force: true });
 const proj = path.join(root, 'proj'),
@@ -22,6 +23,8 @@ fs.writeFileSync(
     verify: ['npm test', { run: 'npm run e2e', paths: ['public/**', 'e2e/**'] }],
     devServer: 'npm run dev',
     dailyBudgetUsd: 30,
+    // Saolora's set-up: the owner publishes each evidence page to an artifact (ADR 0005).
+    evidence: { publish: ['artifact', 'pr', 'board'], artifact: 'https://claude.ai/artifact/demo-feature-evidence' },
   }),
 );
 fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
@@ -261,6 +264,15 @@ fs.writeFileSync(
     ran: ['npm test'],
     excerpts: [],
   }),
+);
+// The static page the verify stage writes beside it (src/publish.ts), so card 8 shows the publish command.
+fs.writeFileSync(
+  path.join(proj, '.factory/evidence/8/index.html'),
+  staticPage(
+    fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8'),
+    JSON.parse(fs.readFileSync(path.join(proj, '.factory/evidence/8/evidence.json'), 'utf8')),
+    {},
+  ),
 );
 // PAY is a v1 epic whose doc links its forge brief, PRD, EXPERIENCE and architecture (the docs/format examples);
 // BOOK has a brief from before v1, with every section in one file.

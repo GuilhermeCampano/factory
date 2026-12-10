@@ -96,3 +96,67 @@ test('a verified card has a static page, and with `pr` the PR gets the case tabl
   assert.match(body, /\| H1 \| happy \| sorted \| unit \| ✅ pass \| test H1 \|/);
   assert.match(body, /evidence page on the factory board/);
 });
+
+test('the artifact publisher: the owner’s command, only claude.ai links, and the link in the PR', async () => {
+  const { publishCommand, artifactLink, withArtifactLink } = await import('../dist/publish.js');
+  assert.equal(
+    publishCommand(3, 'Sort "fast" $HOME `x`', 'https://claude.ai/artifact/abc', '.factory/evidence/3/index.html'),
+    'claude "Publish .factory/evidence/3/index.html as the page for #3 Sort fast HOME x in the artifact https://claude.ai/artifact/abc, keeping its other pages, then print the page\'s link."',
+  );
+  assert.equal(artifactLink(' https://claude.ai/artifact/abc#p3 '), 'https://claude.ai/artifact/abc#p3');
+  for (const bad of ['http://claude.ai/x', 'https://claude.ai.evil.com/x', 'javascript:alert(1)', 'nope', 3])
+    assert.equal(artifactLink(bad), null, String(bad));
+  const waiting = evidenceSection(record, 'H1 passed.', ['artifact', 'board'], 'l');
+  assert.match(waiting, /its link lands here once it is published/);
+  const linked = withArtifactLink(`Body.\n\n${waiting}`, 'https://claude.ai/artifact/abc');
+  assert.match(linked, /## Evidence\n\nH1 passed\.\n\n\*\*Evidence page:\*\* https:\/\/claude\.ai\/artifact\/abc\n/);
+  assert.doesNotMatch(linked, /lands here/);
+  assert.equal(withArtifactLink(linked, 'https://claude.ai/artifact/new').match(/Evidence page:/g).length, 1);
+  assert.match(
+    withArtifactLink('Body.', 'https://claude.ai/a'),
+    /^Body\.\n\n## Evidence\n\n\*\*Evidence page:\*\* https:\/\/claude\.ai\/a\n$/,
+  );
+});
+
+test('a Saolora-style card: the hand-off asks the owner to publish, and the link goes into the PR', async (t) => {
+  const pass = {
+    status: 'pass',
+    summary: 'Passed.',
+    evidence: 'H1 passed.',
+    cases: [{ id: 'H1', kind: 'happy', text: 'sorted', check: 'unit', result: 'pass', proof: 'test H1' }],
+  };
+  const artifact = 'https://claude.ai/artifact/feature-evidence';
+  const f = await factory(
+    {
+      planner: [{ status: 'ready', summary: 'Sort.', impact: 'low' }],
+      builder: [{ status: 'built', summary: 'Built.', pr: 7 }],
+      reviewer: [{ status: 'clean', summary: 'Clean.' }],
+      verifier: [pass],
+    },
+    { config: { evidence: { publish: ['artifact', 'pr', 'board'], artifact } } },
+  );
+  t.after(f.close);
+  await f.run();
+  const c = await f.until('merge');
+  assert.match(
+    c.publishCommand,
+    /^claude "Publish \.factory\/evidence\/1\/index\.html as the page for #1 .* in the artifact https:\/\/claude\.ai\/artifact\/feature-evidence/,
+  );
+  assert.equal(c.evidenceUrl, null);
+  assert.ok(
+    f
+      .comments()
+      .some((b) => b.includes('Publish the evidence page from your own Claude Code') && b.includes(c.publishCommand)),
+  );
+  assert.match(f.ghState().prs['7'].body, /its link lands here once it is published/);
+  const bad = await f.api('POST', '/api/evidence-link?n=1', { url: 'https://example.com/x' });
+  assert.match(bad.error, /claude\.ai/);
+  assert.deepEqual(await f.api('POST', '/api/evidence-link?n=1', { url: `${artifact}#issue-1` }), { ok: true });
+  assert.match(
+    f.ghState().prs['7'].body,
+    /\*\*Evidence page:\*\* https:\/\/claude\.ai\/artifact\/feature-evidence#issue-1/,
+  );
+  const after = await f.card();
+  assert.equal(after.evidenceUrl, `${artifact}#issue-1`);
+  assert.equal(after.publishCommand, null, 'published: nothing left to do');
+});

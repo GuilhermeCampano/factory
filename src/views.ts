@@ -11,7 +11,7 @@ import { lastTable, triaging } from './triage.js';
 import { triageOf, untriaged } from './rating.js';
 import { nextAllowed } from './snapshot.js';
 import { parseSpec, type QaCase, type Task } from './spec.js';
-import { specPath } from './pipeline.js';
+import { publishCommandFor, specPath } from './pipeline.js';
 import { resumeCommand } from './stops.js';
 import { inFlight, waitLine } from './concurrency.js';
 
@@ -229,6 +229,9 @@ export function cardView(n: number) {
     timeline: c.timeline,
     evidence: c.evidence || '',
     evidencePage: !!readEvidence(n),
+    // EVD-03: the command that publishes the page to the evidence artifact, until the owner gives its link back.
+    publishCommand: publishCommandFor(c),
+    evidenceUrl: c.evidenceUrl ?? null,
     review: c.review || '',
     verified: c.verified || '',
     lastAgent: c.lastAgent || null,

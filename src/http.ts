@@ -13,9 +13,10 @@ import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activit
 import { answerStop } from './stops.js';
 import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, state } from './state.js';
 import { boardView, cardView } from './views.js';
+import { artifactLink, withArtifactLink } from './publish.js';
 import { runAgent } from './runner.js';
 import { drive, driving } from './pipeline.js';
-import { epics, issues } from './github.js';
+import { epics, gh, issues, repo } from './github.js';
 import { epicDoc } from './epicdoc.js';
 import { estimate, sayEstimate, spendBySetting, type Setting } from './costs.js';
 import { inboxCards, loadError, read, tick } from './loop.js';
@@ -308,6 +309,25 @@ export const routes: Record<string, Handler> = {
     }
     emit(n, { kind: 'stop', text: 'paused by you' });
     record('you', 'Paused it.', { card: n, kind: 'decision' });
+    json(res, 200, { ok: true });
+  },
+  // EVD-03: the owner published the evidence page from their own session and gives its link back.
+  'POST /api/evidence-link': async (req, res, n) => {
+    const link = artifactLink((await readBody(req)).url);
+    if (!link) return json(res, 400, { error: 'Paste the page’s https://claude.ai/ link.' });
+    const c = card(n);
+    c.evidenceUrl = link;
+    save();
+    record('you', 'Published the evidence page.', { card: n, kind: 'decision' });
+    if (c.pr)
+      try {
+        const pr = String(c.pr);
+        const body = await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body');
+        await gh('pr', 'edit', pr, ...repo, '--body', withArtifactLink(body, link));
+      } catch (e) {
+        return json(res, 200, { ok: true, warning: `Saved, but the PR was not updated: ${errText(e)}` });
+      }
+    broadcast({ type: 'board' });
     json(res, 200, { ok: true });
   },
   'POST /api/answer': async (req, res, n) => {

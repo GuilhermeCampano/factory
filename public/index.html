@@ -1457,6 +1457,25 @@
         border-radius: 18px;
         padding: 16px 20px;
       }
+      .publish {
+        padding: 16px;
+        border-radius: 16px;
+        background: var(--well);
+      }
+      .publink {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .publink .inp {
+        flex: 1;
+        min-width: 0;
+      }
+      .pubdone {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
       .escore {
         font-size: 28px;
         line-height: 1.15;
@@ -4946,6 +4965,56 @@
           ),
         );
       }
+      // EVD-03: the evidence artifact. Agents can't publish to it (ADR 0005), so the card shows the command for the owner's
+      // own Claude Code, and a field for the page's link, which the factory puts in the PR.
+      function publishEl(c) {
+        if (c.evidenceUrl)
+          return h(
+            'p',
+            { class: 'pubdone' },
+            ic('check', 16),
+            ' Published: ',
+            h('a', { href: c.evidenceUrl, target: '_blank', rel: 'noopener' }, 'the evidence page ↗'),
+          );
+        if (!c.publishCommand) return null;
+        const link = h('input', {
+          class: 'inp',
+          type: 'url',
+          id: `publink-${c.number}`,
+          placeholder: 'https://claude.ai/…',
+          'aria-describedby': `pubhelp-${c.number}`,
+        });
+        return h(
+          'section',
+          { class: 'publish stack', style: 'gap: 12px', 'aria-label': 'Publish the evidence' },
+          h('h4', {}, 'Publish to the evidence artifact'),
+          h(
+            'p',
+            { class: 'sub', id: `pubhelp-${c.number}` },
+            'Run this in your own Claude Code, in the repo. Agents can’t publish to an artifact, so this step is yours. Then paste the page’s link: it goes into the PR.',
+          ),
+          h(
+            'div',
+            { class: 'code' },
+            h('span', { class: 'mono grow cut', title: c.publishCommand }, c.publishCommand),
+            h('button', { class: 'btn two small', onclick: () => copyText(c.publishCommand) }, 'Copy command'),
+          ),
+          h(
+            'form',
+            {
+              class: 'publink',
+              onsubmit: async (e) => {
+                e.preventDefault();
+                const r = await api(`/api/evidence-link?n=${c.number}`, { url: link.value.trim() }).catch(() => null);
+                if (r) flash(r.warning || 'Saved. The PR links the page now.');
+              },
+            },
+            h('label', { for: `publink-${c.number}`, class: 'sr' }, 'The evidence page’s link'),
+            link,
+            h('button', { class: 'btn small', type: 'submit' }, 'Save link'),
+          ),
+        );
+      }
       // The Evidence tab: the score, what the run used, every case, what it found and the code behind it.
       function evidenceEl(c) {
         const n = c.number;
@@ -4959,7 +5028,8 @@
           { class: 'stack', style: 'gap: 24px' },
           c.evidence ? h('div', { class: 'evidence' }, md(c.evidence)) : null,
         );
-        if (!c.evidencePage) return box;
+        const wrap = h('div', { class: 'stack', style: 'gap: 24px' }, publishEl(c), box);
+        if (!c.evidencePage) return wrap;
         api(`/api/evidence?n=${n}`)
           .then((e) => {
             const cases = e.cases || [],
@@ -5043,7 +5113,7 @@
             );
           })
           .catch(() => box.append(full));
-        return box;
+        return wrap;
       }
 
       // ---------- an agent's session ----------

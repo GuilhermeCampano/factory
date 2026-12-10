@@ -2,7 +2,7 @@
 // `evidence.publish` names. `board` (the default) keeps the page in the card's evidence folder, where the board serves
 // it; `pr` puts a case table, with no images, in the PR's Evidence section. Pure: the verify and hand-off stages do the I/O.
 
-export const PUBLISHERS = ['board', 'pr'] as const;
+export const PUBLISHERS = ['board', 'pr', 'artifact'] as const;
 export type Publisher = (typeof PUBLISHERS)[number];
 export const publishersOf = (list: string[] | undefined): Publisher[] => {
   const known = (list ?? ['board']).filter((p): p is Publisher => (PUBLISHERS as readonly string[]).includes(p));
@@ -80,10 +80,51 @@ export function evidenceSection(
   verifierText: string,
   publishers: Publisher[],
   boardLink: string,
+  artifactPage?: string,
 ): string {
   const parts = [verifierText.trim()];
+  if (publishers.includes('artifact'))
+    parts.push(
+      artifactPage
+        ? `${ARTIFACT_LINE} ${artifactPage}`
+        : 'The evidence page goes to the evidence artifact from the owner’s session ([ADR 0005](docs/decisions/0005-artifact-publishing.md)); its link lands here once it is published.',
+    );
   if (publishers.includes('pr') && e) parts.push(caseTable(e));
   if (publishers.includes('board'))
     parts.push(`Screenshots and every case's proof: the evidence page on the factory board (${boardLink}).`);
   return `## Evidence\n\n${parts.filter(Boolean).join('\n\n')}`;
+}
+
+// EVD-03: the `artifact` publisher (ADR 0005). Agents can't publish to a Claude artifact, so the factory gives the owner
+// one command for their own Claude Code session, and the owner gives the page's link back.
+export const ARTIFACT_LINE = '**Evidence page:**';
+/** The prompt the owner runs in their own Claude Code, signed in with claude.ai, from the repo root. */
+export function publishCommand(n: number, title: string, artifact: string, page: string): string {
+  const what = `#${String(n)} ${title}`.replace(/["\\$`]/g, '');
+  return `claude "Publish ${page} as the page for ${what} in the artifact ${artifact}, keeping its other pages, then print the page's link."`;
+}
+/** A page link the owner pastes: an https link on claude.ai, nothing else. */
+export function artifactLink(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === 'https:' && u.hostname === 'claude.ai' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+/** Puts the page's link in a PR body's Evidence section, in place of the waiting line or an earlier link. */
+export function withArtifactLink(body: string, link: string): string {
+  const line = `${ARTIFACT_LINE} ${link}`;
+  const lines = body.split('\n');
+  const i = lines.findIndex(
+    (l) => l.startsWith(ARTIFACT_LINE) || l.startsWith('The evidence page goes to the evidence artifact'),
+  );
+  if (i >= 0) {
+    lines[i] = line;
+    return lines.join('\n');
+  }
+  return /\n## Evidence\n/.test(body)
+    ? body.replace(/\n## Evidence\n\n/, `\n## Evidence\n\n${line}\n\n`)
+    : `${body.trimEnd()}\n\n## Evidence\n\n${line}\n`;
 }

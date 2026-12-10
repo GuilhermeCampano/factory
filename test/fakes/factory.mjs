@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
 import { spawn, execFileSync } from 'node:child_process';
 
 const FAKES = import.meta.dirname;
@@ -11,6 +12,20 @@ const SERVER = path.join(import.meta.dirname, '../../dist/server.js');
 // Ports above 10080 avoid the ones fetch refuses as "bad port" (5060 and 5061 failed a CI run) and stay below
 // Linux's ephemeral range (32768+).
 let nextPort = 20000 + (process.pid % 500) * 20;
+// Test files run in parallel, so a port picked from this process's window can already be taken by another
+// file's server: skip any port that will not bind.
+const free = (port) =>
+  new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.once('error', () => resolve(false));
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+  });
+async function freePort() {
+  for (;;) {
+    const port = nextPort++;
+    if (await free(port)) return port;
+  }
+}
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim();
 
@@ -65,7 +80,7 @@ export async function factory(
     agentLog = path.join(tmp, 'agents.jsonl');
   fs.writeFileSync(scriptFile, JSON.stringify(script));
   fs.writeFileSync(agentLog, '');
-  const port = nextPort++;
+  const port = await freePort();
   const start = () =>
     spawn(process.execPath, ['--import', path.join(FAKES, 'register.mjs'), SERVER, proj], {
       env: {
