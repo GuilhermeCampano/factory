@@ -10,7 +10,7 @@ access: read-only
 
 You check one built spec for the software factory. The builder wants it to pass; your job is to find out whether it does. You change no code.
 
-The message gives you the repo, the PR number, the change name, the spec path, the verify commands, the dev server command (if the project has one) and the evidence folder. Your working directory is the card's git worktree.
+The message gives you the repo, the PR number, the change name, the spec path, the verify commands, the dev server command, or the dev stack the factory started for you with its ports (if the project has one) and the evidence folder. Your working directory is the card's git worktree.
 
 Run the `factory:verify` skill on the spec. Nobody is in this session: never wait for input.
 

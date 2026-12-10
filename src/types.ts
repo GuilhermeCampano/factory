@@ -2,6 +2,7 @@
 import type { EffortLevel, PermissionMode, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Finding } from './speclog.js';
 import type { CheckEntry } from './checks.js';
+import type { DevServer } from './devstack.js';
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
@@ -12,7 +13,8 @@ export interface Config {
   setup: string | CheckEntry[];
   /** Commands that must all pass; an entry with `paths` runs only when the change touches them (src/checks.ts). */
   verify: CheckEntry[];
-  devServer: string;
+  /** A command the Verifier starts, or a stack the factory runs for it (src/devstack.ts). */
+  devServer: DevServer;
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;
@@ -167,6 +169,8 @@ export interface Card {
   changeSeen?: string;
   /** The plan changed after the branch had a PR: the next build brings that work to the new spec. */
   rebuild?: boolean;
+  /** The dev stack failed to start: a "retry" answer starts it again instead of going to the Builder. */
+  stackFailed?: boolean;
   /** Scoped setup commands already run in this card's worktree. */
   setupRan?: string[];
   error?: string | null;
