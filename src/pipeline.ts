@@ -150,6 +150,8 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         'approve',
       );
     }
+    // Said here, not on the stage change: an approval moves the card itself, and may land before this step returns.
+    record('planner', `Wrote the spec${c.impact ? `, ${c.impact} impact` : ''}.`, { card: c.number });
     move(c, 'build');
   },
   async build(c) {
@@ -245,17 +247,15 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
 function stageActivity(c: Card, was: Stage) {
   const pr = c.pr ? ` PR #${String(c.pr)}` : '';
   const say: [Who, string] | null =
-    was === 'plan'
-      ? ['planner', `Wrote the spec${c.impact ? `, ${c.impact} impact` : ''}.`]
-      : was === 'build'
-        ? ['builder', c.pr ? `Built it and opened PR #${String(c.pr)}.` : 'Built it.']
-        : was === 'review' && c.stage === 'verify'
-          ? ['reviewer', 'Found no blockers.']
-          : was === 'verify' && c.stage === 'handoff'
-            ? ['verifier', 'Proved every case.']
-            : was === 'handoff'
-              ? ['factory', `Marked${pr} ready for you to merge.`]
-              : null;
+    was === 'build'
+      ? ['builder', c.pr ? `Built it and opened PR #${String(c.pr)}.` : 'Built it.']
+      : was === 'review' && c.stage === 'verify'
+        ? ['reviewer', 'Found no blockers.']
+        : was === 'verify' && c.stage === 'handoff'
+          ? ['verifier', 'Proved every case.']
+          : was === 'handoff'
+            ? ['factory', `Marked${pr} ready for you to merge.`]
+            : null;
   if (say) record(say[0], say[1], { card: c.number });
 }
 
