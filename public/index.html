@@ -5232,7 +5232,8 @@
           key: `${c.number} ${c.waiting.kind} ${c.waiting.title} ${c.waiting.questions.map((q) => q.text).join(' ')}`,
         });
       const letter = (j) => String.fromCharCode(97 + j);
-      // The choices filled in as an answer: "approve", or "1a 2b".
+      // The answer an option sends: "approve" for a plan, else "1a", or "1a 2b" for several questions. A plan's "replan"
+      // is the owner's notes alone, as the server reads anything but an approval as what to change.
       const pickText = (w, picks) =>
         w.kind === 'approve'
           ? picks[0] === 'a'
@@ -5242,32 +5243,48 @@
               .filter(([, v]) => v)
               .map(([i, v]) => `${+i + 1}${v}`)
               .join(' ');
+      // An option that only makes sense with words: the plan's "replan with my notes".
+      const needsWords = (w, j) => w.kind === 'approve' && j > 0;
       function AskBox({ c }) {
         const w = c.waiting;
-        // Each question starts on its recommended option.
+        const asked = w.questions.map((q, i) => (q.options?.length ? i : -1)).filter((i) => i >= 0);
+        // One question with options: each option is a button that sends it. Several: pick one per question, then send.
+        const oneTap = asked.length === 1 && w.questions.length === 1;
         const [picks, setPicks] = useState(() =>
-          Object.fromEntries(
-            w.questions.map((q, i) => [i, q.options?.length && q.recommended != null ? letter(q.recommended) : null]),
-          ),
+          oneTap
+            ? {}
+            : Object.fromEntries(
+                asked.map((i) => [i, w.questions[i].recommended != null ? letter(w.questions[i].recommended) : null]),
+              ),
         );
-        const [answer, setAnswer] = useState(() => pickText(w, picks));
-        const [sending, setSending] = useState(false);
-        const answerRef = useRef(null);
-        const pick = (i, j) => {
-          const next = { ...picks, [i]: letter(j) };
-          setPicks(next);
-          setAnswer(pickText(w, next));
-        };
-        const send = async () => {
-          if (!answer.trim()) return answerRef.current.focus();
-          setSending(true);
-          const ok = await api(`/api/answer?n=${c.number}`, { text: answer.trim() }).then(
+        const [extra, setExtra] = useState('');
+        const [sending, setSending] = useState(null);
+        const [need, setNeed] = useState('');
+        const extraRef = useRef(null);
+        const from = AGENT[w.from]?.name || 'crew';
+        const post = async (text, what) => {
+          setSending(what);
+          const ok = await api(`/api/answer?n=${c.number}`, { text }).then(
             () => true,
             () => false,
           );
-          if (!ok) return setSending(false);
-          flash(`Answer sent. The ${AGENT[w.from]?.name || 'crew'} picks #${c.number} up again.`);
+          if (!ok) return setSending(null);
+          flash(`Answer sent. The ${from} picks #${c.number} up again.`);
           load();
+        };
+        const words = extra.trim();
+        // The choice and any extra words, on a line of their own so the choice stays first.
+        const send = (choice, what) => post([choice, words].filter(Boolean).join('\n\n'), what);
+        const tap = (j) => {
+          if (needsWords(w, j) && !words) {
+            setNeed('Write your notes below first: they are what the Planner replans with.');
+            return extraRef.current.focus();
+          }
+          send(pickText(w, { 0: letter(j) }), j);
+        };
+        const sendPicks = () => {
+          if (asked.some((i) => !picks[i])) return setNeed('Pick an option for each question first.');
+          send(pickText(w, picks), 'picks');
         };
         const groups = w.questions.map((q, i) =>
           h(
@@ -5285,9 +5302,11 @@
             q.options?.length
               ? h(
                   'div',
-                  { class: 'opts', role: 'radiogroup', 'aria-label': `Question ${i + 1}` },
+                  oneTap
+                    ? { class: 'opts', role: 'group', 'aria-label': 'Answer with one of these' }
+                    : { class: 'opts', role: 'radiogroup', 'aria-label': `Question ${i + 1}` },
                   q.options.map((o, j) => {
-                    const on = picks[i] === letter(j);
+                    const on = oneTap ? sending === j : picks[i] === letter(j);
                     return h(
                       'div',
                       { class: `row${on ? ' on' : ''}` },
@@ -5297,9 +5316,17 @@
                         {
                           class: 'lift',
                           type: 'button',
-                          role: 'radio',
-                          'aria-checked': String(on),
-                          onclick: () => pick(i, j),
+                          disabled: sending != null,
+                          ...(oneTap
+                            ? { onclick: () => tap(j) }
+                            : {
+                                role: 'radio',
+                                'aria-checked': String(on),
+                                onclick: () => {
+                                  setNeed('');
+                                  setPicks({ ...picks, [i]: letter(j) });
+                                },
+                              }),
                         },
                         h(
                           'span',
@@ -5320,7 +5347,8 @@
               : null,
           ),
         );
-        const from = AGENT[w.from]?.name || 'crew';
+        // With no options at all, the words are the answer.
+        const wordsOnly = !asked.length;
         return h(
           'section',
           { class: 'turn' },
@@ -5348,23 +5376,63 @@
               )
             : null,
           groups,
+          oneTap ? h('p', { class: 'sub' }, 'Pressing an option sends it.') : null,
           h(
             'div',
             { class: 'stack' },
-            h('label', { for: 'own' }, w.kind === 'approve' ? 'Your answer' : 'Or write your own answer'),
+            h(
+              'label',
+              { for: 'own' },
+              wordsOnly
+                ? 'Your answer'
+                : w.kind === 'approve'
+                  ? 'Notes (optional to approve, needed to replan)'
+                  : 'Anything to add? (optional)',
+            ),
             h('textarea', {
               id: 'own',
-              ref: answerRef,
-              value: answer,
-              oninput: (e) => setAnswer(e.currentTarget.value),
-              placeholder:
-                w.kind === 'approve' ? 'approve, or what to change' : 'Typing here replaces the choices above',
+              ref: extraRef,
+              value: extra,
+              oninput: (e) => {
+                setNeed('');
+                setExtra(e.currentTarget.value);
+              },
+              placeholder: wordsOnly
+                ? 'Your answer'
+                : w.kind === 'approve'
+                  ? 'What to change in the plan'
+                  : 'Sent with your choice',
             }),
+            need ? h('p', { class: 'sub', role: 'alert' }, need) : null,
           ),
           h(
             'div',
             { style: 'display: flex; align-items: center; gap: 16px; flex-wrap: wrap' },
-            bl(h('button', { class: 'btn', disabled: sending, onclick: send }, 'Send the answer')),
+            oneTap
+              ? null
+              : wordsOnly
+                ? bl(
+                    h(
+                      'button',
+                      {
+                        class: 'btn',
+                        disabled: sending != null,
+                        onclick: () => (words ? post(words, 'words') : extraRef.current.focus()),
+                      },
+                      'Send the answer',
+                    ),
+                  )
+                : bl(h('button', { class: 'btn', disabled: sending != null, onclick: sendPicks }, 'Send my choices')),
+            // A reply the options don't cover: the words alone, in place of any choice.
+            !wordsOnly && words
+              ? bl(
+                  h(
+                    'button',
+                    { class: 'btn two', disabled: sending != null, onclick: () => post(words, 'words') },
+                    'Send only my words',
+                  ),
+                )
+              : null,
             h('span', { class: 'sub' }, 'Also posted on the issue, so a reply there works too.'),
           ),
         );
