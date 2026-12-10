@@ -23,7 +23,7 @@ limits, money or infrastructure adds or amends records.
 | --- | --- | --- |
 | `## System` | yes | the parts and how they talk: one `mermaid` flowchart, about ten boxes at most |
 | `## Data` | yes | each table or store: its key, its main fields, who writes it |
-| `## Contracts` | yes | each route, event or message: its request and answer, and its error cases |
+| `## Contracts` | yes | one list item per route, event or message: its request and answer, and its error cases (below) |
 | `## Decisions` | yes | one `### AD-<n>: <title>` record per decision (below), oldest first |
 
 Each decision record has these lines, in order:
@@ -35,6 +35,10 @@ Each decision record has these lines, in order:
 - `Options:` the others considered, one line each with why not
 - `Consequences:` what it costs, what it rules out, what must now hold
 - `Decided by:` `owner`, with the date
+
+A contract starts with its kind and target in code, then says the rest: `` - `POST /api/refunds` `{ orderId }` → `201` ``,
+or `` - `EVENT charge.refunded` from Stripe: marks the refund done. `` The kind is `GET`, `POST`, `PUT`, `PATCH`,
+`DELETE`, `EVENT` or `MESSAGE`; the epic page shows it as a chip.
 
 A record may add its own `mermaid` block, a `sequenceDiagram` of one request or a `flowchart` of the parts it changes.
 
@@ -75,6 +79,8 @@ flowchart LR
 ## Contracts
 
 - `POST /api/refunds` `{ orderId, amount }` → `201 { refundId, status }`; `409` when the order is already refunded.
+- `PUT /api/shops/:id/split` `{ owners: [{ accountId, share }] }` → `200`; `422` when the shares don't add up to 100.
+- `EVENT charge.refunded` from Stripe: marks the refund done in the ledger.
 
 ## Decisions
 

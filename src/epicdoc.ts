@@ -28,6 +28,9 @@ export interface EpicDoc {
   ux: Part[];
   mockups: { label: string; url: string }[];
   arch: Part[];
+  /** The UX and Architecture tabs as the board draws them. */
+  uxView?: UxView;
+  archView?: ArchView;
 }
 
 /** GitHub's anchor for a heading: lower case, punctuation dropped, spaces to hyphens. */
@@ -176,5 +179,138 @@ export async function epicDoc(text: string, file: string, read: ReadFile): Promi
     else if (kind === 'ux' || kind === 'mockups') doc.ux.push(...parts);
     else if (kind === 'architecture') doc.arch.push(...parts);
   }
+  doc.uxView = uxView(doc.ux, code, doc.mockups);
+  doc.archView = archView(doc.arch);
   return doc;
+}
+
+// ---------- The UX and Architecture tabs, read into what the board draws ----------
+
+export interface ScreenView {
+  name: string;
+  stories: string[];
+  mockup: string;
+  /** Each state's name; `na` when the row says it cannot happen. */
+  states: { name: string; sees: string; na: boolean }[];
+}
+export interface JourneyView {
+  name: string;
+  steps: { who: string; text: string }[];
+}
+export interface UxView {
+  screens: ScreenView[];
+  journeys: JourneyView[];
+}
+export interface ContractView {
+  /** GET, POST, PUT, PATCH, DELETE, EVENT or MESSAGE; '' when the line names none. */
+  kind: string;
+  target: string;
+  text: string;
+}
+export interface ArchView {
+  /** The System section's mermaid source, and the node marks it uses, in the legend's order. */
+  diagram: string;
+  marks: string[];
+  data: { head: string[]; rows: string[][] } | null;
+  contracts: ContractView[];
+}
+
+/** The `### ` blocks of some markdown, by heading. */
+function blocksOf(text: string): { name: string; body: string }[] {
+  return text
+    .split(/^(?=### )/m)
+    .filter((b) => b.startsWith('### '))
+    .map((b) => {
+      const [first = '', ...rest] = b.split('\n');
+      return { name: first.slice(4).trim(), body: rest.join('\n').trim() };
+    });
+}
+
+/** The cells of a markdown table row. */
+const cellsOf = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map((x) => x.trim());
+
+/** A markdown table's header and rows, or null when the text has none. */
+export function tableOf(text: string): { head: string[]; rows: string[][] } | null {
+  const lines = text.split('\n').filter((l) => /^\s*\|/.test(l));
+  if (lines.length < 2 || !/^\s*\|\s*:?-/.test(lines[1] ?? '')) return null;
+  return { head: cellsOf(lines[0] ?? ''), rows: lines.slice(2).map(cellsOf) };
+}
+
+/** The value of a `Name: value` line in a block (`- Name:` and `**Name:**` too), or ''. */
+function lineValue(body: string, name: string): string {
+  const m = new RegExp(`^\\s*(?:-\\s*)?(?:\\*\\*)?${name}:(?:\\*\\*)?\\s*(.+)$`, 'mi').exec(body);
+  return m?.[1]?.trim() ?? '';
+}
+
+/**
+ * The screens and journeys in the UX parts, for one epic. A `### ` block with a States table is a screen, one with a
+ * numbered list is a journey. A block names its epic with a `Stories:` line (story codes) or an `Epic:` line; once
+ * any block does, only those naming this epic's code are kept. A screen's `Mockup:` line links its frames; without
+ * one it falls back to the epic's mockups.
+ */
+export function uxView(parts: Part[], code: string, mockups: { url: string }[]): UxView {
+  const blocks = parts.flatMap((p) => blocksOf(p.text));
+  const tagged = (b: { body: string }) => !!(lineValue(b.body, 'Stories') || lineValue(b.body, 'Epic'));
+  const ours = (b: { body: string }) =>
+    new RegExp(`\\b${code}(-\\d+)?\\b`).test(`${lineValue(b.body, 'Stories')} ${lineValue(b.body, 'Epic')}`);
+  const kept = code && blocks.some(tagged) ? blocks.filter(ours) : blocks;
+  const fallback = mockups[0]?.url ?? '';
+  const screens: ScreenView[] = [],
+    journeys: JourneyView[] = [];
+  for (const b of kept) {
+    const t = tableOf(b.body);
+    if (t && /^state$/i.test(t.head[0] ?? '')) {
+      const link = lineValue(b.body, 'Mockup');
+      screens.push({
+        name: b.name,
+        stories: lineValue(b.body, 'Stories').match(/\b[A-Z][A-Z0-9]*-\d+\b/g) ?? [],
+        mockup: /\(([^)\s]+)\)/.exec(link)?.[1] ?? (/^https?:\S+$/.test(link) ? link : fallback),
+        states: t.rows
+          .filter((r) => r[0])
+          .map((r) => ({ name: r[0] ?? '', sees: r[1] ?? '', na: /^n\/a\b/i.test(r[1] ?? '') })),
+      });
+      continue;
+    }
+    const steps = b.body
+      .split('\n')
+      .map((l) => /^\s*\d+\.\s+(.+)$/.exec(l)?.[1])
+      .filter((l): l is string => !!l)
+      .map((l) => {
+        const m = /^\*\*([^*]+)\*\*[:,]?\s*(.*)$/.exec(l);
+        return m ? { who: m[1]?.trim() ?? '', text: m[2]?.trim() ?? '' } : { who: '', text: l };
+      });
+    if (steps.length) journeys.push({ name: b.name, steps });
+  }
+  return { screens, journeys };
+}
+
+const MARKS = ['new', 'changed', 'outside', 'data'];
+const KINDS = /^(GET|POST|PUT|PATCH|DELETE|EVENT|MESSAGE)\s+(\S.*)$/;
+
+/** The System diagram, its marks, the Data table and the Contracts list from the Architecture parts. */
+export function archView(parts: Part[]): ArchView {
+  const at = (anchor: string) => parts.find((p) => p.anchor === anchor)?.text ?? '';
+  const diagram = /```mermaid\n([\s\S]*?)\n```/.exec(at('system'))?.[1] ?? '';
+  const contracts = at('contracts')
+    .split('\n')
+    .map((l) => /^\s*[-*]\s+(.+)$/.exec(l)?.[1])
+    .filter((l): l is string => !!l)
+    .map((l) => {
+      const first = /^`([^`]+)`\s*(.*)$/.exec(l);
+      const m = first && KINDS.exec(first[1]?.trim() ?? '');
+      return m
+        ? { kind: m[1] ?? '', target: m[2] ?? '', text: (first[2] ?? '').replace(/^[:–-]\s*/, '') }
+        : { kind: '', target: '', text: l };
+    });
+  return {
+    diagram,
+    marks: MARKS.filter((k) => new RegExp(`:::${k}\\b`).test(diagram)),
+    data: tableOf(at('data')),
+    contracts,
+  };
 }
