@@ -343,3 +343,42 @@ test('Settings checks a change before saving it, and saves the crew’s model an
     f.close();
   }
 });
+
+test('Activity lists what happened, and its filters narrow it and live in the address', async ({ page }) => {
+  const f = await stoppedBoard();
+  try {
+    await f.answer('approve');
+    await f.until('merge');
+    await page.goto(f.url + '/#/activity');
+    const feed = page.locator('.feed');
+    await expect(feed).toContainText('Asked you to approve the plan.');
+    await expect(feed).toContainText('You approved the plan.');
+    await expect(feed).toContainText('Proved every case.');
+    await expect(page.locator('.daysep').first()).toHaveText('Today');
+    // Your decisions: only what you did, and the filter is in the address so it survives a reload.
+    await page.locator('#act-k-decision').click();
+    await expect(page).toHaveURL(/#\/activity\?kind=decision$/);
+    await expect(page.locator('#act-k-decision')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#act-k-decision')).toBeFocused();
+    await expect(feed).toContainText('You approved the plan.');
+    await expect(feed).not.toContainText('Asked you to approve');
+    await page.reload();
+    await expect(page.locator('#act-k-decision')).toHaveAttribute('aria-pressed', 'true');
+    // Nothing deployed yet: the empty state says when deploys show up.
+    await page.locator('#act-k-deploy').click();
+    await expect(page.locator('.empty')).toContainText('Deploys show up here once the factory ships merged work.');
+    // Everything, then one person.
+    await page.locator('#act-k-all').click();
+    await page.locator('#act-who').selectOption('verifier');
+    await expect(page).toHaveURL(/who=verifier/);
+    await expect(page.locator('.frow')).toHaveCount(1);
+    await expect(feed).toContainText('Proved every case.');
+    await page.waitForTimeout(400); // the page fades in after a filter change
+    await expectNoAxeViolations(page);
+    // A row's ticket opens its card.
+    await page.locator('.frow a.ticket').click();
+    await expect(page).toHaveURL(/#\/card\/1$/);
+  } finally {
+    f.close();
+  }
+});

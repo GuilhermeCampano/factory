@@ -1,4 +1,5 @@
 // The loop: the Inbox order, and the tick that reads GitHub, releases answered stops and starts cards.
+import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
 import { STAGES, drive, driving, inMainCheckout } from './pipeline.js';
 import { answerStop } from './stops.js';
@@ -111,6 +112,7 @@ export async function tick() {
             : 'pending';
         if (pr.state === 'MERGED') {
           move(c, 'done');
+          record('you', `Merged PR #${String(c.pr)}.`, { card: c.number, kind: 'decision' });
           c.doneAt = Date.now();
           await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => ''));
           emit(c.number, { kind: 'stop', text: `merged · PR #${String(c.pr)}` });
@@ -129,7 +131,10 @@ export async function tick() {
       !Object.values(state.cards).some((c) => c.stage === 'plan' && driving.has(c.number));
     if (plannerFree && !overBudget()) {
       const next = inboxCards().find((i) => !i.waitsFor?.length);
-      if (next) void drive(next.number);
+      if (next) {
+        record('factory', 'Auto took it from the Inbox.', { card: next.number });
+        void drive(next.number);
+      }
     }
   } catch (e) {
     console.error('tick:', errText(e));

@@ -5,6 +5,7 @@ import { drive } from './pipeline.js';
 import { emit, save } from './state.js';
 import { move } from './transitions.js';
 import { reloadBudgets } from './config.js';
+import { record } from './activity.js';
 
 // ---------- stops: what lands on the owner's desk ----------
 export async function stop(c: Card, title: string, questions: Question[] = [], kind: Waiting['kind'] = 'questions') {
@@ -19,6 +20,11 @@ export async function stop(c: Card, title: string, questions: Question[] = [], k
   );
   c.waiting = { title, kind, from: c.lastAgent, questions, at: new Date().toISOString(), lines };
   save();
+  record(
+    c.lastAgent ?? 'factory',
+    kind === 'approve' ? 'Asked you to approve the plan.' : `Stopped and asked you: ${title}.`,
+    { card: c.number, kind: 'stop' },
+  );
   await postStop(c);
   emit(c.number, { kind: 'stop', text: title });
 }
@@ -40,6 +46,16 @@ export async function answerStop(c: Card, text: string, { post = true } = {}) {
   if (post) await commentOnce(c.number, `answer:${c.waiting.at}`, text);
   await label(c.number, false);
   if (c.waiting.kind === 'budget') reloadBudgets();
+  const approved = c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text);
+  record(
+    'you',
+    approved
+      ? 'You approved the plan.'
+      : c.waiting.kind === 'budget'
+        ? `You let it carry on past the budget stop: ${text}`
+        : `You answered: ${text.split('\n')[0] ?? ''}`,
+    { card: c.number, kind: 'decision' },
+  );
   if (c.waiting.kind === 'approve' && /^\s*(1?a\b|approve)/i.test(text)) {
     c.approved = true;
     move(c, 'build');

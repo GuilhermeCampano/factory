@@ -24,6 +24,8 @@ import {
 } from './history.js';
 
 import { tick } from './loop.js';
+import { record, type Who } from './activity.js';
+const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 // ---------- the pipeline ----------
 export const ctx = (c: Card) =>
@@ -81,6 +83,7 @@ export async function fix(c: Card, items: string[]): Promise<void> {
   if (!r) return;
   if (r.status === 'fixed' || r.status === 'built') {
     await closeRound(c, r.summary, r.rejected);
+    record('builder', `Fixed what was sent back (round ${String(c.fixRounds)}).`, { card: c.number });
     move(c, 'review');
   } else await stop(c, `fix ${r.status}`, r.questions || []);
 }
@@ -171,8 +174,11 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (r.status === 'clean') {
       await closeRound(c, 'nothing');
       move(c, 'verify');
-    } else if (r.status === 'blockers') await fix(c, toFix(findings).length ? toFix(findings) : r.items || []);
-    else await stop(c, 'review questions', r.questions || []);
+    } else if (r.status === 'blockers') {
+      const items = toFix(findings).length ? toFix(findings) : r.items || [];
+      record('reviewer', `Sent it back with ${plural(items.length, 'blocker')} to fix.`, { card: c.number });
+      await fix(c, items);
+    } else await stop(c, 'review questions', r.questions || []);
   },
   async verify(c) {
     if (c.answer) return ownerFix(c);
@@ -203,6 +209,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         'V',
       );
       openRound(c, ['verifier'], failing);
+      record('verifier', `Sent it back with ${plural(failing.length, 'failing case')}.`, { card: c.number });
       return fix(c, toFix(failing));
     }
     c.evidence = r.evidence;
@@ -234,6 +241,24 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   },
 };
 
+/** What finishing a station means, in the words the Activity page uses. */
+function stageActivity(c: Card, was: Stage) {
+  const pr = c.pr ? ` PR #${String(c.pr)}` : '';
+  const say: [Who, string] | null =
+    was === 'plan'
+      ? ['planner', `Wrote the spec${c.impact ? `, ${c.impact} impact` : ''}.`]
+      : was === 'build'
+        ? ['builder', c.pr ? `Built it and opened PR #${String(c.pr)}.` : 'Built it.']
+        : was === 'review' && c.stage === 'verify'
+          ? ['reviewer', 'Found no blockers.']
+          : was === 'verify' && c.stage === 'handoff'
+            ? ['verifier', 'Proved every case.']
+            : was === 'handoff'
+              ? ['factory', `Marked${pr} ready for you to merge.`]
+              : null;
+  if (say) record(say[0], say[1], { card: c.number });
+}
+
 export const driving = new Set<number>();
 export async function drive(n: number) {
   if (driving.has(n) || live.has(n)) return;
@@ -247,13 +272,20 @@ export async function drive(n: number) {
     for (let step = STAGES[c.stage]; step && !held(); step = STAGES[c.stage]) {
       const was = c.stage;
       await step(c);
-      if (c.stage !== was) await recordStage(c);
+      if (c.stage !== was) {
+        await recordStage(c);
+        stageActivity(c, was);
+      }
       save();
       broadcast({ type: 'board' });
     }
   } catch (e) {
     c.error = errText(e).slice(0, 2000);
     emit(n, { kind: 'error', text: c.error });
+    record(c.lastAgent ?? 'factory', `Stopped on an error: ${c.error.split('\n')[0] ?? ''}`, {
+      card: n,
+      kind: 'error',
+    });
     c.paused = true;
     save();
   } finally {

@@ -114,6 +114,27 @@ fs.writeFileSync(
   path.join(proj, '.factory/state.json'),
   JSON.stringify({ cards, order: [2, 4], spend: { [new Date().toISOString().slice(0, 10)]: 11.2 } }, null, 2),
 );
+// The Activity page's log, oldest first, as the factory writes it: what the crew and you did today and yesterday.
+const ago = (min) => Date.now() - min * 60e3;
+const act = [
+  [26 * 60, 'factory', 'Auto took it from the Inbox.', 6, 'work'],
+  [25 * 60 + 40, 'planner', 'Wrote the spec, low impact.', 6, 'work'],
+  [24 * 60, 'you', 'Merged PR #11.', 6, 'decision'],
+  [300, 'factory', 'Auto took it from the Inbox.', 8, 'work'],
+  [291, 'planner', 'Wrote the spec, medium impact.', 8, 'work'],
+  [257, 'builder', 'Built it and opened PR #13.', 8, 'work'],
+  [180, 'you', 'Started it from the Inbox.', 7, 'decision'],
+  [150, 'reviewer', 'Found no blockers.', 8, 'work'],
+  [120, 'builder', 'Stopped on an error: npm test exited with code 1', 3, 'error'],
+  [118, 'you', 'Carried it on.', 3, 'decision'],
+  [95, 'verifier', 'Proved every case.', 8, 'work'],
+  [94, 'factory', 'Marked PR #13 ready for you to merge.', 8, 'work'],
+  [60, 'reviewer', 'Sent it back with 1 blocker to fix.', 7, 'work'],
+  [41, 'builder', 'Fixed what was sent back (round 1).', 7, 'work'],
+  [30, 'planner', 'Asked you to approve the plan.', 9, 'stop'],
+  [12, 'you', 'Changed settings: daily budget.', null, 'decision'],
+].map(([min, who, text, card, kind]) => JSON.stringify({ at: ago(min), who, text, card, kind }));
+fs.writeFileSync(path.join(proj, '.factory/activity.jsonl'), act.join('\n') + '\n');
 const log = (n, lines) =>
   fs.writeFileSync(
     path.join(proj, `.factory/log/${n}.jsonl`),

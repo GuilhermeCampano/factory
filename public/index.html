@@ -1705,6 +1705,138 @@
         }
       }
 
+      /* ---------- Activity: filters, then one line per thing that happened ---------- */
+      .acthead {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px 32px;
+      }
+      .actfilters {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 12px;
+      }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .fpill {
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        background: var(--card);
+        font-weight: 700;
+        box-shadow: 0 2px 0 var(--shade);
+      }
+      .fpill[aria-pressed='true'] {
+        background: var(--sel);
+        color: var(--onsel);
+      }
+      .fsel {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 14px;
+        color: var(--sub2);
+      }
+      .fsel .inp {
+        width: auto;
+        min-width: 150px;
+        background-color: var(--card);
+      }
+      .feed {
+        flex-direction: column;
+        padding: 8px 0;
+        border-radius: 24px;
+      }
+      .dayrows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .daysep {
+        padding: 16px 24px 6px;
+        font-weight: 800;
+        font-size: 15px;
+        color: var(--sub2);
+      }
+      .frow {
+        display: grid;
+        grid-template-columns: 64px 32px minmax(0, 1fr) auto;
+        gap: 14px;
+        align-items: center;
+        padding: 12px 24px;
+      }
+      .frow + .frow {
+        box-shadow: 0 -2px 0 var(--well);
+      }
+      .frow .tm {
+        color: var(--sub);
+        font-variant-numeric: tabular-nums;
+        font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+        font-size: 14px;
+      }
+      .frow .ftext {
+        overflow-wrap: anywhere;
+      }
+      .frow.err .ftext {
+        color: var(--red);
+        font-weight: 700;
+      }
+      .frow a.ticket {
+        text-decoration: none;
+        font-size: 13px;
+        padding: 4px 10px;
+      }
+      .av.F {
+        background: var(--sub2);
+        color: var(--card);
+      }
+      .av.D {
+        background: var(--live);
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      @media (max-width: 720px) {
+        .actfilters {
+          align-items: stretch;
+        }
+        .frow {
+          grid-template-columns: 32px minmax(0, 1fr);
+          padding: 12px 16px;
+          gap: 4px 12px;
+        }
+        .frow .tm {
+          grid-column: 2;
+          grid-row: 2;
+        }
+        .frow .av {
+          grid-row: 1 / span 2;
+        }
+        .frow .ticket {
+          grid-column: 2;
+          grid-row: 2;
+          justify-self: end;
+        }
+        .daysep {
+          padding: 14px 16px 4px;
+        }
+      }
+
       /* ---------- Settings: a form per section, a bar for unsaved changes ---------- */
       .set {
         display: grid;
@@ -3472,7 +3604,8 @@
         if (st === 'error') return 'Board not loaded. Nothing new starts until it does.';
         if (st === 'wait') return `GitHub asked Factory to wait until ${clock(board.githubWaitsUntil)}.`;
         if (st === 'empty') return 'Waiting for issues. The board checks every minute.';
-        if (pageKey?.startsWith('#/activity')) return 'Everything the crew and you did, newest first.';
+        if (pageKey?.startsWith('#/activity'))
+          return actToday ? `${plural(actToday, 'thing')} happened today.` : 'Nothing has happened today yet.';
         if (pageKey?.startsWith('#/settings')) return 'Saved to factory.json. The next step uses a change.';
         return ' ';
       }
@@ -5071,29 +5204,173 @@
           ),
         );
       }
-      // ---------- Activity: one log of what happened (the log itself lands with BOARD-05) ----------
-      function activityPage() {
+      // ---------- Activity: one log of what the crew and you did, newest first ----------
+      // Filters live in the address (#/activity?kind=decision&card=12&who=builder), so a filtered view can be linked.
+      const ACT_KINDS = [
+        ['', 'Everything'],
+        ['decision', 'Your decisions'],
+        ['deploy', 'Deploys'],
+        ['error', 'Errors'],
+      ];
+      const WHO_AV = {
+        planner: ['P', 'Planner'],
+        builder: ['B', 'Builder'],
+        reviewer: ['R', 'Reviewer'],
+        verifier: ['V', 'Verifier'],
+        deployer: ['D', 'Deployer'],
+        you: ['Y', 'You'],
+        factory: ['F', 'Factory'],
+      };
+      let actToday = 0;
+      const actQuery = () => new URLSearchParams(location.hash.split('?')[1] || '');
+      function actGo(k, v) {
+        const q = actQuery();
+        if (v) q.set(k, v);
+        else q.delete(k);
+        const qs = q.toString();
+        location.hash = `#/activity${qs ? `?${qs}` : ''}`;
+      }
+      function dayLabel(t) {
+        const d = new Date(t),
+          now = new Date();
+        const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+        if (days === 0) return 'Today';
+        if (days === 1) return 'Yesterday';
+        return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+      }
+      async function activityPage() {
+        const q = actQuery(),
+          kind = q.get('kind') || '',
+          cardN = q.get('card') || '',
+          who = q.get('who') || '';
+        const list = await api(`/api/activity?${q.toString()}`);
+        if (!kind && !cardN && !who) actToday = list.filter((e) => dayLabel(e.at) === 'Today').length;
+        // The cards and people the filters offer: every card the board knows, plus any the log names.
+        const cards = new Map();
+        for (const c of board.cards) cards.set(c.number, c.code || `#${c.number}`);
+        for (const e of list) if (e.card != null && !cards.has(e.card)) cards.set(e.card, e.code || `#${e.card}`);
+        if (cardN && !cards.has(Number(cardN))) cards.set(Number(cardN), `#${cardN}`);
+        const pills = h(
+          'div',
+          { class: 'filters', role: 'group', 'aria-label': 'Show' },
+          ACT_KINDS.map(([k, l]) =>
+            h(
+              'button',
+              {
+                id: `act-k-${k || 'all'}`,
+                class: 'fpill',
+                type: 'button',
+                'aria-pressed': String(kind === k),
+                onclick: () => actGo('kind', k),
+              },
+              l,
+            ),
+          ),
+        );
+        const select = (id, label, value, options, key) =>
+          h(
+            'label',
+            { class: 'fsel' },
+            h('span', {}, label),
+            h(
+              'select',
+              { id, class: 'inp', onchange: (e) => actGo(key, e.target.value) },
+              options.map(([v, l]) => h('option', { value: v, selected: String(v) === value }, l)),
+            ),
+          );
+        const narrow = h(
+          'div',
+          { class: 'filters' },
+          select(
+            'act-card',
+            'Card',
+            cardN,
+            [['', 'Every card'], ...[...cards].sort((a, b) => a[0] - b[0]).map(([n, c]) => [String(n), c])],
+            'card',
+          ),
+          select(
+            'act-who',
+            'Who',
+            who,
+            [
+              ['', 'Everyone'],
+              ...Object.entries(WHO_AV)
+                .filter(([k]) => k !== 'deployer')
+                .map(([k, [, l]]) => [k, l]),
+            ],
+            'who',
+          ),
+        );
+        // One list per day, under its own heading.
+        const days = [];
+        for (const e of list) {
+          const label = dayLabel(e.at);
+          if (days.at(-1)?.label !== label) days.push({ label, rows: [] });
+          const [k, name] = WHO_AV[e.who] || WHO_AV.factory;
+          days
+            .at(-1)
+            .rows.push(
+              h(
+                'li',
+                { class: `frow ${e.kind === 'error' ? 'err' : ''}` },
+                h('time', { class: 'tm', datetime: new Date(e.at).toISOString() }, clock(e.at)),
+                h('span', { class: `av ${k}`, title: name }, k),
+                h('span', { class: 'ftext' }, h('span', { class: 'sr' }, `${name}: `), e.text),
+                e.card != null
+                  ? h(
+                      'a',
+                      { class: 'ticket', href: `#/card/${e.card}`, title: e.title || `Issue #${e.card}` },
+                      e.code || `#${e.card}`,
+                    )
+                  : h('span'),
+              ),
+            );
+        }
+        const filtered = kind || cardN || who;
+        const what = ACT_KINDS.find(([k]) => k === kind)?.[1].toLowerCase();
         return h(
           'div',
           { class: 'pagein' },
           h(
             'div',
-            { class: 'phead' },
-            backLink('#/', 'Board'),
-            h('h2', {}, 'Activity'),
-            h('p', { class: 'lede' }, 'Everything the crew and you did, newest first.'),
-          ),
-          h(
-            'div',
-            { class: 'stack', style: 'gap: 12px; max-width: 720px' },
+            { class: 'acthead' },
             h(
-              'p',
-              { class: 'slant empty' },
-              h('strong', { style: 'color: var(--ink)' }, 'Not kept yet.'),
-              h('br'),
-              'This factory doesn’t keep one log for the whole board yet. Each card keeps its own: open a card and read its session.',
+              'div',
+              { class: 'phead' },
+              backLink('#/', 'Board'),
+              h('h2', {}, 'Activity'),
+              h('p', { class: 'lede' }, 'Everything the crew and you did, newest first.'),
             ),
+            h('div', { class: 'actfilters' }, pills, narrow),
           ),
+          days.length
+            ? h(
+                'div',
+                { class: 'plate feed lift' },
+                days.map((d) =>
+                  h(
+                    'section',
+                    { 'aria-label': d.label },
+                    h('h3', { class: 'daysep' }, d.label),
+                    h('ul', { class: 'dayrows' }, d.rows),
+                  ),
+                ),
+              )
+            : h(
+                'p',
+                { class: 'slant empty' },
+                h(
+                  'strong',
+                  { style: 'color: var(--ink)' },
+                  filtered ? `No ${kind ? what : 'activity'} here yet.` : 'Nothing has happened yet.',
+                ),
+                h('br'),
+                filtered
+                  ? kind === 'deploy'
+                    ? 'Deploys show up here once the factory ships merged work.'
+                    : 'Pick Everything, every card and everyone to see the rest.'
+                  : 'Start a card from the Inbox, or turn Auto on. Plans, PRs, your answers and errors show up here as they happen, and stay after a restart.',
+              ),
         );
       }
 
@@ -6373,7 +6650,9 @@
         const side = $('side');
         // Epics are pages of their own, in place of the board. A card or agent opened from one slides over it, and closing goes back to it.
         if (/^#\/ideas?\b/.test(location.hash)) return location.replace(location.hash.replace(/^#\/idea/, '#/epic')); // old links
-        const pg = location.hash.match(/^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)$|^#\/(settings)(?:\/(\w+))?$/);
+        const pg = location.hash.match(
+          /^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)(?:\?[\w=&%-]*)?$|^#\/(settings)(?:\/(\w+))?$/,
+        );
         const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys)$/);
         if (pg) {
           if (side.open) {
@@ -6393,7 +6672,7 @@
               pg[1]
                 ? await epicPage(Number(pg[1]))
                 : pg[2]
-                  ? activityPage()
+                  ? await activityPage()
                   : pg[3]
                     ? await settingsPage(pg[4])
                     : epicsPage(),
@@ -6403,11 +6682,18 @@
               paintSetBar();
             }
             page.scrollTop = 0;
-            page.focus({ preventScroll: true });
+            // A filter changes the address: keep the keyboard on the control that changed it.
+            if (pg[2] && had && $(had)) $(had).focus({ preventScroll: true });
+            else page.focus({ preventScroll: true });
+            if (pg[2]) setCur(cur); // the footer counts today's lines
           } else if (pg[1]) {
             const d = board.epics?.find((x) => x.number === Number(pg[1]));
             if (d) $('epicprogress')?.replaceWith(epicProgress(d));
-          } else if (!pg[2]) page.replaceChildren(epicsPage());
+          } else if (pg[2]) {
+            const top = page.scrollTop;
+            page.replaceChildren(await activityPage()); // a new line arrived: keep the reader where they were
+            page.scrollTop = top;
+          } else page.replaceChildren(epicsPage());
           if (same && had) $(had)?.focus({ preventScroll: true });
           return;
         }
