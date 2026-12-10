@@ -137,7 +137,7 @@ export interface Question {
 }
 export interface Waiting {
   title: string;
-  kind: 'questions' | 'approve' | 'budget' | 'split' | 'design' | 'change' | 'journey';
+  kind: 'questions' | 'approve' | 'budget' | 'split' | 'design' | 'change' | 'journey' | 'pr-closed';
   /** A `design` stop: the epic it went back to, and the command that resumes the epic's planning there. */
   epic?: { number: number; slug: string; step: string };
   from: AgentName | undefined;

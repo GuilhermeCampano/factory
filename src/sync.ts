@@ -1,0 +1,77 @@
+// Keeps GitHub in step with what happened outside the factory: a pull request closed without merging stops its card.
+import { record } from './activity.js';
+import { gh, repo } from './github.js';
+import { stop } from './stops.js';
+import { emit, save } from './state.js';
+import { move } from './transitions.js';
+import type { Card } from './types.js';
+import type { GhPr } from './snapshot.js';
+
+/** The options of the stop a closed pull request makes, in the order the owner answers them. */
+export const PR_CLOSED_OPTIONS = [
+  'I reopened it: carry on where the card was',
+  'Plan it again: the Builder opens a new PR on the same branch',
+  'Drop it: the factory closes the issue as not planned',
+];
+
+/** A card's PR was closed without merging: the card stops for the owner, once per close. */
+export async function prClosed(c: Card, pr: GhPr): Promise<boolean> {
+  if (pr.state !== 'CLOSED' || c.waiting || c.stage === 'done' || c.stage === 'split') return false;
+  record('factory', `PR #${String(c.pr)} was closed without merging.`, { card: c.number, kind: 'error' });
+  await stop(
+    c,
+    `PR #${String(c.pr)} was closed without merging`,
+    [
+      {
+        text: `PR #${String(c.pr)} was closed without being merged, so the card can't go on as it is.`,
+        options: PR_CLOSED_OPTIONS,
+        recommended: 0,
+      },
+    ],
+    'pr-closed',
+  );
+  return true;
+}
+
+/** The owner's answer to a closed-PR stop: carry on, plan again, or drop the story. */
+export async function answerPrClosed(c: Card, text: string): Promise<'resume' | 'replan' | 'drop'> {
+  const pick = /^\s*1?([abc])\b/i.exec(text)?.[1]?.toLowerCase();
+  const replan = pick === 'b' || /^\s*(replan|plan)/i.test(text);
+  const drop = pick === 'c' || /^\s*drop/i.test(text);
+  c.waiting = null;
+  if (drop) {
+    await gh(
+      'issue',
+      'close',
+      String(c.number),
+      ...repo,
+      '--reason',
+      'not planned',
+      '--comment',
+      `Factory · dropped\n\nPR #${String(c.pr)} was closed without merging, and you chose to drop the story.`,
+    );
+    c.paused = true;
+    record('you', 'You dropped it after its PR was closed.', { card: c.number, kind: 'decision' });
+    save();
+    return 'drop';
+  }
+  if (replan) {
+    const was = c.pr;
+    c.pr = undefined;
+    c.ci = undefined;
+    c.checks = [];
+    c.answer = `PR #${String(was)} was closed without merging. The owner asked to plan the story again: check the spec still holds, and update it where it does not.`;
+    move(c, 'plan');
+    record('you', `You asked to plan it again after PR #${String(was)} was closed.`, {
+      card: c.number,
+      kind: 'decision',
+    });
+    save();
+    emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
+    return 'replan';
+  }
+  record('you', 'You reopened the PR: the card carries on.', { card: c.number, kind: 'decision' });
+  save();
+  emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
+  return 'resume';
+}

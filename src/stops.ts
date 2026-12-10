@@ -10,6 +10,7 @@ import { splitCard } from './slices.js';
 import { answerChange } from './change.js';
 import { stopPush } from './notify.js';
 import { push } from './push.js';
+import { answerPrClosed } from './sync.js';
 
 /** The command that resumes an epic's planning at the step a design question belongs to. */
 export const resumeCommand = (e: { slug: string; step: string }) => `/factory:idea ${e.slug} --step ${e.step}`;
@@ -72,6 +73,11 @@ export async function answerStop(c: Card, text: string, { post = true } = {}) {
     await answerChange(c, text);
     emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
     void drive(c.number);
+    return;
+  }
+  // A PR closed without merging: `a` carries on (the owner reopened it), `b` plans again, `c` drops the story.
+  if (c.waiting.kind === 'pr-closed') {
+    if ((await answerPrClosed(c, text)) !== 'drop') void drive(c.number);
     return;
   }
   // A split: `a` (or "approve", "split") makes the issues and parks the card; `b` (or "whole") plans it as one story.
