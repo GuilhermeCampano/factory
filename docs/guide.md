@@ -213,6 +213,7 @@ When a deploy goes wrong:
 
 - `health: { "url": "https://{env}.api.example.com/health", "wait": 60 }` adds a last step: the factory reads the URL until it answers 2xx, for up to `wait` seconds (5 to 900). Only `https://`, or `http://localhost`.
 - A failed deploy goes back to the release the environment ran before (`onFail: "rollback"`, the default), once something ran past the checkout. A command target runs its command again on that commit; a workflow target needs `rollback: { "inputs": { "release": "{sha}" } }`, the inputs its workflow takes to deploy an older release. `onFail: "stop"` leaves the environment as it is and tells you. Never a rollback of a rollback.
+- When you open a failed deploy, the Deployer (`agents/deployer.md`, read-only) reads its steps, the end of its log and the code, and says what failed, why, and your next step. It runs once per failed deploy, and changes nothing.
 - A failed deploy waits on Your turn, saying what users kept ("Production went back to 0de4239, so users kept the version they had"), until you press **Mark as handled**.
 - **Stop deploy** cuts off the running step (its process group, or cancels the workflow run). What ran stays done and nothing rolls back by itself.
 - **Roll back to …** on an environment takes it back to the release before the one it runs, after a confirm that lists the cards taken back. They lose their shipped mark, their issue gets a "Factory · taken back" comment and loses the `shipped` label. Only code goes back: a database change stays.

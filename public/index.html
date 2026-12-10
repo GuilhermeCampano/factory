@@ -359,6 +359,9 @@
       .av.V {
         background: var(--V);
       }
+      .av.D {
+        background: var(--D);
+      }
       .av.Y {
         background: var(--red);
         color: var(--onred);
@@ -3753,6 +3756,22 @@
       .vline.bad {
         color: var(--red);
       }
+      .explain {
+        display: grid;
+        gap: 8px;
+        padding: 16px 20px;
+        border-radius: 20px;
+      }
+      .explain .eh {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .explain .next {
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: var(--well);
+      }
       .dtools {
         display: flex;
         gap: 8px 18px;
@@ -4253,6 +4272,7 @@
         builder: { name: 'Builder', k: 'B', verb: 'Building' },
         reviewer: { name: 'Reviewer', k: 'R', verb: 'Reviewing' },
         verifier: { name: 'Verifier', k: 'V', verb: 'Verifying' },
+        deployer: { name: 'Deployer', k: 'D', verb: 'Explaining' },
         you: { name: 'You', k: 'Y' },
       };
       const STATION = { Plan: 'planner', Build: 'builder', Review: 'reviewer', Verify: 'verifier', Merge: 'you' };
@@ -7700,6 +7720,34 @@
           ),
         );
       }
+      // OPS-05: the Deployer's read of a failed deploy, on its log side.
+      function explainEl(e) {
+        if (!e) return null;
+        const head = h('div', { class: 'eh' }, av('deployer', 's'), h('b', {}, 'Deployer'));
+        if (e.status === 'running')
+          return h(
+            'section',
+            { class: 'explain plate', 'aria-busy': 'true' },
+            head,
+            h('p', { class: 'sub' }, 'Reading the log and the code…'),
+          );
+        if (e.status === 'failed')
+          return h(
+            'section',
+            { class: 'explain plate' },
+            head,
+            h('p', { class: 'sub' }, `Couldn’t explain it: ${e.error}`),
+          );
+        return h(
+          'section',
+          { class: 'explain plate', 'aria-label': 'What the Deployer found' },
+          head,
+          h('p', {}, h('b', {}, e.failed)),
+          h('p', {}, e.cause),
+          h('p', { class: 'next' }, h('b', {}, 'Next: '), e.next),
+          e.retry ? h('p', { class: 'sub' }, 'Deploying again is likely to work.') : null,
+        );
+      }
       // The deploy's log, live while it runs.
       async function logSide(id) {
         const d = await api(`/api/deploy/log?id=${encodeURIComponent(id)}`).catch(() => null);
@@ -7727,6 +7775,7 @@
             'div',
             SBODY(),
             d.reason ? h('p', { class: 'ddb' }, h('b', {}, 'Why it failed: '), d.reason) : null,
+            explainEl(d.explain),
             d.runUrl
               ? h(
                   'p',

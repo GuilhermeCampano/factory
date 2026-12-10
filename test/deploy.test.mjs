@@ -692,3 +692,42 @@ test('each environment shows the version it reports and what it lacks; an unreac
   assert.equal(api.envs[0].reported.sha, null);
   assert.equal(api.envs[0].reported.error, "It runs fedcba9, a commit main doesn't have.");
 });
+
+// ---------- OPS-05: the Deployer explains a failed deploy ----------
+
+test('opening a failed deploy runs the read-only Deployer once; its answer says what failed and what to do', async (t) => {
+  const said = {
+    failed: 'The deploy script exited with 3.',
+    cause: 'deploy.sh stops when DEPLOY_KEY is unset (deploy.sh:4).',
+    next: 'Set DEPLOY_KEY in the shell that runs the board, then deploy again.',
+    retry: false,
+  };
+  const config = {
+    deploy: { targets: [{ name: 'API', command: 'echo boom; exit 3', envs: ['production'], onFail: 'stop' }] },
+  };
+  const f = await factory({ deployer: [said] }, { config });
+  t.after(f.close);
+  const plan = await f.api('GET', '/api/deploy/plan?target=api&env=production');
+  const r = await f.api('POST', '/api/deploy', { target: 'api', env: 'production', sha: plan.source, confirm: true });
+  // The Deploy page doesn't start it: only opening the deploy's log does (ended() reads the log, as the side does).
+  await f.eventually(async () => (await f.api('GET', '/api/deploy')).recent[0]?.status === 'failed');
+  assert.equal((await f.api('GET', '/api/deploy')).recent[0].explain, undefined);
+  assert.equal(f.sessions().length, 0);
+  assert.equal((await ended(f, r.id)).status, 'failed');
+  await f.eventually(async () => (await f.api('GET', `/api/deploy/log?id=${r.id}`)).explain?.status === 'done');
+  const seen = await f.api('GET', `/api/deploy/log?id=${r.id}`);
+  assert.deepEqual(
+    { failed: seen.explain.failed, cause: seen.explain.cause, next: seen.explain.next, retry: seen.explain.retry },
+    said,
+  );
+  const s = f.sessions();
+  assert.equal(s.length, 1, 'once per failed deploy');
+  assert.equal(s[0].agent, 'deployer');
+  assert.match(s[0].prompt, /Job: explain a failed deploy/);
+  assert.match(s[0].prompt, /FAILED: echo boom; exit 3/);
+  assert.match(s[0].prompt, /boom/);
+  const acts = (await f.api('GET', '/api/activity?kind=deploy')).map((a) => a.text);
+  assert.ok(
+    acts.includes('The Deployer explained the failed deploy to API production: The deploy script exited with 3.'),
+  );
+});

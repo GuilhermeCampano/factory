@@ -58,6 +58,17 @@ export interface Shipping {
   code: string;
   title: string;
 }
+/** OPS-05: what the Deployer said about a failed deploy. */
+export interface Explain {
+  status: 'running' | 'done' | 'failed';
+  failed?: string;
+  cause?: string;
+  next?: string;
+  retry?: boolean;
+  error?: string;
+  at: number;
+  cost?: number;
+}
 export interface Deploy {
   id: string;
   target: string;
@@ -85,6 +96,8 @@ export interface Deploy {
   migrations: string[];
   runUrl?: string;
   jobs?: { name: string; status: Step['status'] }[];
+  /** OPS-05: the Deployer's explanation of a failure, once the owner opened it. */
+  explain?: Explain;
 }
 
 const slug = (s: string) =>

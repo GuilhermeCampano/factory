@@ -14,33 +14,33 @@ export const list = (v: string | undefined) =>
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-export const agents = Object.fromEntries(
-  CREW.map((name): [AgentName, AgentDef] => {
-    const file = path.join(HERE, 'agents', `${name}.md`);
-    const parts = fs.readFileSync(file, 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-    if (!parts) throw new Error(`${file} has no frontmatter`);
-    const [, head = '', prompt = ''] = parts;
-    const meta: Record<string, string | undefined> = {};
-    for (const l of head.split('\n')) {
-      const m = /^(\w+):\s*(.*)$/.exec(l);
-      if (m?.[1]) meta[m[1]] = m[2];
-    }
-    const skills = list(meta.skills);
-    const defaults = { model: meta.model ?? '', effort: meta.effort as EffortLevel, limit: DEFAULT_LIMIT };
-    return [
-      name,
-      {
-        ...defaults,
-        defaults,
-        tools: [...list(meta.tools), ...(skills.length ? ['Skill'] : [])],
-        skills,
-        mcp: list(meta.mcp),
-        prompt,
-        readOnly: meta.access === 'read-only',
-      },
-    ];
-  }),
-) as Record<AgentName, AgentDef>;
+/** One agent's definition from agents/<name>.md: its frontmatter and the prompt below it. */
+export function loadAgent(name: string): AgentDef {
+  const file = path.join(HERE, 'agents', `${name}.md`);
+  const parts = fs.readFileSync(file, 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!parts) throw new Error(`${file} has no frontmatter`);
+  const [, head = '', prompt = ''] = parts;
+  const meta: Record<string, string | undefined> = {};
+  for (const l of head.split('\n')) {
+    const m = /^(\w+):\s*(.*)$/.exec(l);
+    if (m?.[1]) meta[m[1]] = m[2];
+  }
+  const skills = list(meta.skills);
+  const defaults = { model: meta.model ?? '', effort: meta.effort as EffortLevel, limit: DEFAULT_LIMIT };
+  return {
+    ...defaults,
+    defaults,
+    tools: [...list(meta.tools), ...(skills.length ? ['Skill'] : [])],
+    skills,
+    mcp: list(meta.mcp),
+    prompt,
+    readOnly: meta.access === 'read-only',
+  };
+}
+export const agents = Object.fromEntries(CREW.map((name): [AgentName, AgentDef] => [name, loadAgent(name)])) as Record<
+  AgentName,
+  AgentDef
+>;
 /** Puts factory.json's `crew` choices over each agent's own file; the next session an agent starts uses them. */
 export function applyCrew() {
   for (const name of CREW) Object.assign(agents[name], agents[name].defaults, cfg.crew?.[name] ?? {});
