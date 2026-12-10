@@ -51,6 +51,8 @@ else if (
   } else if (q.includes('issue(number: $n) { id }')) {
     const has = s.issues.some((i) => i.number === Number(v('n')));
     out({ data: { repository: { issue: has ? { id: `I_${v('n')}` } : null } } });
+  } else if (q.includes('workflows(first')) {
+    out({ data: { node: { workflows: { nodes: p.workflows ?? [] } } } });
   } else if (q.includes('addProjectV2ItemById')) {
     const id = `PVTI_${v('c')}`;
     p.items[id] ??= { content: v('c') };
@@ -59,8 +61,15 @@ else if (
   } else if (q.includes('updateProjectV2ItemFieldValue')) {
     const f = p.fields.find((x) => x.id === v('f'));
     const opt = /singleSelectOptionId: "([^"]+)"/.exec(q)?.[1];
+    const iter = /iterationId: "([^"]+)"/.exec(q)?.[1];
     const text = /text: ("(?:[^"\\]|\\.)*")/.exec(q)?.[1];
-    p.items[v('i')][f.name] = opt ? f.options.find((o) => o.id === opt).name : JSON.parse(text);
+    // An iteration is recorded by its title, as the Project shows it.
+    const iterations = f.configuration ? [...f.configuration.iterations, ...f.configuration.completedIterations] : [];
+    p.items[v('i')][f.name] = opt
+      ? f.options.find((o) => o.id === opt).name
+      : iter
+        ? iterations.find((x) => x.id === iter).title
+        : JSON.parse(text);
     save();
     out({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: v('i') } } } });
   } else out({ errors: [{ message: 'fake gh: unknown Project query' }] });

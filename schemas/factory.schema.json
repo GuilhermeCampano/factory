@@ -468,8 +468,33 @@
         },
         "fields": {
           "type": "object",
-          "description": "text field -> template: {code} {title} {number} {column} {pr}",
+          "description": "field -> template: {code} {title} {number} {column} {pr} {priority} {size}; a single-select field takes the option of that name",
           "additionalProperties": { "type": "string" }
+        },
+        "ratings": {
+          "type": "boolean",
+          "description": "fill Priority from the P0..P3 label and Size from the size:XS..XL label, where the Project has that field and option (default true)"
+        },
+        "iteration": {
+          "description": "the iteration field a card is put in, from a station on (default: Iteration, from Plan, when the Project has it); false leaves iterations alone",
+          "oneOf": [
+            { "const": false },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "the Project's iteration field (default Iteration)"
+                },
+                "from": {
+                  "enum": ["Inbox", "Plan", "Build", "Review", "Verify", "Merge", "Done"],
+                  "description": "the first station whose cards get an iteration (default Plan); a card in flight follows the current iteration, a done card keeps the one it was finished in"
+                }
+              }
+            }
+          ]
         }
       }
     },

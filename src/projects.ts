@@ -4,7 +4,14 @@
 import { record } from './activity.js';
 import { cfg } from './config.js';
 import { gh } from './github.js';
-import { checkProject, mirrorChanges, type MirrorCard, type ProjectConfig } from './mirror.js';
+import {
+  checkProject,
+  fightingWorkflows,
+  mirrorChanges,
+  type Iteration,
+  type MirrorCard,
+  type ProjectConfig,
+} from './mirror.js';
 import { save, state } from './state.js';
 import { errText } from './types.js';
 
@@ -12,6 +19,8 @@ interface Field {
   id: string;
   name: string;
   options?: { id: string; name: string }[];
+  /** An iteration field: the iterations still to come or running, and the finished ones. */
+  configuration?: { iterations: Iteration[]; completedIterations: Iteration[] };
 }
 interface Meta {
   id: string;
@@ -34,7 +43,9 @@ const graphql = async <T>(q: string, vars: Record<string, string | number>): Pro
 const META = `query($owner: String!, $number: Int!) {
   repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) { id
     fields(first: 50) { nodes { ... on ProjectV2FieldCommon { id name }
-      ... on ProjectV2SingleSelectField { options { id name } } } } } } } }`;
+      ... on ProjectV2SingleSelectField { options { id name } }
+      ... on ProjectV2IterationField { configuration {
+        iterations { id title startDate duration } completedIterations { id title startDate duration } } } } } } } } }`;
 async function projectMeta(p: ProjectConfig): Promise<Meta> {
   const key = `${p.owner}/${String(p.number)}`;
   if (meta && metaKey === key) return meta;
@@ -47,7 +58,33 @@ async function projectMeta(p: ProjectConfig): Promise<Meta> {
     throw new Error(`No Project ${String(p.number)} for ${p.owner}, or gh can't read it (it needs the project scope).`);
   meta = { id: pr.id, fields: pr.fields.nodes.filter((f) => f.id) };
   metaKey = key;
+  await warnWorkflows(pr.id, key);
   return meta;
+}
+
+// Which Projects were already checked for workflows that set Status, so the warning is logged once per start.
+const checkedWorkflows = new Set<string>();
+/** Logs once when the Project's own Status workflows are on: they move items on GitHub's events, and the mirror
+ * writes over them at the card's next move, so Status flips between the two. Only a warning: the mirror still runs.
+ * A failure to read them (an older GitHub, a missing scope) is ignored. */
+async function warnWorkflows(id: string, key: string) {
+  if (checkedWorkflows.has(key)) return;
+  checkedWorkflows.add(key);
+  try {
+    const d = await graphql<{ node: { workflows: { nodes: { name: string; enabled: boolean }[] } } | null }>(
+      'query($id: ID!) { node(id: $id) { ... on ProjectV2 { workflows(first: 50) { nodes { name enabled } } } } }',
+      { id },
+    );
+    const on = fightingWorkflows(d.node?.workflows.nodes ?? []);
+    if (on.length)
+      record(
+        'factory',
+        `GitHub Project ${key}: turn off its workflows that set Status (${on.join(', ')}). The board sets Status, and they move items back.`,
+        { kind: 'error' },
+      );
+  } catch {
+    // Reading workflows is a courtesy check; the mirror works without it.
+  }
 }
 
 async function itemFor(m: Meta, n: number): Promise<string> {
@@ -73,7 +110,12 @@ async function setField(m: Meta, item: string, name: string, value: string) {
   const f = m.fields.find((x) => x.name.toLowerCase() === name.toLowerCase());
   if (!f) throw new Error(`The Project has no field named ${name}.`);
   let v: string;
-  if (f.options) {
+  if (f.configuration) {
+    // An iteration is written by its id (valuesFor gives the id of one the field has).
+    if (![...f.configuration.iterations, ...f.configuration.completedIterations].some((i) => i.id === value))
+      throw new Error(`${name} has no iteration ${value}.`);
+    v = `{ iterationId: ${JSON.stringify(value)} }`;
+  } else if (f.options) {
     const o = f.options.find((x) => x.name.toLowerCase() === value.toLowerCase());
     if (!o) throw new Error(`${name} has no option ${value}: it has ${f.options.map((x) => x.name).join(', ')}.`);
     v = `{ singleSelectOptionId: "${o.id}" }`;
@@ -84,6 +126,30 @@ async function setField(m: Meta, item: string, name: string, value: string) {
   );
 }
 
+/** Whether the Project has a single-select field `name` with option `value`: a rating is written only then, so a
+ * Project without Priority, or a P3 the template lacks, is left alone instead of reported at every pass. */
+function hasOption(m: Meta, name: string, value: string): boolean {
+  const f = m.fields.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  return !!f?.options?.some((o) => o.name.toLowerCase() === value.toLowerCase());
+}
+
+/** The Project's iterations, finished ones included, or null when the mirror leaves the iteration alone: turned off,
+ * or the default field on a Project that has none. A field named in factory.json must exist and be an iteration. */
+function iterationsOf(m: Meta, p: ProjectConfig): Iteration[] | null {
+  if (!p.iteration) return null;
+  const name = p.iteration.field.toLowerCase();
+  const f = m.fields.find((x) => x.name.toLowerCase() === name);
+  if (!f?.configuration) {
+    if (!p.iteration.explicit) return null;
+    throw new Error(
+      f
+        ? `${p.iteration.field} is not an iteration field.`
+        : `The Project has no iteration field named ${p.iteration.field}.`,
+    );
+  }
+  return [...f.configuration.completedIterations, ...f.configuration.iterations];
+}
+
 /** One pass: every card whose values changed since the last write. `cards` are the board's summaries. */
 export async function mirrorBoard(cards: MirrorCard[]) {
   const { project } = checkProject(cfg.project);
@@ -92,9 +158,11 @@ export async function mirrorBoard(cards: MirrorCard[]) {
   const mir = (state.mirror ??= { items: {}, done: {} });
   try {
     const m = await projectMeta(project);
-    for (const ch of mirrorChanges(cards, mir.done, project)) {
+    const iterations = iterationsOf(m, project);
+    for (const ch of mirrorChanges(cards, mir.done, project, iterations)) {
       const item = await itemFor(m, ch.number);
-      for (const [k, v] of Object.entries(ch.values)) if (v) await setField(m, item, k, v);
+      for (const [k, v] of Object.entries(ch.values))
+        if (v && !(k in project.ratings && !hasOption(m, k, v))) await setField(m, item, k, v);
       mir.done[String(ch.number)] = ch.key;
       save();
     }
@@ -110,13 +178,37 @@ export async function mirrorBoard(cards: MirrorCard[]) {
 }
 /** The board's cards, as the mirror sees them, plus merged cards whose issue already closed (so Done is written). */
 export function mirrorCards(
-  summaries: { number: number; column: string; code?: string; title: string; pr?: number | null }[],
+  summaries: {
+    number: number;
+    column: string;
+    code?: string;
+    title: string;
+    pr?: number | null;
+    priority?: string;
+    size?: string;
+  }[],
 ): MirrorCard[] {
-  const out = summaries
+  const out: MirrorCard[] = summaries
     .filter((c) => c.column !== 'Closed')
-    .map((c) => ({ number: c.number, column: c.column, code: c.code ?? '', title: c.title, pr: c.pr ?? null }));
+    .map((c) => ({
+      number: c.number,
+      column: c.column,
+      code: c.code ?? '',
+      title: c.title,
+      pr: c.pr ?? null,
+      doneAt: state.cards[c.number]?.doneAt ?? null,
+      priority: c.priority ?? '',
+      size: c.size ?? '',
+    }));
   for (const c of Object.values(state.cards))
     if (c.stage === 'done' && !out.some((x) => x.number === c.number))
-      out.push({ number: c.number, column: 'Done', code: c.code, title: c.title, pr: c.pr ?? null });
+      out.push({
+        number: c.number,
+        column: 'Done',
+        code: c.code,
+        title: c.title,
+        pr: c.pr ?? null,
+        doneAt: c.doneAt ?? null,
+      });
   return out;
 }
