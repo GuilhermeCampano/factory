@@ -12,6 +12,7 @@ const PAGES = [
   ['your-turn', '/#/turn'],
   ['epics', '/#/epics'],
   ['epic-brief', '/#/epic/5'],
+  ['epic-ux', '/#/epic/5', (page) => page.getByRole('tab', { name: /UX/ }).click()],
   ['epic-architecture', '/#/epic/5', (page) => page.getByRole('tab', { name: /Architecture/ }).click()],
   ['activity', '/#/activity'],
   ['settings-crew', '/#/settings/crew'],

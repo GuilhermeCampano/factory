@@ -270,14 +270,67 @@ test('an epic opens on its product brief, and its tabs show the UX, the architec
       await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
     };
     await open(/UX/);
-    await expect(doc.getByRole('link', { name: 'Payments mockups ↗' })).toBeVisible();
+    // One card per screen with every state its stories must show, then the journey.
+    const screens = doc.locator('.screen');
+    await expect(screens).toHaveCount(4);
+    await expect(screens.first().locator('h4')).toHaveText('Checkout');
+    await expect(screens.first()).toContainText('PAY-01');
+    await expect(screens.first().locator('.state')).toContainText(['Normal', 'Paying', 'Card declined', 'Paid']);
+    await expect(screens.first().locator('.state.na').first()).toContainText('Empty (cannot happen)');
+    await expect(screens.first().getByRole('link', { name: 'Open the mockup ↗ of Checkout' })).toHaveAttribute(
+      'href',
+      'https://claude.ai/artifact/…#checkout',
+    );
+    await expect(screens.nth(1).getByRole('link', { name: /Open the mockup/ })).toHaveAttribute(
+      'href',
+      'https://claude.ai/artifact/…',
+    ); // no Mockup line: the epic's mockups
+    const journey = doc.locator('ol.journey li');
+    await expect(journey).toHaveCount(5);
+    await expect(journey.first()).toContainText('Buyer');
     await expect(doc).toContainText('UX-8 A refund taken from a payout');
+    await expect(page.locator('#help')).toContainText('4 screens, 23 states.');
+    await expectNoAxeViolations(page);
+    if (info.project.name === 'phone') {
+      // The tabs stay on one row, and Progress comes after the tab.
+      const tops = await page.locator('.etabs .tb').evaluateAll((tbs) => tbs.map((t) => t.offsetTop));
+      expect(new Set(tops).size).toBe(1);
+      const [tabY, sideY] = await Promise.all([
+        doc.evaluate((e) => e.getBoundingClientRect().top),
+        page.locator('.epside').evaluate((e) => e.getBoundingClientRect().top),
+      ]);
+      expect(sideY).toBeGreaterThan(tabY);
+    }
     await open(/Architecture/);
+    // The diagram with a legend of its marks, Enlarge, then the data table and the contracts.
+    await expect(doc.locator('.legend li')).toHaveText(['New', 'Changes', 'Outside service', 'Data']);
+    await expect(doc.locator('.diagram pre.mermaid svg')).toBeVisible();
+    await expect(doc.locator('table.datat tbody th')).toHaveText(['payouts', 'payout_splits']);
+    await expect(doc.locator('.contracts .verb')).toHaveText(['POST', 'PUT', 'EVENT']);
+    await expect(doc.locator('.contracts code').first()).toHaveText('/api/refunds');
     await expect(doc).toContainText('AD-10: A payout is written to the ledger before it is sent');
     await expect(doc.getByRole('link', { name: 'architecture.md ↗' }).first()).toHaveAttribute(
       'href',
-      'https://github.com/me/app/blob/main/docs/product/architecture.md#system',
+      'https://github.com/me/app/blob/main/docs/product/architecture.md#ad-10-a-payout-is-written-to-the-ledger-before-it-is-sent',
     );
+    await expectNoAxeViolations(page);
+    const enlarge = doc.getByRole('button', { name: 'Enlarge the diagram' });
+    await enlarge.click();
+    const big = page.getByRole('dialog', { name: 'The diagram, enlarged' });
+    await expect(big).toBeVisible();
+    await expect(big.locator('svg#zoomed')).toBeVisible();
+    await page.keyboard.press('+');
+    await expect(big.locator('svg#zoomed')).toHaveAttribute('style', /scale\(1\.25\)/);
+    await page.keyboard.press('ArrowLeft');
+    await expect(big.locator('svg#zoomed')).toHaveAttribute('style', /translate\(40px, 0px\)/);
+    await page.keyboard.press('0');
+    await expect(big.locator('svg#zoomed')).toHaveAttribute('style', /scale\(1\)/);
+    await expectNoAxeViolations(page);
+    // Esc closes it and stays on the epic, with focus back on Enlarge.
+    await page.keyboard.press('Escape');
+    await expect(big).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/epic\/18$/);
+    await expect(enlarge).toBeFocused();
     await open(/Stories/);
     const rows = doc.locator('table.stories tbody tr');
     await expect(rows).toHaveCount(2);

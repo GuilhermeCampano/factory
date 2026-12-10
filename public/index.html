@@ -2833,6 +2833,322 @@
         justify-content: space-between;
         flex-wrap: wrap;
       }
+      /* The UX tab: one card per screen, its states as chips, then the journey as numbered stops */
+      .screens {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+        gap: 16px;
+      }
+      .screen {
+        display: grid;
+        grid-template-columns: 120px minmax(0, 1fr);
+        gap: 16px;
+        padding: 12px;
+        border-radius: 16px;
+        background: var(--well);
+      }
+      .thumb {
+        align-self: start;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px 10px;
+        min-height: 128px;
+        border-radius: 10px;
+        background: var(--card);
+        box-shadow: 0 2px 0 var(--well2);
+      }
+      .thumb i {
+        display: block;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--well2);
+      }
+      .thumb i.t {
+        width: 60%;
+        background: var(--sub2);
+      }
+      .thumb i.l {
+        width: 90%;
+      }
+      .thumb i.s {
+        width: 55%;
+      }
+      .thumb i.f {
+        height: 14px;
+        background: transparent;
+        box-shadow: inset 0 0 0 1.5px var(--well2);
+      }
+      .thumb i.r {
+        height: 14px;
+      }
+      .thumb i.w {
+        height: 22px;
+        background: var(--okbg);
+      }
+      .thumb i.p {
+        height: 10px;
+        background: linear-gradient(90deg, var(--P) 0 55%, var(--R) 55% 100%);
+      }
+      .thumb i.b {
+        width: 60%;
+        height: 14px;
+        margin-top: auto;
+        border-radius: 7px;
+        background: var(--sel);
+      }
+      .thumb i.b.red {
+        background: var(--red);
+      }
+      .scrhead {
+        display: flex;
+        gap: 8px 12px;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .scrhead h4 {
+        margin: 0;
+        font-size: 17px;
+      }
+      .codes {
+        font-size: 12px;
+        color: var(--sub2);
+        font-weight: 700;
+      }
+      .states {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .state {
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--card);
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .state.na {
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--well2);
+        color: var(--sub);
+        font-weight: 400;
+        text-decoration: line-through;
+      }
+      .journey {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        gap: 16px;
+        counter-reset: stop;
+      }
+      .journey li {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 40px;
+        counter-increment: stop;
+      }
+      .journey li::before {
+        content: counter(stop);
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--sel);
+        color: var(--onsel);
+        font-weight: 800;
+        font-size: 14px;
+      }
+      .journey li + li::after {
+        content: '';
+        position: absolute;
+        top: 13px;
+        left: calc(-100% + 12px);
+        width: calc(100% - 12px);
+        height: 2px;
+        background: var(--well2);
+        z-index: -1;
+      }
+      /* The Architecture tab: the legend, the diagram with Enlarge, then Data and Contracts side by side */
+      .legend {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--sub2);
+      }
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .lg {
+        width: 18px;
+        height: 12px;
+        border-radius: 4px;
+      }
+      .lg.new {
+        background: var(--sel);
+      }
+      .lg.changed {
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+        background: var(--card);
+        outline: 1.5px dashed var(--ink);
+        outline-offset: -1.5px;
+      }
+      .lg.outside {
+        background: var(--well2);
+      }
+      .lg.data {
+        background: var(--okbg);
+        box-shadow: inset 0 0 0 1.5px var(--live);
+      }
+      .diagram {
+        position: relative;
+      }
+      .diagram pre.mermaid {
+        margin: 0;
+      }
+      .enlarge {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+      }
+      .dc {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+        gap: 32px;
+        align-items: start;
+      }
+      table.datat {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      table.datat thead th {
+        text-align: left;
+        font-size: 13px;
+        color: var(--sub2);
+        padding: 0 12px 8px 0;
+      }
+      table.datat td,
+      table.datat tbody th {
+        text-align: left;
+        padding: 10px 12px 10px 0;
+        border-top: 1px solid var(--well2);
+        vertical-align: top;
+      }
+      table.datat tbody th {
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .contracts {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .contracts li {
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--well);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        overflow-wrap: anywhere;
+      }
+      .chead {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .chead code {
+        font-weight: 700;
+      }
+      .verb {
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: var(--sel);
+        color: var(--onsel);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+      }
+      .verb.event,
+      .verb.message {
+        background: var(--live);
+        color: var(--card);
+      }
+      dialog.zoomdlg {
+        width: calc(100vw - 32px);
+        height: calc(100vh - 32px);
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        border-radius: 20px;
+        background: var(--well);
+        color: var(--ink);
+        display: none;
+        flex-direction: column;
+      }
+      dialog.zoomdlg[open] {
+        display: flex;
+      }
+      dialog.zoomdlg::backdrop {
+        background: rgba(11, 36, 71, 0.45);
+      }
+      .ztools {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 18px;
+        background: var(--card);
+        flex-wrap: wrap;
+      }
+      .ztools h2 {
+        font-size: 18px;
+        margin: 0;
+      }
+      .zstage {
+        flex: 1;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        cursor: grab;
+        touch-action: none;
+      }
+      .zstage:active {
+        cursor: grabbing;
+      }
+      .zstage svg {
+        width: 100%;
+        height: 100%;
+        padding: 24px;
+        transform-origin: center;
+      }
       table.stories {
         width: 100%;
         border-collapse: collapse;
@@ -2866,6 +3182,39 @@
           text-align: left;
           flex-wrap: wrap;
         }
+        .tabs.etabs {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          margin: 0 -16px;
+          padding: 4px 16px;
+        }
+        .etabs .tb {
+          flex: none;
+          padding: 8px 12px;
+          font-size: 15px;
+        }
+        .screen {
+          grid-template-columns: 96px minmax(0, 1fr);
+        }
+        .journey {
+          grid-auto-flow: row;
+          grid-auto-columns: auto;
+        }
+        .journey li {
+          padding: 2px 0 0 44px;
+          min-height: 32px;
+        }
+        .journey li + li::after {
+          top: -14px;
+          left: 13px;
+          width: 2px;
+          height: 16px;
+        }
+        .enlarge {
+          position: static;
+          margin-top: 12px;
+        }
         table.stories th:nth-child(n + 3),
         table.stories td:nth-child(n + 3) {
           display: none;
@@ -2885,6 +3234,9 @@
         .pside {
           position: static;
           order: -1;
+        }
+        .pside.epside {
+          order: 0;
         }
       }
       @media (max-width: 900px) {
@@ -3121,6 +3473,9 @@
         keys: '<rect x="2" y="6" width="20" height="12.5" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14.5h9"/>',
         copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
         ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+        zoom: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/>',
+        zoomout: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/>',
+        fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
         wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/><path d="M3 3l18 18"/>',
         doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
         screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
@@ -3603,6 +3958,7 @@
         if (pageKey?.startsWith('#/activity'))
           return actToday ? `${plural(actToday, 'thing')} happened today.` : 'Nothing has happened today yet.';
         if (pageKey?.startsWith('#/settings')) return 'Saved to factory.json. The next step uses a change.';
+        if (pageKey?.startsWith('#/epic/') && epicFoot) return epicFoot;
         return ' ';
       }
 
@@ -3705,7 +4061,8 @@
         if ($('help').childNodes.length !== 1 || $('help').firstChild.nodeType !== 3)
           $('help').replaceChildren(document.createTextNode(' ')); // after the loading pill
         if (id) $(`nav-${id}`).parentElement.classList.add('on');
-        const text = id ? helpFor(id) : pageHelp(),
+        // On a page, the cursor left on the board says nothing: the page's own line does.
+        const text = id && (!pageKey || $(`nav-${id}`).closest('#page')) ? helpFor(id) : pageHelp(),
           node = $('help').firstChild;
         if (id === cur && node.nodeValue === text) return;
         cur = id;
@@ -3743,7 +4100,7 @@
       // Arrow keys move the cursor to the nearest item that way; Enter opens it.
       const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
       document.addEventListener('keydown', (e) => {
-        if ($('side').open || $('confirm').open || $('launcher').open || e.altKey || e.metaKey || e.ctrlKey) return;
+        if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.ctrlKey) return;
         if (e.target.closest('textarea,input,select')) return;
         if (e.key === 'Escape' && pageKey) {
           location.hash = pageKey.startsWith('#/epic/')
@@ -5431,6 +5788,296 @@
           .map((x) => x.trim());
         return row.split('|').map((x) => x.trim())[head.indexOf('Serves')] || '';
       }
+      // ---------- an epic's UX tab: each screen with every state its stories must show, then the journey ----------
+      // A small drawing of a screen, only to tell the cards apart at a glance.
+      function screenThumb(i) {
+        const kinds = [
+          ['t', 'l', 'l s', 'f', 'f', 'b'],
+          ['t', 'r', 'r', 'r', 'b red'],
+          ['t', 'w', 'l', 'p', 'b'],
+          ['t', 'l', 'l s', 'w', 'l s'],
+        ];
+        return h(
+          'div',
+          { class: 'thumb', 'aria-hidden': 'true' },
+          kinds[i % kinds.length].map((k) => h('i', { class: k })),
+        );
+      }
+      function uxSections(v) {
+        const out = [];
+        if (v.screens.length)
+          out.push(
+            h(
+              'section',
+              { class: 'stack', style: 'gap: 16px' },
+              h(
+                'div',
+                { class: 'parthead' },
+                h('h3', {}, 'The screens and their states'),
+                h('span', { class: 'sub small' }, 'Every state each story must show'),
+              ),
+              h(
+                'ul',
+                { class: 'screens' },
+                v.screens.map((sc, i) =>
+                  h(
+                    'li',
+                    { class: 'screen' },
+                    screenThumb(i),
+                    h(
+                      'div',
+                      { class: 'stack', style: 'gap: 10px; min-width: 0' },
+                      h(
+                        'div',
+                        { class: 'scrhead' },
+                        h('h4', {}, sc.name),
+                        sc.stories.length ? h('span', { class: 'mono codes' }, sc.stories.join(', ')) : null,
+                      ),
+                      h(
+                        'ul',
+                        { class: 'states', 'aria-label': `${sc.name} states` },
+                        sc.states.map((st) =>
+                          h(
+                            'li',
+                            { class: `state${st.na ? ' na' : ''}`, title: st.sees },
+                            st.name[0].toUpperCase() + st.name.slice(1),
+                            st.na ? h('span', { class: 'sr' }, ' (cannot happen)') : null,
+                          ),
+                        ),
+                      ),
+                      sc.mockup
+                        ? h(
+                            'a',
+                            { class: 'link', href: sc.mockup, target: '_blank', rel: 'noopener' },
+                            'Open the mockup ↗',
+                            h('span', { class: 'sr' }, ` of ${sc.name}`),
+                          )
+                        : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        for (const j of v.journeys)
+          out.push(
+            h(
+              'section',
+              { class: 'stack', style: 'gap: 16px' },
+              h('h3', {}, v.journeys.length > 1 ? `The journey: ${j.name}` : 'The journey'),
+              h(
+                'ol',
+                { class: 'journey', 'aria-label': j.name },
+                j.steps.map((st) =>
+                  h(
+                    'li',
+                    {},
+                    st.who ? h('strong', {}, st.who) : null,
+                    h('span', { class: 'sub' }, st.who ? st.text[0].toUpperCase() + st.text.slice(1) : st.text),
+                  ),
+                ),
+              ),
+            ),
+          );
+        return out;
+      }
+
+      // ---------- an epic's Architecture tab: the diagram with its legend, the data and the contracts ----------
+      const MARK_LABEL = { new: 'New', changed: 'Changes', outside: 'Outside service', data: 'Data' };
+      function archSections(v) {
+        const out = [];
+        if (v.diagram) {
+          const pre = h('pre', { class: 'mermaid', 'data-graph': v.diagram }, v.diagram);
+          out.push(
+            h(
+              'section',
+              { class: 'stack', style: 'gap: 12px' },
+              h(
+                'div',
+                { class: 'parthead' },
+                h('h3', {}, 'How it fits together'),
+                v.marks.length
+                  ? h(
+                      'ul',
+                      { class: 'legend', 'aria-label': 'What the boxes mean' },
+                      v.marks.map((m) =>
+                        h('li', {}, h('i', { class: `lg ${m}`, 'aria-hidden': 'true' }), MARK_LABEL[m]),
+                      ),
+                    )
+                  : null,
+              ),
+              h(
+                'div',
+                { class: 'diagram' },
+                pre,
+                h(
+                  'span',
+                  { class: 'bl enlarge' },
+                  h(
+                    'button',
+                    { class: 'btn two', type: 'button', onclick: () => enlarge(pre) },
+                    ic('zoom', 18),
+                    'Enlarge',
+                    h('span', { class: 'sr' }, ' the diagram'),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        const data = v.data
+          ? h(
+              'section',
+              { class: 'stack', style: 'gap: 12px; min-width: 0' },
+              h('h3', {}, 'Data'),
+              h(
+                'table',
+                { class: 'datat' },
+                h(
+                  'thead',
+                  {},
+                  h(
+                    'tr',
+                    {},
+                    v.data.head.map((x) => h('th', { scope: 'col' }, x)),
+                  ),
+                ),
+                h(
+                  'tbody',
+                  {},
+                  v.data.rows.map((r) =>
+                    h(
+                      'tr',
+                      {},
+                      r.map((c, i) => (i ? h('td', {}, inline(c)) : h('th', { scope: 'row', class: 'mono' }, c))),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : null;
+        const contracts = v.contracts.length
+          ? h(
+              'section',
+              { class: 'stack', style: 'gap: 12px; min-width: 0' },
+              h('h3', {}, 'Contracts'),
+              h(
+                'ul',
+                { class: 'contracts' },
+                v.contracts.map((c) =>
+                  h(
+                    'li',
+                    {},
+                    c.kind
+                      ? h(
+                          'div',
+                          { class: 'chead' },
+                          h('span', { class: `verb ${c.kind.toLowerCase()}` }, c.kind),
+                          h('code', {}, c.target),
+                        )
+                      : null,
+                    c.text ? h('div', { class: 'sub' }, inline(c.text)) : null,
+                  ),
+                ),
+              ),
+            )
+          : null;
+        if (data || contracts) out.push(h('div', { class: 'dc' }, data, contracts));
+        return out;
+      }
+
+      // The diagram full screen: drag or the arrow keys to pan, the wheel or + and - to zoom, 0 to fit, Esc to close.
+      function enlarge(pre) {
+        const svg = pre.querySelector('svg');
+        if (!svg) return;
+        const art = svg.cloneNode(true);
+        art.removeAttribute('style');
+        art.removeAttribute('width');
+        art.removeAttribute('height');
+        // Mermaid scopes the diagram's styles to its id: the copy takes a new id, and its styles follow.
+        const was = svg.id;
+        art.id = 'zoomed';
+        if (was)
+          art
+            .querySelectorAll('style')
+            .forEach((st) => (st.textContent = st.textContent.replaceAll(`#${was}`, '#zoomed')));
+        let x = 0,
+          y = 0,
+          z = 1;
+        const stage = h('div', { class: 'zstage' }, art);
+        const paint = () => (art.style.transform = `translate(${x}px, ${y}px) scale(${z})`);
+        const zoom = (f) => {
+          z = Math.min(6, Math.max(0.4, z * f));
+          paint();
+        };
+        const fit = () => {
+          x = y = 0;
+          z = 1;
+          paint();
+        };
+        const tool = (icon, label, fn) =>
+          h(
+            'button',
+            { class: 'btn two', type: 'button', 'aria-label': label, title: label, onclick: fn },
+            ic(icon, 18),
+          );
+        const d = h(
+          'dialog',
+          { class: 'zoomdlg', 'aria-label': 'The diagram, enlarged' },
+          h(
+            'div',
+            { class: 'ztools' },
+            h('h2', {}, 'How it fits together'),
+            h('span', { class: 'sub small grow' }, 'Drag to pan, scroll to zoom.'),
+            tool('zoom', 'Zoom in', () => zoom(1.25)),
+            tool('zoomout', 'Zoom out', () => zoom(0.8)),
+            tool('fit', 'Fit', fit),
+            h('button', { class: 'btn', type: 'button', onclick: () => d.close() }, h('kbd', {}, 'Esc'), 'Close'),
+          ),
+          stage,
+        );
+        let drag = null;
+        stage.addEventListener('pointerdown', (e) => {
+          drag = [e.clientX - x, e.clientY - y];
+          stage.setPointerCapture(e.pointerId);
+        });
+        stage.addEventListener('pointermove', (e) => {
+          if (!drag) return;
+          x = e.clientX - drag[0];
+          y = e.clientY - drag[1];
+          paint();
+        });
+        stage.addEventListener('pointerup', () => (drag = null));
+        stage.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            zoom(e.deltaY < 0 ? 1.1 : 0.9);
+          },
+          { passive: false },
+        );
+        d.addEventListener('keydown', (e) => {
+          const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key];
+          if (step) {
+            x += step[0];
+            y += step[1];
+            paint();
+          } else if (e.key === '+' || e.key === '=') zoom(1.25);
+          else if (e.key === '-') zoom(0.8);
+          else if (e.key === '0') fit();
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        d.addEventListener('close', () => d.remove());
+        document.body.append(d);
+        d.showModal();
+        stage.tabIndex = 0;
+        stage.setAttribute('role', 'img');
+        stage.setAttribute('aria-label', pre.getAttribute('aria-label') || 'The system diagram');
+        stage.focus();
+      }
+      let epicFoot = '';
       async function epicPage(n) {
         const d = await api(`/api/epic?n=${n}`).catch(() => null);
         if (!d)
@@ -5450,6 +6097,16 @@
           said = v1 ? s.Idea : d.brief.match(/^Idea:\s*(.+)$/m)?.[1],
           status = v1 ? EPIC_STATUS[d.doc.meta.status] || d.doc.meta.status : d.brief.match(/^Status:\s*(.+)$/m)?.[1];
         const live = board.epics?.find((x) => x.number === n) || d;
+        const uxv = d.doc?.uxView,
+          archv = d.doc?.archView;
+        // What the bottom bar says on each tab.
+        const states = (uxv?.screens || []).reduce((t, x) => t + x.states.filter((st) => !st.na).length, 0);
+        const FOOT = {
+          ux: uxv?.screens.length
+            ? `${plural(uxv.screens.length, 'screen')}, ${plural(states, 'state')}. Cases that can't happen are struck through.`
+            : '',
+          arch: archv?.diagram ? 'The diagram is drawn from the architecture’s mermaid block.' : '',
+        };
         // Mockup links: the Mockups step's (v1), or every link in the Screens section (before v1).
         const mocks = v1
           ? d.doc.mockups.map((m) => [m.label, m.url])
@@ -5572,16 +6229,25 @@
             'screen',
             'UX',
             v1
-              ? () => [mockList, ...d.doc.ux.map(linked)]
+              ? () =>
+                  uxv?.screens.length || uxv?.journeys.length
+                    ? [...uxSections(uxv), ...d.doc.ux.filter((p) => p.anchor === 'rules').map(linked)]
+                    : [mockList, ...d.doc.ux.map(linked)]
               : () => [mockList, part('Screens', 'The screens and their states')],
-            mocks.length,
+            v1 && uxv?.screens.length ? uxv.screens.length : mocks.length,
           ],
           [
             'arch',
             'nodes',
             'Architecture',
             v1
-              ? () => d.doc.arch.map(linked)
+              ? () =>
+                  archv?.diagram || archv?.data || archv?.contracts.length
+                    ? [
+                        ...archSections(archv),
+                        ...d.doc.arch.filter((p) => !['system', 'data', 'contracts'].includes(p.anchor)).map(linked),
+                      ]
+                    : d.doc.arch.map(linked)
               : () => [part('Architecture', 'How it fits together'), part('Data and contracts')],
           ],
           [
@@ -5605,6 +6271,8 @@
         const body = h('div', { class: 'pdoc' });
         // Links in the brief to files in the repo open on GitHub; diagrams draw once the tab is on the page.
         const draw = () => {
+          epicFoot = FOOT[tab] || '';
+          queueMicrotask(() => setCur(cur));
           const el = h('div', { class: 'stack', style: 'gap: 32px' }, pages.find(([id]) => id === tab)[3]());
           el.querySelectorAll('a[href]').forEach((a) => {
             if (!/^(https?:|#|\/)/.test(a.getAttribute('href')))
@@ -5687,7 +6355,7 @@
                     body,
                   ),
             ),
-            h('aside', { class: 'pside', 'aria-label': 'Progress' }, epicProgress(live)),
+            h('aside', { class: 'pside epside', 'aria-label': 'Progress' }, epicProgress(live)),
           ),
         );
       }
@@ -5971,7 +6639,7 @@
 
       // ---------- keys that work from any page ----------
       document.addEventListener('keydown', (e) => {
-        if ($('side').open || $('confirm').open || $('launcher').open || e.altKey || e.metaKey || e.ctrlKey) return;
+        if (document.querySelector('dialog[open]') || e.altKey || e.metaKey || e.ctrlKey) return;
         if (e.target.closest('textarea,input,select,[contenteditable]')) return;
         const k = e.key.toLowerCase();
         const go = { 1: '#/', 2: '#/epics', 3: '#/activity', y: '#/turn', '?': '#/keys' }[k];

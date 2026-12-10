@@ -32,6 +32,11 @@ Every screen lists at least `normal`, `empty`, `loading`, `failed`, `at a limit`
 state its stories name. A state that cannot happen says so in its row, such as `signed out: n/a, the route needs
 sign-in`.
 
+A screen also has a `Stories:` line naming the stories that build it (`PAY-01, PAY-02`) and, once it is drawn, a
+`Mockup:` line linking its frames. A journey has a `Stories:` or an `Epic:` line. The epic page shows each epic its own
+screens and journeys by these lines, and a screen without a `Mockup:` line links the epic's mockups. A journey step may
+start with who acts, in bold (`1. **Buyer** pays by card at checkout.`), which the epic page shows above the step.
+
 ## Example
 
 ```markdown
@@ -46,13 +51,48 @@ updated: 2026-12-04
 ## Journeys
 
 ### Get paid
-1. On Monday at 06:00 UTC the payout job pays each verified owner.
-2. The owner gets an email with the amount and a link to Payouts.
-3. Payouts shows the payout at the top of the list as Sent.
+Stories: PAY-01, PAY-03, PAY-04, PAY-05
+1. **Buyer** pays for an order by card at Checkout.
+2. **Shop** marks the order sent.
+3. **Seller** sees the next payout's date on Payouts.
+4. **Payout job** sends the payout on Monday at 06:00 UTC, split in each owner's share.
+5. **Seller** gets an email with the amount and a link to Payouts, which shows the payout at the top as Sent.
 
 ## Screens
 
+### Checkout
+Stories: PAY-01
+Mockup: [Checkout frames](https://claude.ai/artifact/…#checkout)
+
+| State | The user sees | The user can |
+| --- | --- | --- |
+| normal | the order, its total and the card form | pay |
+| paying | Pay turns into a spinner and the form locks | wait |
+| card declined | "Your card was declined." under the form | try another card |
+| paid | "Paid. We emailed your receipt." | open the order |
+| empty | n/a: Checkout opens from a cart with items | |
+| loading | the order summary and a placeholder form | wait |
+| failed | "Checkout could not load." and Retry | retry |
+| at a limit | n/a: one order per checkout | |
+| signed out | the same form, with an email field | pay as a guest |
+
+### Refund an order
+Stories: PAY-02
+
+| State | The user sees | The user can |
+| --- | --- | --- |
+| normal | the order's lines with an amount to refund each | refund it all, or part of it |
+| part of it | the amount left to refund under the total | refund more later |
+| already refunded | "Refunded on 4 Dec." and no Refund button | nothing else |
+| empty | n/a: only a paid order has Refund | |
+| loading | the order and a placeholder total | wait |
+| failed | "The refund didn't go through." and Retry | retry |
+| at a limit | n/a: a refund can't pass what was paid | |
+| signed out | n/a: the route needs sign-in | |
+
 ### Payouts
+Stories: PAY-03, PAY-04
+Mockup: [Payouts frames](https://claude.ai/artifact/…#payouts)
 
 | State | The user sees | The user can |
 | --- | --- | --- |
@@ -62,9 +102,24 @@ updated: 2026-12-04
 | failed | "Payouts could not load." and Retry | retry |
 | at a limit | after 100 payouts, "Show older" | load 100 more |
 | signed out | n/a: the route needs sign-in | |
-| unverified account | "Payouts start once Stripe verifies your account." | open Stripe |
+| split | each owner's share under the payout, 60/40 | change the shares |
+| shares don't add up | "The shares must add up to 100%." | fix the shares |
 
 Copy: the title is "Payouts"; a refund taken from a payout reads "Refund for order #1042".
+
+### Payout email
+Stories: PAY-05
+
+| State | The user sees | The user can |
+| --- | --- | --- |
+| sent | the amount, each owner's share and View payout | open Payouts |
+| payout failed | "Your payout didn't go through." and the reason | open Stripe |
+| normal | the same as sent | |
+| empty | n/a: an email is sent only for a payout | |
+| loading | n/a: an email doesn't load | |
+| failed | n/a: a failed send is retried by the worker | |
+| at a limit | n/a: one email per payout | |
+| signed out | View payout asks to sign in first | sign in |
 
 ## Feedback
 
