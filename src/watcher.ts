@@ -334,6 +334,8 @@ export async function fileFindings(w: Watch) {
           issueBody(f, w, f === stopper),
           '--label',
           'watch',
+          '--label',
+          'type:bug',
           ...(cfg.inboxLabel ? ['--label', cfg.inboxLabel] : []),
         );
         const n = Number(/(\d+)\s*$/.exec(url.trim())?.[1]);

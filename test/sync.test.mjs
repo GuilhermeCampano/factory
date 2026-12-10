@@ -341,3 +341,26 @@ test('a stopped card takes the Project’s Waiting status when it has one; a clo
     'status.Nope': 'Not a station: use Inbox, Plan, Build, Review, Verify, Merge, Done, Waiting.',
   });
 });
+
+// SYNC-05: the labels the factory adds exist before it adds them (gh refuses a label the repo lacks).
+const { LABELS } = await import('../dist/github.js').catch(() => ({ LABELS: null }));
+test('the factory creates every label it uses at start, triage’s included', async (t) => {
+  const f = await factory({});
+  t.after(f.close);
+  const made = f
+    .ghCalls()
+    .filter((a) => a[0] === 'label' && a[1] === 'create')
+    .map((a) => a[2]);
+  for (const name of [
+    'P0',
+    'P3',
+    'size:XS',
+    'size:XL',
+    'type:feature',
+    'type:bug',
+    'rolled-back',
+    'factory:needs-human',
+  ])
+    assert.ok(made.includes(name), `${name} is created`);
+  if (LABELS) assert.equal(new Set(LABELS.map((l) => l[0])).size, LABELS.length, 'no label twice');
+});

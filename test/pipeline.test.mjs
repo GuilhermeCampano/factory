@@ -29,7 +29,7 @@ test('a card goes from plan to merge, then to done once its PR merges', async (t
   assert.match(f.sessions()[0].prompt, /Job: plan\./);
   const pr = f.ghState().prs['7'];
   assert.ok(pr.ready, 'the PR is marked ready');
-  assert.match(pr.body, /^The builder wrote this\.\n\n## Evidence\n\nH1 passed\./);
+  assert.match(pr.body, /^The builder wrote this\.\n\nCloses #1\n\n## Evidence\n\nH1 passed\./); // SYNC-05: Closes added
   assert.ok(f.comments().some((b) => b.startsWith('Factory · ready for you · PR #7')));
   assert.equal((await f.api('GET', '/api/evidence?n=1')).cases[0].id, 'H1');
   // The PR merges on GitHub: the next tick moves the card to Done.

@@ -72,6 +72,11 @@ else if (
         : JSON.parse(text);
     save();
     out({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: v('i') } } } });
+  } else if (q.includes('clearProjectV2ItemFieldValue')) {
+    const f = p.fields.find((x) => x.id === v('f'));
+    delete p.items[v('i')][f.name];
+    save();
+    out({ data: { clearProjectV2ItemFieldValue: { projectV2Item: { id: v('i') } } } });
   } else out({ errors: [{ message: 'fake gh: unknown Project query' }] });
 } else if (cmd === 'api' && sub === 'graphql') {
   // The loop's one query per tick (src/snapshot.ts): answers the issues page and every c<n>/p<n> alias in the query.

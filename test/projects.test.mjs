@@ -243,6 +243,11 @@ test('the current iteration, Priority and Size follow the card; a missing option
   assert.deepEqual(items.PVTI_I_2, { content: 'I_2', Status: 'Ready', Size: 'L', Iteration: 'Iteration now' });
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual(await f.api('GET', '/api/activity?kind=error'), []);
+  // SYNC-05: a size label taken off clears the Size the mirror wrote; Priority stays.
+  f.setGh((s) => (s.issues[0].labels = ['P1']));
+  await f.api('POST', '/api/refresh');
+  await f.eventually(() => !('Size' in f.ghState().project.items.PVTI_I_1), 10000);
+  assert.equal(f.ghState().project.items.PVTI_I_1.Priority, 'P1');
 });
 
 test('an iteration field named in factory.json must exist; the default one is quietly skipped', async (t) => {

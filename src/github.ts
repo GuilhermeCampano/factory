@@ -24,90 +24,56 @@ export async function commentOnce(n: number, key: string, body: string) {
   if (comments.some((m) => m.body.includes(marker))) return;
   await comment(n, `${body}\n\n${marker}`);
 }
+/** Makes `child` a sub-issue of `parent` (REST takes the child's database id, not its number). */
+export async function addSubIssue(parent: number, child: number): Promise<void> {
+  const id = (await gh('api', `repos/${cfg.repo}/issues/${String(child)}`, '--jq', '.id')).trim();
+  await gh('api', '-X', 'POST', `repos/${cfg.repo}/issues/${String(parent)}/sub_issues`, '-F', `sub_issue_id=${id}`);
+}
 export const label = (n: number, add: boolean) =>
   gh('issue', 'edit', String(n), ...repo, add ? '--add-label' : '--remove-label', 'factory:needs-human').catch(
     () => {},
   );
-export async function ensureLabels() {
-  await gh('label', 'create', 'factory:needs-human', ...repo, '--color', 'D93F0B').catch(() => {}); // already there
-  // factory:idea turns an idea into an epic: a parent issue labelled `epic`, whose sub-issues are the stories.
-  // The label must exist before the skill creates the parent, or the parent lands unlabelled and Auto builds it as a story.
-  await gh(
-    'label',
-    'create',
-    'epic',
-    ...repo,
-    '--color',
-    '8B5CF6',
-    '--description',
-    'A parent issue: its sub-issues are the stories',
-  ).catch(() => {});
-  // A card a deploy took to a target's last environment (OPS-03): live for its users.
-  await gh(
-    'label',
-    'create',
-    'shipped',
-    ...repo,
-    '--color',
-    '0E8A16',
-    '--description',
-    'Deployed to production by the factory',
-  ).catch(() => {});
-  // A card a rollback took back out of production: merged, but no longer live.
-  await gh(
-    'label',
-    'create',
-    ROLLED_BACK,
-    ...repo,
-    '--color',
-    'E99695',
-    '--description',
-    'Merged, but a rollback took it out of production',
-  ).catch(() => {});
-  // OPS-12: a problem the release watcher found after a deploy, filed in the Inbox for triage.
-  await gh(
-    'label',
-    'create',
-    'watch',
-    ...repo,
-    '--color',
-    'B60205',
-    '--description',
-    'A problem the release watcher found after a deploy',
-  ).catch(() => {});
-  // A story the owner approved splitting: its slices are its sub-issues, and the factory never builds it itself.
-  await gh(
-    'label',
-    'create',
-    'factory:split',
-    ...repo,
-    '--color',
-    'C5DEF5',
-    '--description',
-    'Split into smaller stories: its sub-issues',
-  ).catch(() => {});
-  // The change step (`factory idea <slug> --change`) put a story in flight on a new plan: its card stops.
-  await gh(
-    'label',
-    'create',
-    CHANGE_LABEL,
-    ...repo,
-    '--color',
-    'FBCA04',
-    '--description',
-    'Its plan changed while it was being built: the card stops',
-  ).catch(() => {});
+/** The labels the factory reads or writes, created once at start (`gh issue edit --add-label` refuses a label the repo
+ * lacks): name, colour and what it means. */
+export const LABELS: [string, string, string][] = [
+  ['factory:needs-human', 'D93F0B', 'The factory stopped: it waits for the owner'],
+  // factory:idea turns an idea into an epic: a parent issue labelled `epic`, whose sub-issues are the stories. The label
+  // must exist before the skill creates the parent, or the parent lands unlabelled and Auto builds it as a story.
+  ['epic', '8B5CF6', 'A parent issue: its sub-issues are the stories'],
   // A feature groups stories that only make sense together; like an epic, it is never a card.
-  await gh(
-    'label',
-    'create',
-    'feature',
-    ...repo,
-    '--color',
-    '0EA5E9',
-    '--description',
-    'Stories that make one journey: its Stories line lists them',
-  ).catch(() => {});
+  ['feature', '0EA5E9', 'Stories that make one journey: its Stories line lists them'],
+  // A card a deploy took to a target's last environment (OPS-03): live for its users.
+  ['shipped', '0E8A16', 'Deployed to production by the factory'],
+  [ROLLED_BACK, 'E99695', 'Merged, but a rollback took it out of production'],
+  // OPS-12: a problem the release watcher found after a deploy, filed in the Inbox for triage.
+  ['watch', 'B60205', 'A problem the release watcher found after a deploy'],
+  // A story the owner approved splitting: its slices are its sub-issues, and the factory never builds it itself.
+  ['factory:split', 'C5DEF5', 'Split into smaller stories: its sub-issues'],
+  // The change step (`factory idea <slug> --change`) put a story in flight on a new plan: its card stops.
+  [CHANGE_LABEL, 'FBCA04', 'Its plan changed while it was being built: the card stops'],
+  // Triage's ratings (src/rating.ts).
+  ...(['P0', 'P1', 'P2', 'P3'] as const).map((p, i): [string, string, string] => [
+    p,
+    ['B60205', 'D93F0B', 'FBCA04', 'C2E0C6'][i] ?? 'EDEDED',
+    ['Broken for users now, or blocks other work', 'Next', 'Soon', 'Some day'][i] ?? '',
+  ]),
+  ...SIZES.map((x): [string, string, string] => [`size:${x}`, 'BFD4F2', `Size ${x}`]),
+  ...TYPES.map((x): [string, string, string] => [`type:${x}`, 'D4C5F9', `Type: ${x}`]),
+];
+export async function ensureLabels() {
+  // Read what the repo has once, then create only what is missing (a create of an existing label fails anyway).
+  let have = new Set<string>();
+  try {
+    const list = JSON.parse(await gh('label', 'list', ...repo, '--json', 'name', '--limit', '500')) as {
+      name: string;
+    }[];
+    have = new Set(list.map((l) => l.name.toLowerCase()));
+  } catch {
+    // Could not list them: try to create each one.
+  }
+  for (const [name, color, description] of LABELS)
+    if (!have.has(name.toLowerCase()))
+      await gh('label', 'create', name, ...repo, '--color', color, '--description', description).catch(() => {});
 }
 // `idea` is the label epics had before; parents that still carry it count as epics.
 export const isEpic = (i: Item) => i.labels.includes('epic') || i.labels.includes('idea');
@@ -147,7 +113,7 @@ function specChanged(i: SnapshotIssue, labels: string[]): string | undefined {
 }
 
 export { PRIORITY } from './rating.js';
-import { PRIORITY } from './rating.js';
+import { PRIORITY, SIZES, TYPES } from './rating.js';
 export let issues: Item[] = [];
 export let epics: Epic[] = [];
 export let features: Feature[] = [];

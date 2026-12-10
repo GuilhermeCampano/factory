@@ -39,7 +39,8 @@ const settled = (f) =>
         .every((i) => i.labels.includes('factory:needs-human')),
     30_000,
   );
-const reads = (calls) => calls.filter((a) => !['comment', 'edit', 'ready', 'create'].includes(a[1]));
+const reads = (calls) =>
+  calls.filter((a) => a[0] !== 'label' && !['comment', 'edit', 'ready', 'create'].includes(a[1]));
 
 test('with 20 cards in flight, a tick reads GitHub with one GraphQL query', async (t) => {
   const f = await factory({}, { issues, cards: { ...cards }, gh: {} });

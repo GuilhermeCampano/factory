@@ -13,7 +13,8 @@ Run `factory ready <slug>` first. Hand off only when it exits 0.
    label afterwards, or the board may build the parent as a story), titled `<Code>: <title>`. Its body holds the
    summary and a link naming the epic's path, `docs/epics/<slug>.md` (the board finds the epic by that path).
 3. Create one issue per story, in order, titled `<Code>-<NN>: <title>` (the board reads this prefix as the card's
-   chip). Each body holds the story's value line, its acceptance criteria, `Serves: FR-<n>, …`, `Depends on: #<n>`
+   chip), labelled `type:feature` in the same command (`type:docs` for a `docs` story, `type:chore` for `infra`; triage
+   keeps a type already set). Each body holds the story's value line, its acceptance criteria, `Serves: FR-<n>, …`, `Depends on: #<n>`
    lines for its dependencies, and a link to the epic.
 4. Add each story as a sub-issue of the parent: `gh api repos/<owner>/<repo>/issues/<parent>/sub_issues -F
    sub_issue_id=<id>`, the id from `gh api repos/<owner>/<repo>/issues/<n> --jq .id`.
