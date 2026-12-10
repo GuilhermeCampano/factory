@@ -3742,6 +3742,17 @@
         padding: 2px 18px 0;
         color: var(--sub2);
       }
+      .vline {
+        font-size: 14px;
+        color: var(--sub);
+        padding: 4px 18px 0;
+      }
+      .vline.warn {
+        color: var(--ink);
+      }
+      .vline.bad {
+        color: var(--red);
+      }
       .dtools {
         display: flex;
         gap: 8px 18px;
@@ -7001,7 +7012,7 @@
               ),
             )
           : null;
-        const canShip = !r && !t.busy && e.source && e.source !== e.sha;
+        const canShip = !r && !t.busy && e.source && e.source !== (e.reported?.sha || e.sha);
         const acts = r
           ? [
               bl(
@@ -7077,9 +7088,32 @@
             r ? h('span', { class: 'to' }, `to ${short(r.sha)}`) : null,
           ),
           h('p', { class: 'what' }, what),
+          versionLine(e),
           bar,
           steps,
           h('div', { class: 'acts' }, acts),
+        );
+      }
+      // OPS-09: what the environment says it runs, from its version URL, next to what Factory last deployed there.
+      function versionLine(e) {
+        const v = e.reported;
+        if (!v) return null;
+        if (v.error)
+          return h(
+            'p',
+            { class: 'vline bad', title: v.url },
+            h('b', {}, 'Version URL: '),
+            `${v.error} Deploys still work; what waits counts from Factory’s last deploy.`,
+          );
+        if (e.sha && v.sha === e.sha)
+          return h('p', { class: 'vline', title: v.url }, ic('check', 14, 3), ' Its version URL agrees.');
+        return h(
+          'p',
+          { class: 'vline warn', title: v.url },
+          h('b', {}, `Reports ${short(v.sha)}. `),
+          e.sha
+            ? `Factory last deployed ${short(e.sha)} here: what waits counts from what it reports.`
+            : 'Factory hasn’t deployed here yet: what waits counts from what it reports.',
         );
       }
       async function stopEnv(t, e, r) {
@@ -7334,6 +7368,7 @@
                 envs: was.envs.map((e) => e.name),
                 after: was.after,
                 health: was.health,
+                version: was.version,
                 onFail: was.onFail,
                 rollback: was.rollback,
               }
@@ -7503,6 +7538,16 @@
                 'From 5 to 900.',
               )
             : null,
+          tField(
+            'version.url',
+            'Version URL',
+            tInput('version.url', 'url', t.version?.url, {
+              set: (v) => (t.version = v.trim() ? { url: v } : undefined),
+              mono: true,
+              ph: 'No version URL',
+            }),
+            'Where each environment says what it runs (JSON with sha or commit, or text holding one). {env} is filled in.',
+          ),
           tRadios(
             'onFail',
             'When a deploy fails',
@@ -7606,6 +7651,7 @@
           ...(t.health?.url
             ? { health: { url: t.health.url, ...(t.health.wait != null ? { wait: t.health.wait } : {}) } }
             : {}),
+          ...(t.version?.url ? { version: { url: t.version.url } } : {}),
           onFail: t.onFail || 'rollback',
           ...(wf && t.rollback && t.onFail !== 'stop' ? { rollback: t.rollback } : {}),
         };

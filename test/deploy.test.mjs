@@ -13,6 +13,7 @@ import {
   migrationsIn,
   parseLog,
   putTarget,
+  versionFrom,
   refusal,
   stepsFor,
 } from '../dist/deploy.js';
@@ -629,4 +630,65 @@ test('the board saves a target to factory.json, and an error changes nothing', a
   assert.equal((await f.api('GET', '/api/deploy')).targets[0].name, 'Backend');
   const acts = (await f.api('GET', '/api/activity')).map((a) => a.text);
   assert.deepEqual(acts.slice(0, 2), ['Changed the deploy target Backend.', 'Added the deploy target API.']);
+});
+
+// ---------- OPS-09: the version each environment reports ----------
+
+test('a version URL answer names its commit as JSON or text', () => {
+  assert.equal(versionFrom('{"sha":"ABCDEF1234567"}'), 'abcdef1234567');
+  assert.equal(versionFrom('{"commit":"abcdef1","built":"2026-12-10"}'), 'abcdef1');
+  assert.equal(versionFrom('{"version":"1.2.3"}'), null);
+  assert.equal(versionFrom('release abcdef12 built today'), 'abcdef12');
+  assert.equal(versionFrom('"abcdef1"'), 'abcdef1');
+  assert.equal(versionFrom('ok'), null);
+  assert.deepEqual(checkTargets([{ name: 'A', command: 'x', envs: ['p'], version: { url: 'ftp://x' } }]).errors, {
+    '0.version.url': 'Start the URL with https:// (http:// only for localhost).',
+  });
+});
+
+test('each environment shows the version it reports and what it lacks; an unreachable URL still deploys', async (t) => {
+  let says = '';
+  const srv = http.createServer((q, r) => r.end(JSON.stringify({ sha: says })));
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  t.after(() => srv.close());
+  const config = {
+    deploy: {
+      targets: [
+        {
+          name: 'API',
+          command: 'true',
+          envs: ['production'],
+          version: { url: `http://127.0.0.1:${srv.address().port}/{env}` },
+        },
+        { name: 'Web', command: 'true', envs: ['production'], version: { url: 'http://127.0.0.1:59999/version' } },
+      ],
+    },
+  };
+  const f = await factory({}, { config, env: { FACTORY_VERSION_TTL_MS: '0' } });
+  t.after(f.close);
+  merge(f, 4, 'Add search', { 'search.js': 'x' });
+  merge(f, 5, 'Add filters', { 'filters.js': 'x' });
+  const mid = git(f.origin, 'rev-parse', 'main~1');
+  // The API says it runs the commit after #4: only #5 is missing, though Factory never deployed it.
+  says = mid.slice(0, 9);
+  const view = (await f.api('GET', '/api/deploy')).targets;
+  let api = view[0];
+  const web = view[1];
+  assert.equal(api.envs[0].reported.sha, mid);
+  assert.equal(api.envs[0].reported.error, '');
+  assert.deepEqual(
+    api.envs[0].pending.map((x) => x.pr),
+    [5],
+  );
+  assert.match(web.envs[0].reported.error, /^It didn't answer/);
+  assert.equal(web.envs[0].pending, null, 'Factory has no deploy to count from yet');
+  // An unreachable version URL doesn't stand in the way of a deploy.
+  const plan = await f.api('GET', '/api/deploy/plan?target=web&env=production');
+  const r = await f.api('POST', '/api/deploy', { target: 'web', env: 'production', sha: plan.source, confirm: true });
+  assert.equal((await ended(f, r.id)).status, 'ok');
+  // A commit the base branch doesn't have is named, and the count falls back to Factory's own deploys.
+  says = 'fedcba9876';
+  [api] = (await f.api('GET', '/api/deploy')).targets;
+  assert.equal(api.envs[0].reported.sha, null);
+  assert.equal(api.envs[0].reported.error, "It runs fedcba9, a commit main doesn't have.");
 });

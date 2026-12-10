@@ -207,6 +207,8 @@ Targets live in `factory.json` under `deploy.targets`. Each one runs a command o
 
 When a deploy ends well, every card it took (the merged PRs the factory built, since the environment's last deploy) is marked shipped: its Done card says where ("Shipped to production"), its issue gets a "Factory · shipped to …" comment with the run's link, and the `shipped` label once it reaches the target's last environment.
 
+`version: { "url": "https://{env}.example.com/version" }` lets each environment say what it runs: a JSON answer with `sha`, `commit` or `version`, or text holding a commit. The Deploy page shows it next to what Factory last deployed, and counts what waits from it, so a deploy made outside Factory is seen. A URL that doesn't answer, or names a commit the base branch doesn't have, says so on its environment; deploys still work.
+
 When a deploy goes wrong:
 
 - `health: { "url": "https://{env}.api.example.com/health", "wait": 60 }` adds a last step: the factory reads the URL until it answers 2xx, for up to `wait` seconds (5 to 900). Only `https://`, or `http://localhost`.
