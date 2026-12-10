@@ -35,7 +35,7 @@ async function expectNoAxeViolations(page) {
   // Settled colours only: a tab or station fading in reads as low contrast halfway through its transition.
   await page.evaluate(() =>
     Promise.all(
-      document
+      globalThis.document
         .getAnimations()
         .filter((a) => a.effect?.getTiming().iterations !== Infinity)
         .map((a) => a.finished.catch(() => {})),
