@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { errText, type Card, type Stage } from './types.js';
 import { auto, broadcast, card, emit, live, save } from './state.js';
-import { HERE, cfg, sh } from './config.js';
+import { HERE, ROOT, cfg, sh } from './config.js';
 import { commentOnce, gh, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
-import { evidenceSection, publishersOf, staticPage, type Evidence } from './publish.js';
+import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
@@ -177,6 +177,20 @@ function sourcesFor(c: Card): string {
   return block ? `\n\n${block}` : '';
 }
 
+// With the `artifact` publisher and no page yet: the command the owner runs to publish it (ADR 0005).
+export function publishCommandFor(c: Card): string | null {
+  const artifact = cfg.evidence?.artifact;
+  if (!artifact || c.evidenceUrl || !publishersOf(cfg.evidence?.publish).includes('artifact')) return null;
+  if (!fs.existsSync(path.join(evidenceDir(c.number), 'index.html'))) return null;
+  const page = path.relative(ROOT, path.join(evidenceDir(c.number), 'index.html'));
+  return publishCommand(c.number, c.title, artifact, page);
+}
+const publishLine = (c: Card) => {
+  const cmd = publishCommandFor(c);
+  return cmd
+    ? `\n\nPublish the evidence page from your own Claude Code, in the repo, then paste its link on the card's Evidence tab:\n\n\`\`\`sh\n${cmd}\n\`\`\``
+    : '';
+};
 // The evidence page as one file that opens without the board: the record and its screenshots inside it.
 function writeStaticPage(c: Card, record: Record<string, unknown>) {
   try {
@@ -500,7 +514,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       c.evidence || '',
       publishersOf(cfg.evidence?.publish),
       `\`/evidence?n=${c.number}\``,
+      c.evidenceUrl,
     );
+    const publish = publishLine(c);
     await gh(
       'pr',
       'edit',
@@ -513,7 +529,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     await commentOnce(
       c.number,
       `ready:${pr}:${String(c.fixRounds)}`,
-      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}`,
+      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}${publish}`,
     );
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
     move(c, 'merge');

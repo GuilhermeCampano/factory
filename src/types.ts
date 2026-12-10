@@ -38,7 +38,7 @@ export interface Config {
    * (`limit`, default 1). The board's Settings → Crew. */
   crew?: Partial<Record<AgentName, { model?: string; effort?: EffortLevel; limit?: number }>>;
   /** Where evidence goes besides evidence.json (src/publish.ts): `board` (default), `pr`. */
-  evidence?: { publish?: string[] };
+  evidence?: { publish?: string[]; artifact?: string };
   /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
   review?: { off?: string[]; add?: { name: string; file: string }[] };
   /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */
@@ -190,6 +190,8 @@ export interface Card {
   respecs?: number;
   /** After a CI fix: the head before it, so the Reviewer reviews only the commits since. */
   reviewFrom?: string;
+  /** The evidence page's link in the evidence artifact, once the owner published it (EVD-03). */
+  evidenceUrl?: string;
   /** The PR head and problems last sent back to the Builder (src/cifix.ts), so one failing head starts one round. */
   ciSent?: string;
   /** The hand-off workflows run for this card, the last run of each. */

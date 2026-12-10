@@ -120,8 +120,13 @@
         "publish": {
           "type": "array",
           "minItems": 1,
-          "items": { "enum": ["board", "pr"] },
-          "description": "where a card's evidence goes: board (the page on the factory board, default) and pr (a case table in the PR, no images)"
+          "items": { "enum": ["board", "pr", "artifact"] },
+          "description": "where a card's evidence goes: board (the page on the factory board, default), pr (a case table in the PR, no images) and artifact (the owner publishes the page to `artifact` from their own Claude Code session, ADR 0005)"
+        },
+        "artifact": {
+          "type": "string",
+          "pattern": "^https://claude\\.ai/",
+          "description": "the Claude artifact that holds the evidence pages, one page per card or feature"
         }
       }
     },
