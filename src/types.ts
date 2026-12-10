@@ -5,6 +5,7 @@ import type { CheckEntry } from './checks.js';
 import type { DevServer } from './devstack.js';
 import type { HandoffWorkflow, WorkflowResult } from './handoffs.js';
 import type { Deploy, DeployConfig } from './deploy.js';
+import type { Watch } from './watch.js';
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
@@ -21,6 +22,8 @@ export interface Config {
   requiredChecks?: string[];
   /** OPS-06: a GitHub Project the board is mirrored to, one way (src/projects.ts). */
   project?: unknown;
+  /** OPS-04: the release watcher's windows and sources (src/watch.ts). */
+  watch?: unknown;
   /** What runs on the branch before the PR is handed over (src/workflows.ts). */
   handoff?: { workflows?: HandoffWorkflow[] };
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
@@ -261,6 +264,8 @@ export interface State {
   /** OPS-06: the Project item of each card, and the values last written to it. */
   mirror?: { items: Record<string, string>; done: Record<string, string> };
   envs?: Record<string, { sha: string; at: number; deployId: string }>;
+  /** OPS-04: each good deploy's watch runs, one per window (src/watcher.ts), newest first. */
+  watches?: Watch[];
   /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
   triaged?: number[];
 }

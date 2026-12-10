@@ -1928,6 +1928,9 @@
         background: var(--sub2);
         color: var(--card);
       }
+      .av.W {
+        background: var(--D);
+      }
       .av.D {
         background: var(--live);
       }
@@ -3756,6 +3759,37 @@
       .vline.bad {
         color: var(--red);
       }
+      .wrun h4 {
+        margin: 6px 0 2px;
+      }
+      .wsum {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      .wsrc {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 4px;
+      }
+      .wsrc li {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 14px;
+      }
+      .wr.ok {
+        color: var(--ink);
+      }
+      .wr.problem {
+        color: var(--red);
+        font-weight: 700;
+      }
+      .wr.partial {
+        color: var(--warn);
+      }
       .explain {
         display: grid;
         gap: 8px;
@@ -4273,6 +4307,7 @@
         reviewer: { name: 'Reviewer', k: 'R', verb: 'Reviewing' },
         verifier: { name: 'Verifier', k: 'V', verb: 'Verifying' },
         deployer: { name: 'Deployer', k: 'D', verb: 'Explaining' },
+        watcher: { name: 'Watcher', k: 'W', verb: 'Watching' },
         you: { name: 'You', k: 'Y' },
       };
       const STATION = { Plan: 'planner', Build: 'builder', Review: 'reviewer', Verify: 'verifier', Merge: 'you' };
@@ -7109,6 +7144,7 @@
           ),
           h('p', { class: 'what' }, what),
           versionLine(e),
+          watchLine(e),
           bar,
           steps,
           h('div', { class: 'acts' }, acts),
@@ -7134,6 +7170,30 @@
           e.sha
             ? `Factory last deployed ${short(e.sha)} here: what waits counts from what it reports.`
             : 'Factory hasn’t deployed here yet: what waits counts from what it reports.',
+        );
+      }
+      // OPS-04: what the watcher read of the release this environment runs, window by window.
+      const hrs = (x) => (x * 60 < 1 ? `${Math.round(x * 3600)} s` : x < 1 ? `${Math.round(x * 60)} min` : `${x} h`);
+      const WATCH_WORD = { ok: 'ok', problem: 'problem', partial: 'partly read' };
+      function watchLine(e) {
+        const ws = e.watch || [];
+        if (!ws.length) return null;
+        return h(
+          'p',
+          { class: 'vline wline' },
+          h('b', {}, 'Watch: '),
+          ws.map((w, i) => [
+            i ? ' · ' : '',
+            w.status === 'done'
+              ? h('span', { class: `wr ${w.result}` }, `${hrs(w.hours)} ${WATCH_WORD[w.result] || w.result}`)
+              : w.status === 'waiting'
+                ? h('span', { class: 'sub' }, `${hrs(w.hours)} `, atEl(w.to))
+                : w.status === 'running'
+                  ? h('span', {}, `${hrs(w.hours)} reading…`)
+                  : h('span', { class: 'sub' }, `${hrs(w.hours)} skipped`),
+          ]),
+          ' ',
+          h('a', { class: 'link', href: `#/deploy/log/${ws[0].deployId}` }, 'Report'),
         );
       }
       async function stopEnv(t, e, r) {
@@ -7748,6 +7808,81 @@
           e.retry ? h('p', { class: 'sub' }, 'Deploying again is likely to work.') : null,
         );
       }
+      // OPS-04: the release report: what each source read at each window after the deploy, against the window before.
+      const VERDICT = { ok: 'ok', problem: 'problem', unchecked: 'unchecked' };
+      const num = (v, u = '') => (v == null ? '–' : `${Number.isInteger(v) ? v : v.toFixed(v < 1 ? 3 : 1)}${u || ''}`);
+      function reportEl(ws) {
+        if (!ws?.length) return null;
+        const runEl = (w) => {
+          const word =
+            w.status === 'done'
+              ? WATCH_WORD[w.result]
+              : w.status === 'waiting'
+                ? 'waiting'
+                : w.status === 'running'
+                  ? 'reading now'
+                  : 'skipped';
+          return h(
+            'div',
+            { class: `wrun ${w.result || w.status}` },
+            h(
+              'h4',
+              {},
+              `${hrs(w.hours)} after`,
+              h('span', { class: `wr ${w.result || ''}` }, ` · ${word}`),
+              w.status === 'waiting' ? h('span', { class: 'sub' }, ' · reads ', atEl(w.to)) : null,
+            ),
+            w.reason ? h('p', { class: 'sub' }, w.reason) : null,
+            w.summary
+              ? h('p', { class: 'wsum' }, av('watcher', 's'), h('span', {}, w.summary))
+              : w.agentError
+                ? h('p', { class: 'sub' }, `The watcher couldn’t read it: ${w.agentError}`)
+                : null,
+            w.sources?.length
+              ? h(
+                  'ul',
+                  { class: 'wsrc', 'aria-label': `Sources, ${hrs(w.hours)} after` },
+                  w.sources.map((s) =>
+                    h(
+                      'li',
+                      {},
+                      h('b', {}, s.name),
+                      h('span', { class: `wr ${s.status}` }, VERDICT[s.status]),
+                      s.checks.length
+                        ? h(
+                            'span',
+                            { class: 'grow' },
+                            s.checks.map((c, i) => [
+                              i ? ', ' : '',
+                              h(
+                                c.link ? 'a' : 'span',
+                                {
+                                  class: c.status === 'problem' ? 'wr problem' : '',
+                                  ...(c.link ? { href: c.link, target: '_blank', rel: 'noopener' } : {}),
+                                },
+                                `${c.name} ${num(c.before, c.unit)} → ${num(c.after, c.unit)}`,
+                              ),
+                            ]),
+                          )
+                        : h('span', { class: 'grow sub' }, s.note),
+                    ),
+                  ),
+                )
+              : null,
+          );
+        };
+        return h(
+          'section',
+          { class: 'explain plate report', 'aria-label': 'Release report' },
+          h('div', { class: 'eh' }, av('watcher', 's'), h('b', {}, 'Release report')),
+          h(
+            'p',
+            { class: 'sub' },
+            'Each window is read against the same length of time before the deploy. Watch only reads: it never rolls back.',
+          ),
+          ws.map(runEl),
+        );
+      }
       // The deploy's log, live while it runs.
       async function logSide(id) {
         const d = await api(`/api/deploy/log?id=${encodeURIComponent(id)}`).catch(() => null);
@@ -7776,6 +7911,7 @@
             SBODY(),
             d.reason ? h('p', { class: 'ddb' }, h('b', {}, 'Why it failed: '), d.reason) : null,
             explainEl(d.explain),
+            reportEl(d.watches),
             d.runUrl
               ? h(
                   'p',

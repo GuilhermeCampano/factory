@@ -7,6 +7,7 @@ import { drive } from './pipeline.js';
 import { postStop } from './stops.js';
 import { state } from './state.js';
 import { serve } from './http.js';
+import { startWatcher } from './watcher.js';
 
 export async function start() {
   await ensureLabels();
@@ -15,6 +16,7 @@ export async function start() {
   await read();
   setInterval(() => void tick(), 60_000);
   serve();
+  startWatcher(); // OPS-04: releases are read again at each window, Auto on or off
   // After a restart: a stop whose comment or label may not have reached GitHub is posted (once), and a card whose agent
   // was cut off resumes that agent's session, with Auto on or off.
   // The stops are posted side by side: each card's comment and label are its own, and one after another took

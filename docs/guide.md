@@ -229,3 +229,27 @@ When a deploy goes wrong:
 
 Each deploy's log is in `.factory/deploys/<id>.log` and on the board.
 
+
+## Watching a release
+
+With `watch` in factory.json, every good deploy to a watched environment is read again after it ships. Rollbacks are not watched. By default the watched environment is each target's last one.
+
+```json
+"watch": {
+  "windows": [1, 24, 72],
+  "sources": [
+    { "name": "Errors", "run": "node scripts/watch-errors.mjs", "timeout": 60 }
+  ]
+}
+```
+
+- At each window (hours after the deploy ended), every source runs in the main checkout with your environment, so it uses its own credentials.
+  - It gets `FACTORY_WATCH_FROM`, `_TO` and `_BEFORE_FROM` (ISO times), plus `_SHA`, `_PREV_SHA`, `_TARGET`, `_ENV` and `_FILES` (the files the release changed, one per line).
+  - It prints `{"checks": [{"name", "before", "after", "unit"?, "max"?, "rise"?, "noise"?, "status"?, "link"?}], "links"?, "note"?}`. `before` is the same length of time before the deploy.
+  - A number is a problem past `max`, or when it rose by more than `rise` times (1.5 by default) and by more than `noise`.
+- A source that fails, times out, prints no JSON or answers no checks is **unchecked**. It is never taken as healthy.
+- When a source finds a problem, the read-only Watcher (`agents/watcher.md`) ties it to the shipped card that most likely caused it. It sees only the numbers and the code, never user content.
+- Each shipped card gets one comment per window: "Factory · watch · 24 h after deploy: ok | problem", with the numbers and links.
+- The release report is on the deploy's log side. The environment card shows each window's result.
+- A newer release or a rollback skips the windows still waiting.
+- Watch only reads. It never rolls back: you decide on the Deploy page.
