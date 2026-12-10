@@ -92,6 +92,8 @@ Every move between stations is in one transition table; [docs/pipeline.md](pipel
 - review questions
 - anything still failing after `maxFixRounds`
 
+**Where the evidence goes.** The Verifier's cases land in `.factory/evidence/<n>/evidence.json`, and the factory renders them to `index.html` beside it: one static page with the record and screenshots inside, which opens anywhere without the board. factory.json `evidence.publish` names the publishers: `board` (the default) links the board's evidence page from the PR, and `pr` puts a case table in the PR's Evidence section, with no images.
+
 **When the Builder refuses a spec.** A spec with more tasks than `maxTasks` (default 12), or one the Builder can see is well over 400 lines or crosses layers, goes back to the Planner to slice. So does a spec the Builder finds wrong (two parts disagree, a task can't work as written): it never patches around it. The Planner fixes the spec in its own session and notes it under `## Spec change log`; an unclear intent stops for you instead. Repo rules in `persistentFacts` (Saolora's visual check at 390x844 and 1280x800, its localisation rule) go to the Builder and the Reviewer, and the PR gets a `## Repo rules` section saying how the change follows each one.
 
 **Who can give the factory work.** Only an issue an owner opened, or one an owner gave `inboxLabel`, reaches the Inbox and so an agent. For someone else's issue, the factory checks who added the label on the issue's events, so the issue's author cannot label their own issue in. Without `inboxLabel`, other people's issues never reach the Inbox.
@@ -159,7 +161,7 @@ The factory keeps each spec's history itself: its `status` as the card moves, a 
 
 ## `factory.json`
 
-See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `review`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
+See `factory.example.json`: `repo`, `base`, `setup`, `verify`, `devServer`, `inboxLabel`, `highImpact`, `dailyBudgetUsd`, `cardBudgetUsd`, `maxInFlight`, `maxTasks`, `persistentFacts`, `review`, `evidence`, `permissionMode` (agents run unattended, `auto` by default), `maxFixRounds`, `port`, `agentEnv` (environment variables agents get on top of the allowlist), `owners` (GitHub logins whose comments may answer a stop).
 
 `verify` and `setup` entries can be scoped to paths, so a change runs only the checks it needs: `{ "run": "cd apps/api && uv run pytest", "paths": ["apps/api/**"] }` runs only when the change touches the API. An entry without `paths` always runs. The Builder sees every command with when it applies; the Verifier and each fix round get only the ones the branch's changed files call for, with the rest named as not run. A scoped `setup` entry runs once per worktree, when the spec's code map or the changed files first touch its paths. On the board's Settings, a scoped entry is one line written `[apps/api/**] uv run pytest`.
 

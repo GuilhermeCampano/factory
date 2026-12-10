@@ -364,7 +364,7 @@
   </head>
   <body>
     <header>
-      <p class="sub"><a href="/" style="color: inherit">Factory board</a> · Evidence</p>
+      <p class="sub"><a id="home" href="/" style="color: inherit">Factory board</a> · Evidence</p>
       <h1 id="title">Evidence</h1>
       <p id="meta" class="sub" style="margin-top: 6px"></p>
       <div id="ran" class="ran"></div>
@@ -372,16 +372,23 @@
     <main id="main" aria-live="polite"></main>
     <script>
       // Renders the verifier's cases for one card: /evidence?n=<issue number>.
-      if (localStorage.getItem('factory-theme') === 'dark') document.documentElement.classList.add('dark');
-      const n = Number(new URLSearchParams(location.search).get('n'));
+      try {
+        if (localStorage.getItem('factory-theme') === 'dark') document.documentElement.classList.add('dark');
+      } catch {
+        // a sandboxed copy has no storage: light theme
+      }
+      const n = window.__EVIDENCE__?.number ?? Number(new URLSearchParams(location.search).get('n'));
       const main = document.getElementById('main');
+      // A static copy has no board to go back to.
+      if (window.__EVIDENCE__) document.getElementById('home').replaceWith('Factory');
       const h = (tag, attrs = {}, ...kids) => {
         const el = document.createElement(tag);
         for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v);
         for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k);
         return el;
       };
-      const shot = (f) => `/api/shot?n=${n}&f=${encodeURIComponent(f)}`;
+      // A static copy (src/publish.ts) carries its record and screenshots; on the board they are fetched.
+      const shot = (f) => window.__SHOTS__?.[f] ?? `/api/shot?n=${n}&f=${encodeURIComponent(f)}`;
       const label = { pass: 'Pass', fail: 'Fail', manual: 'For you' };
       const kind = (k) => h('span', { class: `kind ${k}` }, k);
       // `code` in the verifier's sentences.
@@ -414,7 +421,10 @@
         );
       }
 
-      fetch(`/api/evidence?n=${n}`).then(async (r) => {
+      (window.__EVIDENCE__
+        ? Promise.resolve({ ok: true, json: async () => window.__EVIDENCE__ })
+        : fetch(`/api/evidence?n=${n}`)
+      ).then(async (r) => {
         if (!r.ok) {
           main.append(
             h(

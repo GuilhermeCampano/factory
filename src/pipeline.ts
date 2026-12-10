@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { errText, type Card, type Stage } from './types.js';
 import { auto, broadcast, card, emit, live, save } from './state.js';
-import { cfg, sh } from './config.js';
+import { HERE, cfg, sh } from './config.js';
 import { commentOnce, gh, repo } from './github.js';
-import { evidenceDir } from './crew.js';
+import { evidenceDir, readEvidence } from './crew.js';
+import { evidenceSection, publishersOf, staticPage, type Evidence } from './publish.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
@@ -176,6 +177,30 @@ function sourcesFor(c: Card): string {
   return block ? `\n\n${block}` : '';
 }
 
+// The evidence page as one file that opens without the board: the record and its screenshots inside it.
+function writeStaticPage(c: Card, record: Record<string, unknown>) {
+  try {
+    const dir = evidenceDir(c.number);
+    const type: Record<string, string> = {
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      webp: 'image/webp',
+    };
+    const shots: Record<string, string> = {};
+    for (const k of (record.cases ?? []) as { shots?: string[] }[])
+      for (const f of k.shots ?? []) {
+        const t = type[(f.split('.').pop() ?? '').toLowerCase()];
+        const file = path.join(dir, f);
+        if (t && f === path.basename(f) && fs.existsSync(file))
+          shots[f] = `data:${t};base64,${fs.readFileSync(file).toString('base64')}`;
+      }
+    const template = fs.readFileSync(path.join(HERE, 'public', 'evidence.html'), 'utf8');
+    fs.writeFileSync(path.join(dir, 'index.html'), staticPage(template, record, shots));
+  } catch (e) {
+    emit(c.number, { kind: 'progress', text: `could not write the static evidence page: ${errText(e)}` });
+  }
+}
 // The Builder refused the spec: back to the Planner with why, or to the owner once it has happened MAX_RESPECS times.
 async function sendBack(c: Card, why: string, findings: { text: string; where?: string }[] = []) {
   c.respecs = (c.respecs ?? 0) + 1;
@@ -422,10 +447,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (!r) return;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
-    fs.writeFileSync(
-      path.join(evidenceDir(c.number), 'evidence.json'),
-      JSON.stringify(evidenceRecord(c, r, specPath(c)), null, 2),
-    );
+    const proof = evidenceRecord(c, r, specPath(c));
+    fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(proof, null, 2));
+    writeStaticPage(c, proof);
     if (r.status !== 'pass') {
       const failing = numbered(
         (r.items || []).map((text) => ({ bucket: 'blocker', text })),
@@ -470,13 +494,20 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       /\n## Evidence[\s\S]*$/,
       '',
     );
+    // The publishers factory.json `evidence.publish` names (src/publish.ts): the board page, the PR's case table.
+    const section = evidenceSection(
+      readEvidence(c.number) as Evidence | null,
+      c.evidence || '',
+      publishersOf(cfg.evidence?.publish),
+      `\`/evidence?n=${c.number}\``,
+    );
     await gh(
       'pr',
       'edit',
       pr,
       ...repo,
       '--body',
-      `${body}\n\n## Evidence\n\n${c.evidence || ''}\n\nScreenshots and every case's proof: the evidence page on the factory board (\`/evidence?n=${c.number}\`).${ran.length ? `\n\n### Hand-off workflows\n\n${describeResults(ran)}` : ''}`,
+      `${body}\n\n${section}${ran.length ? `\n\n### Hand-off workflows\n\n${describeResults(ran)}` : ''}`,
     );
     await gh('pr', 'ready', pr, ...repo);
     await commentOnce(
