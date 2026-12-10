@@ -189,6 +189,13 @@ export async function factory(
       await gone;
       await up();
     },
+    // Stop the server (as a crash would) and leave it down until `up()`.
+    down: async () => {
+      const gone = new Promise((r) => server.once('exit', r));
+      server.kill('SIGKILL');
+      await gone;
+    },
+    up,
     close: () => {
       server.kill();
       fs.rmSync(tmp, { recursive: true, force: true });

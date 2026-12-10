@@ -34,7 +34,16 @@ export function ownerReply(w: Waiting, comments: GhComment[]) {
   return { answer: since.findLast((m) => isOwner(m.author?.login)), ignored };
 }
 
-/** Reads GitHub once (snapshot.ts) and refreshes the board's issues. Undefined while GitHub asks the loop to wait. */
+/** Why the last read of GitHub failed (gh signed out, no network), for the board; null once a read works. */
+export let loadError: { text: string; at: number; auth: boolean } | null = null;
+/** Whether a read of GitHub has worked since the factory started: before that, no issues means "not read yet". */
+export let loaded = false;
+const AUTH = /auth login|not logged|authenticat|token|\b401\b|credentials/i;
+
+/**
+ * Reads GitHub once (snapshot.ts) and refreshes the board's issues. Undefined while GitHub asks the loop to wait, or
+ * when the read failed: the board then says why, the crew starts nothing new, and the next tick tries again.
+ */
 export async function read(): Promise<Snapshot | undefined> {
   if (Date.now() < nextAllowed) return undefined;
   const cards = Object.values(state.cards);
@@ -44,9 +53,20 @@ export async function read(): Promise<Snapshot | undefined> {
       [...new Set(cards.filter((c) => c.pr && c.stage !== 'done').map((c) => c.pr as number))],
     );
     refreshIssues(snap);
+    loaded = true;
+    if (loadError) {
+      loadError = null;
+      broadcast({ type: 'board' });
+    }
     return snap;
   } catch (e) {
-    if (!(e instanceof RateLimited)) throw e;
+    if (!(e instanceof RateLimited)) {
+      const text = ((e as { stderr?: string }).stderr || errText(e)).trim();
+      loadError = { text: text.slice(0, 2000), at: Date.now(), auth: AUTH.test(text) };
+      console.error('tick: reading GitHub failed:', text.split('\n')[0]);
+      broadcast({ type: 'board' });
+      return undefined;
+    }
     holdUntil(e.until);
     console.error('tick:', e.message);
     broadcast({ type: 'board' });

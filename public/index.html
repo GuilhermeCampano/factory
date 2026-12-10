@@ -2177,6 +2177,179 @@
           bottom: 96px;
         }
       }
+
+      /* ---------- Board states: loading, a GitHub error, an empty repo, a lost connection ---------- */
+      .sk {
+        display: block;
+        background: var(--well2);
+        border-radius: 10px;
+        position: relative;
+        overflow: hidden;
+      }
+      .sk::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 45%, transparent 60%);
+        animation: sheen 1.6s ease-in-out infinite;
+        transform: translateX(-100%);
+      }
+      :root.dark .sk::after {
+        background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.08) 45%, transparent 60%);
+      }
+      @keyframes sheen {
+        to {
+          transform: translateX(100%);
+        }
+      }
+      .skplate {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 24px;
+        margin-left: 16px;
+        border-radius: 20px;
+        background: var(--card);
+      }
+      .skcard {
+        height: 84px;
+        border-radius: 20px;
+        background: var(--card);
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-left: 16px;
+      }
+      .loadpill {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .stripes {
+        width: 40px;
+        height: 14px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: repeating-linear-gradient(115deg, var(--onbar) 0 6px, transparent 6px 12px);
+        background-size: 24px 100%;
+        animation: stripes2 0.8s linear infinite;
+      }
+      @keyframes stripes2 {
+        to {
+          background-position: 24px 0;
+        }
+      }
+      .notice {
+        position: relative;
+        overflow: hidden;
+        width: min(640px, 100%);
+        margin: 40px auto;
+        padding: 0 0 26px;
+        border-radius: 20px;
+        background: var(--card);
+        filter: drop-shadow(0 2px 0 var(--shade)) drop-shadow(0 4px 6px rgba(11, 36, 71, 0.06));
+      }
+      .notice .nh {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 18px 28px 0;
+      }
+      .notice h2 {
+        font-size: 26px;
+        font-weight: 800;
+        line-height: 1.2;
+        padding: 10px 28px 0;
+      }
+      .notice p {
+        padding: 8px 28px 0;
+        color: var(--sub2);
+        font-size: 17px;
+        max-width: 64ch;
+      }
+      .notice .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 20px 28px 0;
+        align-items: center;
+      }
+      .notice.failed {
+        box-shadow: inset 6px 0 0 var(--red);
+      }
+      .notice pre {
+        margin: 12px 0 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .notice .step {
+        margin: 0;
+      }
+      .cmd {
+        margin: 16px 28px 0;
+        padding: 8px 8px 8px 16px;
+        border-radius: 14px;
+        background: var(--well);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .cmd .mono {
+        flex: 1;
+        overflow-wrap: anywhere;
+      }
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 32px;
+        background: var(--warnbg);
+        color: var(--warn);
+        font-weight: 700;
+      }
+      .banner .link {
+        color: inherit;
+        min-height: 36px;
+      }
+      body.offline :is(.zone, .board, .page) {
+        opacity: 0.45;
+        filter: saturate(0.6);
+        pointer-events: none;
+      }
+      #keyhints {
+        display: flex;
+        gap: 24px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sk::after,
+        .stripes {
+          animation: none;
+        }
+      }
+      @media (max-width: 720px) {
+        .notice {
+          margin: 16px 0;
+        }
+        .notice h2 {
+          font-size: 22px;
+          padding: 10px 20px 0;
+        }
+        .notice p,
+        .notice .nh,
+        .notice .acts {
+          padding-left: 20px;
+          padding-right: 20px;
+        }
+        .cmd {
+          margin-left: 20px;
+          margin-right: 20px;
+        }
+        .banner {
+          padding: 10px 16px;
+          flex-wrap: wrap;
+        }
+      }
       /* Narrower screens: the help line gets the whole bar */
       @media (max-width: 1100px) {
         .keys > span:not(.helpline) {
@@ -2362,21 +2535,21 @@
         <i data-ic="grid"></i>
       </button>
     </header>
+    <div class="banner" id="offline" role="status" hidden></div>
 
     <div class="zone">
       <section aria-label="Crew" class="crew" id="crew"></section>
     </div>
 
-    <main aria-label="Board" class="board"><div class="cols" id="cols"></div></main>
+    <main aria-label="Board" class="board" id="boardmain">
+      <div class="cols" id="cols"></div>
+      <div id="boardnote" hidden></div>
+    </main>
     <main class="page" id="page" tabindex="-1" hidden></main>
 
     <footer aria-label="Keys" class="keys">
       <span class="helpline grow cut" id="help"> </span>
-      <span><kbd>←↑↓→</kbd>Move</span>
-      <span><kbd>Enter</kbd>Open</span>
-      <span><kbd>Esc</kbd>Back</span>
-      <span><kbd>M</kbd>Menu</span>
-      <span><kbd>?</kbd>Keys</span>
+      <span id="keyhints"></span>
     </footer>
 
     <nav class="tabbar" aria-label="Pages on a phone">
@@ -2425,6 +2598,9 @@
         moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/>',
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
         keys: '<rect x="2" y="6" width="20" height="12.5" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14.5h9"/>',
+        copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+        ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+        wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/><path d="M3 3l18 18"/>',
         repo: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 4.5-6 3.5-11 7.8"/>',
       };
       function ic(name, size = 22, w = 2.2) {
@@ -2436,6 +2612,15 @@
         .querySelectorAll('i[data-ic]')
         .forEach((i) => i.replaceWith(ic(i.dataset.ic, Number(i.dataset.s) || 20)));
       const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+      const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          flash('Copied.');
+        } catch {
+          flash('This browser didn’t let the page copy: select the text instead.');
+        }
+      }
 
       let toastT;
       function flash(text) {
@@ -2700,6 +2885,194 @@
         );
       }
 
+      // ---------- board states: a GitHub error, an empty repo, and loading ----------
+      const newIssueUrl = () => `https://github.com/${board.repo}/issues/new`;
+      const cmdRow = (text, note) =>
+        h(
+          'div',
+          { class: 'cmd' },
+          h('span', { class: 'mono' }, text),
+          note ? h('span', { class: 'sub' }, note) : null,
+          h(
+            'button',
+            { class: 'btn two small', type: 'button', onclick: () => copyText(text), 'aria-label': `Copy ${text}` },
+            ic('copy', 16),
+            'Copy',
+          ),
+        );
+      function errorNotice(err) {
+        return h(
+          'div',
+          { class: 'notice failed', role: 'alert' },
+          h(
+            'div',
+            { class: 'nh' },
+            h('span', { class: 'tabc you' }, 'Board not loaded'),
+            h('span', { class: 'sub' }, `Tried ${clock(err.at)}`),
+          ),
+          h(
+            'h2',
+            {},
+            err.auth
+              ? `GitHub didn’t let Factory read ${board.repo}`
+              : `Factory couldn’t read ${board.repo} from GitHub`,
+          ),
+          h(
+            'p',
+            {},
+            err.auth
+              ? 'The gh command where Factory runs isn’t signed in, so issues and pull requests can’t load. Sign in there, then try again.'
+              : 'The gh command failed, so issues and pull requests can’t load. Check the network and what gh said, then try again.',
+            ' No new card starts until the board loads. Factory tries again every minute by itself.',
+          ),
+          err.auth ? cmdRow('gh auth login', 'where Factory runs') : null,
+          h(
+            'div',
+            { class: 'acts' },
+            bl(h('button', { class: 'btn', type: 'button', onclick: retry }, 'Try again')),
+            h(
+              'details',
+              { class: 'step' },
+              h('summary', {}, 'Show what gh said'),
+              h('pre', { class: 'mono wire' }, err.text),
+            ),
+          ),
+        );
+      }
+      let retrying = false;
+      async function retry() {
+        if (retrying) return;
+        retrying = true;
+        const r = await api('/api/refresh', {}).catch(() => null);
+        retrying = false;
+        if (r) flash('The board loaded.');
+        load();
+      }
+      function emptyNotice() {
+        return h(
+          'div',
+          { class: 'notice' },
+          h('div', { class: 'nh' }, h('span', { class: 'tabc' }, 'Inbox is empty')),
+          h('h2', {}, 'No issues for the crew yet'),
+          h(
+            'p',
+            {},
+            `The crew takes open issues from ${board.repo}. Write one on GitHub, or shape a bigger idea into an epic and its stories in Claude Code.`,
+          ),
+          cmdRow('/factory:idea', 'in Claude Code'),
+          h(
+            'div',
+            { class: 'acts' },
+            bl(
+              h(
+                'a',
+                { class: 'btn', href: newIssueUrl(), target: '_blank', rel: 'noopener' },
+                ic('ext', 18),
+                'New issue on GitHub',
+              ),
+            ),
+          ),
+        );
+      }
+      function waitNotice() {
+        return h(
+          'div',
+          { class: 'notice' },
+          h('div', { class: 'nh' }, h('span', { class: 'tabc' }, 'Not read yet')),
+          h('h2', {}, 'GitHub asked Factory to slow down'),
+          h(
+            'p',
+            {},
+            `Factory reads ${board.repo} again at ${clock(board.githubWaitsUntil)}, and the board fills in then. Nothing is lost meanwhile.`,
+          ),
+        );
+      }
+      // What the board shows in place of its stations, if anything.
+      function boardState() {
+        if (board.loadError) return 'error';
+        if (!board.loaded) return board.githubWaitsUntil ? 'wait' : 'loading';
+        return board.cards.length ? null : 'empty';
+      }
+      // Loading: plates where the crew and cards will land, and the bottom bar says what is being read.
+      function renderLoading() {
+        const plate = () =>
+          h(
+            'div',
+            { class: 'skplate' },
+            h('span', { class: 'sk', style: 'width: 32px; height: 32px; border-radius: 50%' }),
+            h(
+              'span',
+              { class: 'grow', style: 'display: grid; gap: 6px' },
+              h('span', { class: 'sk', style: 'width: 60%; height: 13px' }),
+              h('span', { class: 'sk', style: 'width: 35%; height: 11px' }),
+            ),
+          );
+        const card = (w) =>
+          h(
+            'div',
+            { class: 'skcard' },
+            h('span', { class: 'sk', style: 'width: 44px; height: 16px; border-radius: 999px' }),
+            h('span', { class: 'sk', style: `width: ${w}%; height: 14px` }),
+            h('span', { class: 'sk', style: 'width: 45%; height: 12px' }),
+          );
+        $('crew').replaceChildren(...Array.from({ length: 4 }, plate));
+        $('cols').hidden = false;
+        $('boardnote').hidden = true;
+        $('cols').replaceChildren(
+          ...['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'].map((name, i) =>
+            h(
+              'section',
+              { 'aria-label': name, 'aria-busy': 'true' },
+              h('div', { class: 'colhead' }, h('h3', {}, name)),
+              h('p', { class: 'soft2 colhint' }, HINT[name]),
+              h(
+                'div',
+                { class: 'stack', style: 'gap: 8px' },
+                [[80, 60, 70], [65], [75], [], [], [55], [70]][i].map(card),
+              ),
+            ),
+          ),
+        );
+        $('help').replaceChildren(
+          h(
+            'span',
+            { class: 'loadpill' },
+            h('span', { class: 'stripes' }),
+            'Reading issues and pull requests from GitHub',
+          ),
+        );
+        $('keyhints').replaceChildren(h('span', {}, 'Usually under 3 seconds'));
+      }
+      // What the bottom bar offers, for where you are.
+      function paintKeys() {
+        const k = (key, label) => h('span', {}, h('kbd', {}, key), label);
+        const st = pageKey ? null : boardState();
+        $('keyhints').replaceChildren(
+          ...(st === 'error'
+            ? [k('R', 'Try again'), k('M', 'Menu')]
+            : st === 'empty'
+              ? [k('N', 'New issue'), k('M', 'Menu')]
+              : [
+                  k('←↑↓→', 'Move'),
+                  k('Enter', 'Open'),
+                  pageKey ? k('Esc', 'Back') : null,
+                  k('M', 'Menu'),
+                  k('?', 'Keys'),
+                ]
+          ).filter(Boolean),
+        );
+      }
+      // What the bottom bar says when the cursor is on nothing in particular.
+      function pageHelp() {
+        if (!board) return ' ';
+        const st = pageKey ? null : boardState();
+        if (st === 'error') return 'Board not loaded. Nothing new starts until it does.';
+        if (st === 'wait') return `GitHub asked Factory to wait until ${clock(board.githubWaitsUntil)}.`;
+        if (st === 'empty') return 'Waiting for issues. The board checks every minute.';
+        if (pageKey?.startsWith('#/activity')) return 'Everything the crew and you did, newest first.';
+        return ' ';
+      }
+
       function renderBoard() {
         const had = document.activeElement?.id;
         $('crew').replaceChildren(...board.crew.map(crewEl));
@@ -2711,6 +3084,13 @@
         $('turncount').textContent = n;
         $('menubadge').hidden = !n;
         $('menubadge').textContent = n || '';
+        const st = boardState();
+        if (st === 'loading') return renderLoading();
+        $('cols').hidden = !!st;
+        $('boardnote').hidden = !st;
+        $('boardnote').replaceChildren(
+          st === 'error' ? errorNotice(board.loadError) : st === 'empty' ? emptyNotice() : st ? waitNotice() : '',
+        );
         $('cols').replaceChildren(
           ...board.columns.map((name) => {
             const cards = board.cards.filter((c) => c.column === name);
@@ -2744,6 +3124,7 @@
           }),
         );
         if (had?.startsWith('nav-')) $(had)?.focus({ preventScroll: true });
+        paintKeys();
         setCur(cur);
       }
 
@@ -2785,11 +3166,13 @@
       let typeT;
       function setCur(id) {
         const ids = [...document.querySelectorAll('a[id^="nav-"]')].map((a) => a.id.slice(4));
+        if (!$('offline').hidden) return;
         if (!ids.includes(id)) id = ids.find((x) => x[0] === 'd') || ids[0];
-        if (!id) return;
         document.querySelectorAll('.row.on').forEach((r) => r.classList.remove('on'));
-        $(`nav-${id}`).parentElement.classList.add('on');
-        const text = helpFor(id),
+        if ($('help').childNodes.length !== 1 || $('help').firstChild.nodeType !== 3)
+          $('help').replaceChildren(document.createTextNode(' ')); // after the loading pill
+        if (id) $(`nav-${id}`).parentElement.classList.add('on');
+        const text = id ? helpFor(id) : pageHelp(),
           node = $('help').firstChild;
         if (id === cur && node.nodeValue === text) return;
         cur = id;
@@ -4667,6 +5050,9 @@
           e.preventDefault();
           openMenu();
         } else if (k === 't') toggleTheme();
+        else if (k === 'r' && board?.loadError && !pageKey) retry();
+        else if (k === 'n' && board && boardState() === 'empty' && !pageKey)
+          window.open(newIssueUrl(), '_blank', 'noopener');
       });
 
       // ---------- settings: what factory.json and agents/*.md set ----------
@@ -4867,7 +5253,12 @@
 
       // ---------- routing and live updates ----------
       async function load() {
-        board = await api('/api/board');
+        try {
+          board = await api('/api/board');
+          loadedAt = Date.now();
+        } catch {
+          return; // the server is away: the connection banner says so and reconnects
+        }
         if (!seen) {
           seen = Object.fromEntries(board.cards.map((c) => [c.number, c.column]));
           saveSeen();
@@ -5070,9 +5461,67 @@
         };
       }
 
+      // ---------- live updates, and what happens when the server goes away ----------
+      let es,
+        offT,
+        backoff = 4,
+        left = 0,
+        loadedAt = 0;
+      function paintOffline() {
+        $('offline').replaceChildren(
+          ic('wifi', 20),
+          h(
+            'span',
+            { class: 'grow' },
+            left > 0
+              ? `Lost the connection to the factory server. Trying again in ${plural(left, 'second')}.`
+              : 'Reconnecting to the factory server…',
+          ),
+          h('button', { class: 'link', type: 'button', onclick: connect }, 'Reconnect now'),
+        );
+        $('help').replaceChildren(
+          document.createTextNode(
+            `Showing the board as of ${clock(loadedAt || Date.now())}. Changes wait until the server is back.`,
+          ),
+        );
+      }
+      function lost() {
+        document.body.classList.add('offline');
+        $('offline').hidden = false;
+        left = backoff;
+        backoff = Math.min(backoff * 2, 30);
+        clearInterval(offT);
+        offT = setInterval(() => {
+          left--;
+          if (left <= 0) {
+            clearInterval(offT);
+            connect();
+          } else paintOffline();
+        }, 1000);
+        paintOffline();
+      }
+      function connect() {
+        clearInterval(offT);
+        left = 0;
+        if (!$('offline').hidden) paintOffline();
+        es?.close();
+        es = new EventSource('/api/events');
+        es.onopen = () => {
+          if ($('offline').hidden) return;
+          backoff = 4;
+          document.body.classList.remove('offline');
+          $('offline').hidden = true;
+          flash('Back online.');
+          load();
+        };
+        es.onerror = () => {
+          es.close();
+          lost();
+        };
+        es.onmessage = onMessage;
+      }
       let pending;
-      const es = new EventSource('/api/events');
-      es.onmessage = (m) => {
+      function onMessage(m) {
         const msg = JSON.parse(m.data);
         if (msg.type === 'event') {
           if (msg.n === openN) {
@@ -5100,8 +5549,10 @@
         }
         clearTimeout(pending);
         pending = setTimeout(load, 400);
-      };
+      }
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+      renderLoading();
+      connect();
       load();
     </script>
   </body>

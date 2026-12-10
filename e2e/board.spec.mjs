@@ -28,6 +28,14 @@ const issues = [
   { number: 5, title: 'PAY: Payments', labels: ['epic'], body: 'The brief: docs/epics/pay.md' },
 ];
 
+// WCAG 2.1 A and AA on what the page shows now.
+async function expectNoAxeViolations(page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+}
+
 // A board with one card stopped on "approve the plan".
 async function stoppedBoard() {
   const f = await factory({ planner: [highImpactPlan], ...rest }, { issues });
@@ -155,6 +163,63 @@ test('the header, the Menu and the keys reach every page', async ({ page }, info
     await expect(page).toHaveURL(/#\/$/);
     await page.keyboard.press('t');
     await expect(page.locator('html')).toHaveClass(/dark/);
+  } finally {
+    f.close();
+  }
+});
+
+test('a GitHub error says how to fix it, and the board loads once gh works', async ({ page }) => {
+  const f = await factory(
+    {},
+    { issues, gh: { failing: 'To get started with GitHub CLI, please run:  gh auth login' } },
+  );
+  try {
+    await page.goto(f.url);
+    const note = page.locator('#boardnote');
+    await expect(note.getByRole('alert')).toContainText('GitHub didn’t let Factory read me/app');
+    await expect(note).toContainText('gh auth login');
+    await expect(page.locator('#cols')).toBeHidden();
+    await expect(page.locator('#keyhints')).toContainText('Try again');
+    await expectNoAxeViolations(page);
+    f.setGh((s) => delete s.failing);
+    await note.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('#nav-c1')).toBeVisible();
+    await expect(note).toBeHidden();
+  } finally {
+    f.close();
+  }
+});
+
+test('an empty repo says how to add work', async ({ page }) => {
+  const f = await factory({}, { issues: [] });
+  try {
+    await page.goto(f.url);
+    const note = page.locator('#boardnote');
+    await expect(note).toContainText('No issues for the crew yet');
+    await expect(note.getByRole('link', { name: 'New issue on GitHub' })).toHaveAttribute(
+      'href',
+      'https://github.com/me/app/issues/new',
+    );
+    await expect(note).toContainText('/factory:idea');
+    await expectNoAxeViolations(page);
+  } finally {
+    f.close();
+  }
+});
+
+test('a lost connection shows a banner and reconnects by itself', async ({ page }) => {
+  const f = await factory({}, { issues });
+  try {
+    await page.goto(f.url);
+    await expect(page.locator('#nav-c1')).toBeVisible();
+    await f.down();
+    const banner = page.locator('#offline');
+    await expect(banner).toContainText('Lost the connection to the factory server');
+    await expect(page.locator('body')).toHaveClass(/offline/);
+    await f.up();
+    await expect(banner).toBeHidden({ timeout: 15_000 }); // the first retry comes after 4 seconds
+    await expect(page.locator('body')).not.toHaveClass(/offline/);
+    await expect(page.locator('#nav-c1')).toBeVisible();
   } finally {
     f.close();
   }
