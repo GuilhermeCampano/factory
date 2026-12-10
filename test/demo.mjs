@@ -333,6 +333,8 @@ const watches = [
   watchRec(24, {
     status: 'done',
     result: 'problem',
+    filed: true, // its finding is issue #21 (OPS-12)
+    issues: { 'api/production/aws/Lambda errors': 21 },
     at: d1.end + 24 * 3600e3,
     summary:
       'Lambda errors went from 3 to 41 in the day after the release, nearly all on POST /v1/charges, which #9 changed.',
