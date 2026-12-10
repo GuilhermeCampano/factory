@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { record } from './activity.js';
+import { explain } from './explain.js';
 import { DATA, cfg, sh } from './config.js';
 import {
   DEFAULT_MIGRATIONS,
@@ -187,6 +188,12 @@ export async function deployView() {
 export function deployLog(id: string) {
   const d = state.deploys?.find((x) => x.id === id);
   if (!d) return null;
+  // OPS-05: the owner opened a failed deploy: the Deployer explains it, once.
+  if (d.status === 'failed')
+    explain(
+      deployTargets().targets.find((t) => t.id === d.target),
+      d,
+    );
   const log = fs.existsSync(logFile(id)) ? fs.readFileSync(logFile(id), 'utf8').slice(-200_000) : '';
   return { ...d, log };
 }

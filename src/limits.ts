@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { HookCallbackMatcher, HookEvent } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentName, Card } from './types.js';
+import type { Card } from './types.js';
 import { DATA, cfg, sh } from './config.js';
 import { hookScript } from './hookscript.js';
 
@@ -39,7 +39,7 @@ const BASE = [
 const PREFIXES = ['LC_', 'XDG_', 'CLAUDE_CODE_'];
 
 /** The environment an agent's session runs with. */
-export function agentEnv(name: AgentName, extra: Record<string, string> = {}): Record<string, string> {
+export function agentEnv(name: string, extra: Record<string, string> = {}): Record<string, string> {
   const allowed = new Set([...BASE, ...cfg.agentEnv]);
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env))

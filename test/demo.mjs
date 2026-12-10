@@ -263,6 +263,16 @@ const deploys = [
   deployRec('d4', 'web', 'Web', 'production', merged[15], merged[9], hours(1), 3, 'failed', {
     reason: 'The workflow run ended: failure.',
     rollback: 'd5',
+    // OPS-05: the owner opened it, so the Deployer explained it.
+    explain: {
+      status: 'done',
+      failed: 'The Publish job could not upload the release to the web bucket.',
+      cause:
+        'The job log ends with "AccessDenied: s3:PutObject" on releases/; web-deploy.yml assumes the deploy role, and the run started before the role\'s policy change from #15 was applied.',
+      next: 'Apply the infrastructure change that grants s3:PutObject on releases/, then deploy Web again.',
+      retry: false,
+      at: hours(0.95),
+    },
     runUrl: 'https://github.com/me/app/actions/runs/88',
     steps: [
       { name: 'Start web-deploy.yml', status: 'ok', ms: 2000 },
