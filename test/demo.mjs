@@ -15,7 +15,14 @@ for (const d of [path.join(proj, '.factory/log'), bin, path.join(proj, 'docs/epi
   fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(
   path.join(proj, 'factory.json'),
-  JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], devServer: 'npm run dev', dailyBudgetUsd: 30 }),
+  JSON.stringify({
+    repo: 'me/app',
+    base: 'main',
+    setup: 'npm ci',
+    verify: ['npm test', { run: 'npm run e2e', paths: ['public/**', 'e2e/**'] }],
+    devServer: 'npm run dev',
+    dailyBudgetUsd: 30,
+  }),
 );
 fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
 const url = (n) => `https://github.com/me/app/issues/${n}`;

@@ -1,6 +1,7 @@
 // The board's Settings page: which factory.json fields it may change, and the check every change passes before it is saved.
 // Pure: it takes the file as it is on disk and the change, and returns the file to write or what to fix. The server does the I/O.
 import type { ErrorObject } from 'ajv/dist/2020.js';
+import { fromLines } from './checks.js';
 import { validator } from './format.js';
 import { CREW, type AgentName } from './types.js';
 
@@ -40,15 +41,20 @@ const CAPS = new Set<string>(['dailyBudgetUsd', 'cardBudgetUsd']);
 
 // What the page sends, made into the value the file holds: text trimmed, one command per line, a number or null.
 function normalise(k: Editable, v: unknown): unknown {
-  if (k === 'verify')
-    return Array.isArray(v)
-      ? (v as unknown[]).map((x) => (typeof x === 'string' ? x.trim() : x)).filter((x) => x !== '')
+  // One check per line; `[apps/api/**] <cmd>` scopes one to paths (src/checks.ts). Setup stays a plain string when it
+  // is one unscoped command, as the file had it before checks could be scoped.
+  if (k === 'verify' || k === 'setup') {
+    const lines = Array.isArray(v)
+      ? (v as unknown[]).map((x) => (typeof x === 'string' ? x : ''))
       : typeof v === 'string'
-        ? v
-            .split('\n')
-            .map((x) => x.trim())
-            .filter(Boolean)
-        : v;
+        ? v.split('\n')
+        : null;
+    if (!lines) return v;
+    const entries = fromLines(lines);
+    if (k === 'setup')
+      return entries.length === 0 ? '' : entries.length === 1 && typeof entries[0] === 'string' ? entries[0] : entries;
+    return entries;
+  }
   if (NUMBERS.has(k)) {
     if (CAPS.has(k) && (v === null || v === '')) return null;
     if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
@@ -61,7 +67,8 @@ function normalise(k: Editable, v: unknown): unknown {
 const SAYS: Partial<Record<string, (e: ErrorObject) => string>> = {
   base: (e) =>
     e.keyword === 'minLength' ? 'The base branch can’t be empty.' : 'That isn’t a branch name git accepts.',
-  verify: () => 'One command per line.',
+  verify: () => 'One command per line, `[path/**] command` to run it only for those paths.',
+  setup: () => 'One command per line, `[path/**] command` to run it only for those paths.',
   maxFixRounds: () => 'A whole number from 0 to 9.',
   dailyBudgetUsd: () => 'An amount in dollars above 0, or empty for no cap.',
   cardBudgetUsd: () => 'An amount in dollars above 0, or empty for no cap.',

@@ -26,9 +26,11 @@ import {
 import { tick } from './loop.js';
 import { contextBlock, defaultSources } from './context.js';
 import { codesFor } from './slices.js';
+import { parseSpec } from './spec.js';
 import { backToPlanning } from './design.js';
 import { splitQuestion } from './slicing.js';
 import { record, type Who } from './activity.js';
+import { applies, checksOf, describe, forChange } from './checks.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 // ---------- the pipeline ----------
@@ -52,8 +54,39 @@ export function ensureWorktree(c: Card) {
       'add',
       ...(exists ? [c.worktree, c.branch] : ['-b', c.branch, c.worktree, `origin/${cfg.base}`]),
     ]);
-    if (cfg.setup) await sh('sh', ['-c', cfg.setup], c.worktree);
+    for (const s of checksOf(cfg.setup)) if (!s.paths.length) await sh('sh', ['-c', s.run], c.worktree);
   });
+}
+
+/** The files the card's branch changes against the base branch. */
+export async function changedFiles(c: Card): Promise<string[]> {
+  const out = await sh('git', ['diff', '--name-only', `origin/${cfg.base}...HEAD`], c.worktree).catch(() => '');
+  return out.split('\n').filter(Boolean);
+}
+
+/** The paths the spec's code map names: what the change will touch, before it is built. */
+export function codeMapPaths(c: Card): string[] {
+  const f = path.join(c.worktree, specPath(c));
+  const map = fs.existsSync(f) ? (parseSpec(fs.readFileSync(f, 'utf8')).sections['Code map'] ?? '') : '';
+  return [...map.matchAll(/`([^`\s]+)`/g)].map((m) => m[1] ?? '').filter(Boolean);
+}
+
+/** Scoped setup commands for these files that have not run in the worktree yet (an API install once the API changes). */
+export async function scopedSetup(c: Card, files: string[]) {
+  for (const s of checksOf(cfg.setup)) {
+    if (!s.paths.length || !applies(s, files) || (c.setupRan ?? []).includes(s.run)) continue;
+    emit(c.number, { kind: 'progress', text: `setup for ${s.paths.join(', ')}: ${s.run}` });
+    await sh('sh', ['-c', s.run], c.worktree);
+    c.setupRan = [...(c.setupRan ?? []), s.run];
+    save();
+  }
+}
+
+/** The verify commands for an agent working on what the branch changes now: only those its paths call for. */
+async function checksForChange(c: Card): Promise<string> {
+  const files = await changedFiles(c);
+  await scopedSetup(c, files);
+  return forChange(checksOf(cfg.verify), files);
 }
 
 // The owner's answer to a review, verify or stuck stop goes to the builder as a fix, with one more round allowed.
@@ -78,10 +111,11 @@ export async function fix(c: Card, items: string[]): Promise<void> {
       },
     ]);
   c.fixRounds++;
+  const checks = await checksForChange(c);
   const r = await runAgent(
     c,
     'builder',
-    `${ctx(c)} PR #${c.pr}. Job: fix.\n\n${items.map((x) => `- ${x}`).join('\n')}\n\nVerify commands:\n${cfg.verify.join('\n')}`,
+    `${ctx(c)} PR #${c.pr}. Job: fix.\n\n${items.map((x) => `- ${x}`).join('\n')}\n\nVerify commands:\n${checks}`,
     { resume: c.sessions.builder },
   );
   if (!r) return;
@@ -188,6 +222,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     move(c, 'build');
   },
   async build(c) {
+    // Scoped setup the plan calls for (the code map names the paths), before the Builder needs it.
+    await scopedSetup(c, codeMapPaths(c));
+    const verify = describe(checksOf(cfg.verify));
     const r = c.answer
       ? await runAgent(c, 'builder', `${ctx(c)} Job: answer. The owner answered:\n\n${c.answer}`, {
           resume: c.sessions.builder,
@@ -196,9 +233,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         ? await runAgent(
             c,
             'builder',
-            `${ctx(c)} Job: rebuild. The plan changed after you built: PR #${String(c.pr ?? '')} follows the old spec.\n\nVerify commands:\n${cfg.verify.join('\n')}`,
+            `${ctx(c)} Job: rebuild. The plan changed after you built: PR #${String(c.pr ?? '')} follows the old spec.\n\nVerify commands:\n${verify}`,
           )
-        : await runAgent(c, 'builder', `${ctx(c)} Job: build.\n\nVerify commands:\n${cfg.verify.join('\n')}`);
+        : await runAgent(c, 'builder', `${ctx(c)} Job: build.\n\nVerify commands:\n${verify}`);
     c.answer = null;
     if (!r) return;
     c.rebuild = false;
@@ -227,7 +264,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     let r = await runAgent(
       c,
       'verifier',
-      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${cfg.verify.join('\n')}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`,
+      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${await checksForChange(c)}\n\nDev server: ${cfg.devServer || 'none'}\n\nEvidence folder: ${evidenceDir(c.number)}`,
     );
     // A verdict with no cases leaves the evidence page empty (seen on a real run): ask once more in the same session.
     if (r && !r.cases?.length)

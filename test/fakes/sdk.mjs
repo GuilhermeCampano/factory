@@ -91,6 +91,7 @@ function writeSpec(prompt, answer, cwd) {
       '## Why',
       answer.summary || 'A fake planner wrote it.',
       '',
+      ...(answer.codeMap ? ['## Code map', ...answer.codeMap.map((p) => `- \`${p}\` – changed`), ''] : []),
       '## QA matrix',
       '- [ ] H1 it works → it works (check: unit)',
       '',

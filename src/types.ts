@@ -1,14 +1,17 @@
 // The records the factory reads and keeps, shared by every module.
 import type { EffortLevel, PermissionMode, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Finding } from './speclog.js';
+import type { CheckEntry } from './checks.js';
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
 export interface Config {
   repo: string;
   base: string;
-  setup: string;
-  verify: string[];
+  /** Runs in each new worktree: a command, or a list of checks, some scoped to paths (src/checks.ts). */
+  setup: string | CheckEntry[];
+  /** Commands that must all pass; an entry with `paths` runs only when the change touches them (src/checks.ts). */
+  verify: CheckEntry[];
   devServer: string;
   inboxLabel: string;
   permissionMode: PermissionMode;
@@ -162,6 +165,8 @@ export interface Card {
   changeSeen?: string;
   /** The plan changed after the branch had a PR: the next build brings that work to the new spec. */
   rebuild?: boolean;
+  /** Scoped setup commands already run in this card's worktree. */
+  setupRan?: string[];
   error?: string | null;
   impact?: string;
   summary?: string;

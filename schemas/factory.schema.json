@@ -21,16 +21,25 @@
       "description": "the branch every story starts from and merges into"
     },
     "setup": {
-      "type": "string",
-      "description": "runs in each new worktree; empty for none"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        }
+      ],
+      "description": "runs in each new worktree; a list may scope entries to paths; empty for none"
     },
     "verify": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "$ref": "#/$defs/check"
       },
-      "description": "commands that must all pass before a PR moves on"
+      "description": "commands that must all pass before a PR moves on; an entry with paths runs only when the change touches them"
     },
     "devServer": {
       "type": "string",
@@ -177,6 +186,34 @@
           "description": "how hard it thinks"
         }
       }
+    },
+    "check": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "required": ["run"],
+          "additionalProperties": false,
+          "properties": {
+            "run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "description": "globs: runs only when the change touches one"
+            }
+          }
+        }
+      ]
     }
   }
 }
