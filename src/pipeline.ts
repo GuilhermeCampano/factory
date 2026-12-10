@@ -25,6 +25,8 @@ import {
 
 import { tick } from './loop.js';
 import { contextBlock, defaultSources } from './context.js';
+import { codesFor } from './slices.js';
+import { splitQuestion } from './slicing.js';
 import { record, type Who } from './activity.js';
 const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
@@ -146,6 +148,23 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     }
     c.impact = r.impact;
     c.summary = r.summary;
+    // A story too big for one pull request: the owner approves the slices, and each becomes an issue of its own.
+    if (r.status === 'split' && (r.slices?.length ?? 0) >= 2) {
+      c.slices = r.slices;
+      c.sliceCodes = codesFor(c);
+      return stop(
+        c,
+        'approve the split',
+        [
+          {
+            text: splitQuestion(r.summary, c.slices ?? [], c.sliceCodes),
+            options: ['split it into these issues', 'plan it as one story'],
+            recommended: 0,
+          },
+        ],
+        'split',
+      );
+    }
     if (r.status !== 'ready') return stop(c, r.status === 'blocked' ? 'blocked' : 'plan questions', r.questions || []);
     if (r.impact === 'high' && !c.approved) {
       return stop(

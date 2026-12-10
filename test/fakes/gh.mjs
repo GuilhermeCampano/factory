@@ -127,6 +127,24 @@ else if (cmd === 'pr') {
   else if (sub === 'edit') pr.body = opt('--body');
   else if (sub === 'ready') pr.ready = true;
   save();
+} else if (cmd === 'issue' && sub === 'create') {
+  // A new issue, numbered after the highest one; prints its URL as gh does.
+  const n = Math.max(0, ...s.issues.map((i) => i.number)) + 1;
+  const labels = a.flatMap((x, k) => (x === '--label' ? [a[k + 1]] : []));
+  s.issues.push({ number: n, title: opt('--title'), body: opt('--body'), labels, comments: [] });
+  save();
+  out(`https://github.com/${s.repo}/issues/${n}\n`);
+} else if (cmd === 'api' && /^repos\/[^/]+\/[^/]+\/issues\/\d+$/.test(sub)) {
+  // An issue's database id (`--jq .id`): the fake's is its number plus 1000.
+  out(String(Number(sub.split('/').pop()) + 1000));
+} else if (cmd === 'api' && a.some((x) => /\/sub_issues$/.test(x))) {
+  // Adds a sub-issue (`-F sub_issue_id=<id>`) to the issue in the path.
+  const p = a.find((x) => /\/sub_issues$/.test(x));
+  const parent = s.issues.find((i) => i.number === Number(p.split('/').at(-2)));
+  const child = s.issues.find((i) => i.number === Number(opt('-F').split('=')[1]) - 1000);
+  parent.subIssues = [...(parent.subIssues ?? []), { number: child.number, title: child.title, state: 'OPEN' }];
+  save();
+  out('{}');
 } else {
   process.stderr.write(`fake gh: no answer for ${a.join(' ')}\n`);
   process.exit(1);

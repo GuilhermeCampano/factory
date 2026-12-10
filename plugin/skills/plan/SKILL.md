@@ -113,7 +113,7 @@ The matrix lists the cases the Verifier will prove. Number each row by its categ
 
 ## 5. Size
 
-If the change is over about 400 changed lines, or it crosses layers (data, API, UI), propose slices instead: one layer each, and what each depends on. Do not create issues.
+If the change is over about 400 changed lines, or it crosses layers (data, API, UI), propose slices instead of a spec: answer `status: split` with the `slices`, one layer each where you can, each with its value line, its acceptance criteria and the slices it needs first. Do not create issues: once the owner approves, the factory makes one sub-issue per slice (with the epic's next codes and `Depends on` lines) and parks this story.
 
 ## 6. Commit
 
