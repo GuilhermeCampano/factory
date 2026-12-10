@@ -33,7 +33,19 @@ Then it serves the board at http://localhost:4400. You get one board per repo; g
 factory idea "let customers use discount codes"
 ```
 
-This opens your own Claude Code session with the factory's skills loaded, on `/factory:idea`. It questions the idea, writes a brief to `docs/epics/<slug>.md`, and settles the screens and data decisions with you, one question at a time. Then it splits the work into stories with acceptance criteria and creates an **epic**: a parent issue labelled `epic`, with one sub-issue per story. A story that needs another one first says `Depends on: #n`, and Auto doesn't take it until that issue closes. To resume, run `/factory:idea <slug>`. On the board, **Epics** in the header lists them; each epic has its own page with the brief in tabs and where each story is. The UX tab shows one card per screen with every state its stories must show and a link to its mockup, then the journey; the Architecture tab draws the system diagram with a legend of new, changed, outside and data parts (Enlarge opens it full screen to pan and zoom), then the data tables and the contracts. Which screens belong to an epic comes from their `Stories:` lines in EXPERIENCE ([format](format/experience.md)). Parents labelled `idea`, from before epics had their name, still count.
+This opens your own Claude Code session with the factory's skills loaded, on `/factory:idea`. It runs one step at a time, each a skill of its own that writes its own artifact, and asks you only the decisions, one question at a time:
+
+| Step | Writes |
+| --- | --- |
+| Forge | `docs/epics/<slug>/forge.md`: four voices question the idea; you choose go, smaller or drop |
+| PRD | the product PRD (`prd` in factory.json), updated in place with the epic's numbered requirements |
+| UX | DESIGN.md and EXPERIENCE.md, after you pick one of two or three options covering every state |
+| Mockups | one page with every screen in every state, phone and desktop |
+| Architecture | the architecture doc, a numbered record per structural decision, each one yours |
+| Stories | the epic's stories, each naming its layer and the requirements it serves |
+| Hand-off | after `factory ready <slug>` passes: the PR, then an **epic** issue with one sub-issue per story |
+
+`docs/epics/<slug>.md` keeps the steps table, your decisions and a link to each artifact. Before you read a draft, an adversarial and a prose review lens have been over it. `/factory:idea <slug> --step prd` reruns one step and marks the steps that depend on it stale, so the next resume runs them again. Each artifact's format prints with `factory format <kind>`. A story that needs another one first says `Depends on: #n`, and Auto doesn't take it until that issue closes. To resume, run `/factory:idea <slug>`. On the board, **Epics** in the header lists them; each epic has its own page with the brief in tabs and where each story is. The UX tab shows one card per screen with every state its stories must show and a link to its mockup, then the journey; the Architecture tab draws the system diagram with a legend of new, changed, outside and data parts (Enlarge opens it full screen to pan and zoom), then the data tables and the contracts. Which screens belong to an epic comes from their `Stories:` lines in EXPERIENCE ([format](format/experience.md)). Parents labelled `idea`, from before epics had their name, still count.
 
 ## The board
 
