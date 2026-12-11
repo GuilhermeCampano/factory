@@ -14,7 +14,7 @@ The factory's screens. Built ones come from `npm run demo`; the rest are design 
 
 **A card waits for you only when it must.** Open any card to see its stations, its spec and the agent's live session. A stop comes with the recommended answer already picked.
 
-![A card waiting on you: the Builder's question with the recommended answer picked](screenshots/answer-a-question.png)
+![A card waiting on you: the Planner's high-impact plan to approve, with the recommended answer marked](screenshots/answer-a-question.png)
 
 **Every criterion is proved.** The Verifier runs each acceptance criterion and edge case and writes an evidence page per card. The page holds screenshots, requests, and the data before and after.
 

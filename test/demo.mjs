@@ -89,7 +89,7 @@ const issues = [
   iss(4, 'BOOK-03: Order history', [], 'Depends on: #3'),
   iss(5, 'PAY: Payments', ['epic'], 'Brief: docs/epics/pay.md'),
   iss(6, 'PAY-01: Card charge', ['P0', 'size:L', 'type:feature']),
-  iss(7, 'PAY-02: Refunds'),
+  iss(7, 'PAY-02: Refunds for declined renewals, partial credits and card-network chargebacks'),
   iss(8, 'PAY-03: Payout schedule'),
   iss(9, 'PAY-04: Split payouts'),
   // #11 (BOOK-04) is closed: its slices are, so the factory closed it (src/sync.ts); the board keeps its Split card.
@@ -175,7 +175,12 @@ const cards = {
       ],
     },
   }),
-  7: card(7, 'Refunds', 'PAY-02', 'review', { cost: 3.1, pr: 12, fixRounds: 1, ci: 'passing' }),
+  7: card(7, 'Refunds for declined renewals, partial credits and card-network chargebacks', 'PAY-02', 'review', {
+    cost: 3.1,
+    pr: 12,
+    fixRounds: 1,
+    ci: 'passing',
+  }),
   8: card(8, 'Payout schedule', 'PAY-03', 'merge', {
     cost: 4.4,
     pr: 13,

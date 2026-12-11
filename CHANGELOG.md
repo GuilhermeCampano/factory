@@ -16,6 +16,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Changed
 
+- A card on the board is short: its code, the title on one line (cut with …, the whole title on hover and when opened), the progress bar and the tab that says it needs you, failed, is paused, split or merged. What the agent is doing, the latest step, the proof thumbnails and the Inbox's size and type chips moved off the card; they are all on the opened card. The terminal board keeps each title to one line the same way. The README and gallery screenshots show the current board.
 - This machine's settings leave the repo. `maxInFlight`, `dailyBudgetUsd`, `cardBudgetUsd` and `crew` (each agent's model, effort and cards at once) now live in `factory.local.json`, gitignored, read over `factory.json`; the factory's defaults fill what neither sets. The board's Settings saves them there and the project's fields to `factory.json`, and says which file is which. A `factory.json` that still sets them keeps working: the factory names them at start and on Settings, `factory validate` notes them without failing, and the next save (or `factory settings --move`) moves them out. New: `schemas/factory-local.schema.json`, `factory.local.example.json`, `factory settings [--move]`; first run gitignores `factory.local.json` and no longer writes the budgets into `factory.json`.
 
 ### Fixed
