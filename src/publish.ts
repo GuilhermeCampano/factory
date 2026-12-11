@@ -1,6 +1,11 @@
 // Where a card's evidence goes (EVD-01): evidence.json rendered to one static page, and the publishers factory.json
 // `evidence.publish` names. `board` (the default) keeps the page in the card's evidence folder, where the board serves
 // it; `pr` puts a case table, with no images, in the PR's Evidence section. Pure: the verify and hand-off stages do the I/O.
+import { createRequire } from 'node:module';
+
+/** highlight.js's browser build, which colours the evidence page's code: served at /vendor, inlined in a static copy. */
+export const HIGHLIGHTER = createRequire(import.meta.url).resolve('@highlightjs/cdn-assets/highlight.min.js');
+const HIGHLIGHTER_TAG = /<script src="\/vendor\/highlight\.min\.js"><\/script>/;
 
 export const PUBLISHERS = ['board', 'pr', 'artifact'] as const;
 export type Publisher = (typeof PUBLISHERS)[number];
@@ -52,8 +57,11 @@ export function caseTable(e: Evidence): string {
   ].join('\n');
 }
 
-/** Embeds the record and its screenshots in the evidence page, so the file opens anywhere without the board. */
-export function staticPage(template: string, record: unknown, shots: Record<string, string>): string {
+/**
+ * Embeds the record, its screenshots and the code highlighter (HIGHLIGHTER's text) in the evidence page, so the file
+ * opens anywhere without the board. Without a highlighter the code shows uncoloured.
+ */
+export function staticPage(template: string, record: unknown, shots: Record<string, string>, highlighter = ''): string {
   // `</` would end the script early: written as `<\/`, which JSON reads the same.
   const json = (v: unknown) =>
     JSON.stringify(v)
@@ -63,12 +71,15 @@ export function staticPage(template: string, record: unknown, shots: Record<stri
   const data = `<script>window.__EVIDENCE__ = ${json(record)}; window.__SHOTS__ = ${json(shots)};</script>`;
   const i = template.indexOf('<script>');
   if (i < 0) throw new Error('the evidence page has no script to feed');
+  // A function replacement, so `$` in the library is not read as a pattern; `</script` would end it early.
+  const inline = highlighter ? `<script>${highlighter.replace(/<\/script/gi, '<\\/script')}</script>` : '';
   return (
     template
       .slice(0, i)
       // Fonts and the icon come from the board; offline the page falls back to system fonts.
       .replace(/<link[^>]+href="\/vendor\/fonts\.css"[^>]*>\s*/, '')
-      .replace(/<link rel="icon"[^>]*>\s*/, '') +
+      .replace(/<link rel="icon"[^>]*>\s*/, '')
+      .replace(HIGHLIGHTER_TAG, () => inline) +
     data +
     template.slice(i)
   );

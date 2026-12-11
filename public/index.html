@@ -5649,10 +5649,7 @@
           {},
           h('strong', {}, 'Verified: '),
           e
-            ? [
-                `${passed} of ${scored.length} cases proved. `,
-                h('a', { href: `/evidence?n=${c.number}`, target: '_blank' }, 'Evidence ↗'),
-              ]
+            ? [`${passed} of ${scored.length} cases proved. `, h('a', { href: `/evidence?n=${c.number}` }, 'Evidence')]
             : inline(c.verified || 'passed'),
         );
         const byHand = h(
@@ -5859,7 +5856,7 @@
             { class: 'pubdone' },
             ic('check', 16),
             ' Published: ',
-            h('a', { href: c.evidenceUrl, target: '_blank', rel: 'noopener' }, 'the evidence page ↗'),
+            h('a', { href: c.evidenceUrl }, 'the evidence page'),
           );
         if (!c.publishCommand) return null;
         return h(
@@ -5946,7 +5943,7 @@
         const full = h(
           'div',
           {},
-          h('a', { class: 'btn two', href: `/evidence?n=${n}`, target: '_blank' }, 'Open the full evidence page ↗'),
+          h('a', { class: 'btn two', href: `/evidence?n=${n}` }, 'Open the full evidence page'),
         );
         const said = c.evidence ? h('div', { class: 'evidence' }, md(c.evidence)) : null;
         return h(

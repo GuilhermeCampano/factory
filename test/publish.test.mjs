@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { caseTable, evidenceSection, publishersOf, staticPage } from '../dist/publish.js';
+import { caseTable, evidenceSection, HIGHLIGHTER, publishersOf, staticPage } from '../dist/publish.js';
 import { factory } from './fakes/factory.mjs';
 
 const record = {
@@ -60,14 +60,32 @@ test('the static page carries its record and screenshots, and nothing in them ca
   const template = fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8');
   const evil = { ...record, title: '</script><script>alert(1)</script>' };
   const html = staticPage(template, evil, { 'a.png': 'data:image/png;base64,AAAA' });
-  assert.equal(html.match(/<\/script>/g).length, template.match(/<\/script>/g).length + 1, 'one script added');
-  assert.doesNotMatch(html, /\/vendor\/fonts\.css|rel="icon"/, 'nothing from the board');
+  // The data script added; the highlighter's tag dropped, since none was given.
+  assert.equal(html.match(/<\/script>/g).length, template.match(/<\/script>/g).length, 'one script swapped');
+  assert.doesNotMatch(html, /\/vendor\/fonts\.css|rel="icon"|\/vendor\/highlight/, 'nothing from the board');
   const data = /<script>(window\.__EVIDENCE__[^\n]*?)<\/script>/.exec(html)[1];
   const ctx = { window: {} };
   vm.runInNewContext(data, ctx);
   assert.equal(ctx.window.__EVIDENCE__.title, evil.title);
   assert.equal(ctx.window.__SHOTS__['a.png'], 'data:image/png;base64,AAAA');
   assert.throws(() => staticPage('<html></html>', {}, {}), /no script/);
+});
+
+test('the static page carries the code highlighter inline, so its code is coloured offline', () => {
+  const template = fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8');
+  assert.match(template, /<script src="\/vendor\/highlight\.min\.js"><\/script>/, 'the board serves it');
+  const lib = fs.readFileSync(HIGHLIGHTER, 'utf8');
+  const html = staticPage(template, record, {}, lib);
+  assert.doesNotMatch(html, /\/vendor\/highlight/);
+  assert.ok(html.includes(lib.slice(0, 200)), 'the library is in the page, `$` patterns and all');
+  // A library holding `</script` cannot end its own tag early.
+  const sneaky = staticPage(template, record, {}, 'var s = "</script><b>";');
+  assert.match(sneaky, /<script>var s = "<\\\/script><b>";<\/script>/);
+  // highlight.js loads where the page runs it: the browser build sets `hljs` and knows the languages LANGS names.
+  const ctx = {};
+  vm.runInNewContext(lib, ctx);
+  for (const lang of ['typescript', 'javascript', 'python', 'json', 'yaml', 'bash', 'sql', 'xml'])
+    assert.ok(ctx.hljs.getLanguage(lang), lang);
 });
 
 test('a verified card has a static page, and with `pr` the PR gets the case table', async (t) => {

@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeEpicExamples } from './fakes/examples.mjs';
-import { staticPage } from '../dist/publish.js';
+import { HIGHLIGHTER, staticPage } from '../dist/publish.js';
 
 // The demo's "now": the real time, but never before 06:00 local. The data is placed relative to it ("5 h ago",
 // "yesterday"), and the board groups by local day: between midnight and 06:00 the morning's events would fall on
@@ -493,7 +493,7 @@ fs.writeFileSync(
     round: 1,
     status: 'pass',
     summary: 'Every case passed.',
-    score: '2 / 2 passed',
+    score: '4 / 4 passed',
     cases: [
       {
         id: 'H1',
@@ -511,10 +511,52 @@ fs.writeFileSync(
         result: 'pass',
         proof: 'Empty state copy shows.',
       },
+      {
+        id: 'A1',
+        kind: 'happy',
+        text: 'the API answers the next payout',
+        check: 'api',
+        result: 'pass',
+        proof: 'The `next` route answers the scheduled payout with its amount.',
+        wire: 'GET /v1/payouts/next  Authorization: Bearer <owner token>\n→ 200 OK {"date":"2026-12-18","amount":{"value":1250,"currency":"EUR"},"status":"scheduled","items":[{"order":41,"value":800},{"order":44,"value":450}]}',
+      },
+      {
+        id: 'B1',
+        kind: 'bad',
+        text: 'a payout day outside 1 to 28 is refused',
+        check: 'api',
+        result: 'pass',
+        proof: 'Refused with a problem answer; the schedule is unchanged.',
+        wire: 'PUT /v1/payouts/schedule {"day":31}\n→ 422 Unprocessable Entity {"type":"urn:shop:problem:invalid-day","title":"Pick a day from 1 to 28","status":422}',
+        data: 'payout_schedule owner 7: {"day":15} → unchanged',
+      },
     ],
     found: [],
     ran: ['npm test'],
-    excerpts: [],
+    excerpts: [
+      {
+        file: 'src/payouts/schedule.ts:18',
+        why: 'Decides B1: a day outside 1 to 28 never reaches the store.',
+        snippet: [
+          'export function checkDay(day: number): Problem | null {',
+          '  // February has 28 days, so every month has the day.',
+          '  if (!Number.isInteger(day) || day < 1 || day > 28)',
+          "    return problem('invalid-day', 'Pick a day from 1 to 28', 422);",
+          '  return null;',
+          '}',
+        ].join('\n'),
+      },
+      {
+        file: 'api/payouts.py:42',
+        why: 'Decides A1: the next payout is the sum of the paid orders since the last one.',
+        snippet: [
+          'def next_payout(owner: Owner, today: date) -> Payout:',
+          '    """The next payout, from the orders paid since the last one."""',
+          '    items = [o for o in owner.orders if o.paid_at > owner.last_payout]',
+          '    return Payout(date=owner.schedule.next(today), amount=sum(o.value for o in items))',
+        ].join('\n'),
+      },
+    ],
   }),
 );
 // The static page the verify stage writes beside it (src/publish.ts), so card 8 shows the publish command.
@@ -524,6 +566,7 @@ fs.writeFileSync(
     fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8'),
     JSON.parse(fs.readFileSync(path.join(proj, '.factory/evidence/8/evidence.json'), 'utf8')),
     {},
+    fs.readFileSync(HIGHLIGHTER, 'utf8'),
   ),
 );
 // PAY is a v1 epic whose doc links its forge brief, PRD, EXPERIENCE and architecture (the docs/format examples);
