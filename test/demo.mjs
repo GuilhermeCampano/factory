@@ -8,6 +8,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { writeEpicExamples } from './fakes/examples.mjs';
 import { staticPage } from '../dist/publish.js';
+
+// The demo's "now": the real time, but never before 06:00 local. The data is placed relative to it ("5 h ago",
+// "yesterday"), and the board groups by local day: between midnight and 06:00 the morning's events would fall on
+// yesterday and the screenshots (e2e/visual.spec.mjs) would change with the hour. Times are masked there.
+const NOW = (() => {
+  const six = new Date();
+  six.setHours(6, 0, 0, 0);
+  return Math.max(Date.now(), six.getTime());
+})();
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-demo-'));
 fs.rmSync(root, { recursive: true, force: true });
 const proj = path.join(root, 'proj'),
@@ -129,7 +138,7 @@ const cards = {
       title: 'approve the plan',
       kind: 'approve',
       from: 'planner',
-      at: new Date().toISOString(),
+      at: new Date(NOW).toISOString(),
       questions: [
         {
           text: 'Split a payout between partners by share.\n\nHigh impact: money moves between accounts.',
@@ -146,7 +155,7 @@ const cards = {
       title: 'back to planning: UX',
       kind: 'design',
       from: 'planner',
-      at: new Date().toISOString(),
+      at: new Date(NOW).toISOString(),
       epic: { number: 1, slug: 'book', step: 'ux' },
       questions: [
         {
@@ -174,8 +183,8 @@ const cards = {
     ].map(([stage, agent, min, cost, tokens], k) => ({
       stage,
       agent,
-      start: Date.now() - (5 - k) * 3600e3,
-      end: Date.now() - (5 - k) * 3600e3 + min * 60e3,
+      start: NOW - (5 - k) * 3600e3,
+      end: NOW - (5 - k) * 3600e3 + min * 60e3,
       cost,
       tokens,
     })),
@@ -183,7 +192,7 @@ const cards = {
   6: card(6, 'Card charge', 'PAY-01', 'done', {
     cost: 5.2,
     pr: 11,
-    doneAt: Date.now() - 3600e3,
+    doneAt: NOW - 3600e3,
     timeline: [
       ['plan', 'planner', 11, 0.7, 450_000],
       ['build', 'builder', 41, 2.42, 2_100_000],
@@ -192,8 +201,8 @@ const cards = {
     ].map(([stage, agent, min, cost, tokens], k) => ({
       stage,
       agent,
-      start: Date.now() - (30 - k) * 3600e3,
-      end: Date.now() - (30 - k) * 3600e3 + min * 60e3,
+      start: NOW - (30 - k) * 3600e3,
+      end: NOW - (30 - k) * 3600e3 + min * 60e3,
       cost,
       tokens,
     })),
@@ -240,7 +249,7 @@ for (const [pr, title, file, date] of [
 git('2026-12-03T10:00:00Z', 'push', '-q', 'origin', 'main');
 // API staging runs #11, API production and Web still #9; the Web deploy of #15 failed its workflow run and Factory
 // rolled Web back to #9 by itself (OPS-08), so the failure waits on Your turn.
-const hours = (n) => Date.now() - n * 3600e3;
+const hours = (n) => NOW - n * 3600e3;
 const deployRec = (id, target, targetName, env, sha, prevSha, start, min, status, extra = {}) => ({
   id,
   target,
@@ -384,7 +393,7 @@ fs.writeFileSync(
       ...(process.env.FACTORY_DEMO_LINESTOP
         ? {
             lineStop: {
-              at: Date.now(),
+              at: NOW,
               watchId: 'd1-w24',
               deployId: 'd1',
               target: 'api',
@@ -397,14 +406,14 @@ fs.writeFileSync(
           }
         : {}),
       order: [2, 4],
-      spend: { [new Date().toISOString().slice(0, 10)]: 11.2 },
+      spend: { [new Date(NOW).toISOString().slice(0, 10)]: 11.2 },
     },
     null,
     2,
   ),
 );
 // The Activity page's log, oldest first, as the factory writes it: what the crew and you did today and yesterday.
-const ago = (min) => Date.now() - min * 60e3;
+const ago = (min) => NOW - min * 60e3;
 const act = [
   [26 * 60, 'factory', 'Auto took it from the Inbox.', 6, 'work'],
   [25 * 60 + 40, 'planner', 'Wrote the spec, low impact.', 6, 'work'],
@@ -427,7 +436,7 @@ fs.writeFileSync(path.join(proj, '.factory/activity.jsonl'), act.join('\n') + '\
 const log = (n, lines) =>
   fs.writeFileSync(
     path.join(proj, `.factory/log/${n}.jsonl`),
-    lines.map((e, i) => JSON.stringify({ at: Date.now() - (lines.length - i) * 60e3, ...e })).join('\n') + '\n',
+    lines.map((e, i) => JSON.stringify({ at: NOW - (lines.length - i) * 60e3, ...e })).join('\n') + '\n',
   );
 log(3, [
   { kind: 'start', agent: 'builder', text: 'build' },
@@ -459,7 +468,7 @@ for (const [n, files] of [
   fs.mkdirSync(dir, { recursive: true });
   files.forEach((f, i) => {
     fs.copyFileSync(path.join(shots, f), path.join(dir, f));
-    const t = new Date(Date.now() - (files.length - i) * 120e3);
+    const t = new Date(NOW - (files.length - i) * 120e3);
     fs.utimesSync(path.join(dir, f), t, t);
   });
 }
@@ -473,7 +482,7 @@ fs.writeFileSync(
     code: 'PAY-03',
     pr: 13,
     spec: 'docs/specs/issue-8-payout-schedule.md',
-    at: new Date().toISOString(),
+    at: new Date(NOW).toISOString(),
     round: 1,
     status: 'pass',
     summary: 'Every case passed.',
