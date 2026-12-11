@@ -2,7 +2,7 @@
 import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
 import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout } from './pipeline.js';
-import { ciKey, ciProblems, ciState, mergeReady } from './cifix.js';
+import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from './cifix.js';
 import { handoffPush } from './notify.js';
 import { push } from './push.js';
 import { answerStop } from './stops.js';
@@ -191,7 +191,8 @@ export async function tick(): Promise<void> {
       const pr = c.pr && c.stage !== 'done' ? snap.prs.get(c.pr) : undefined;
       if (pr) {
         c.diff = { added: pr.additions, removed: pr.deletions, files: pr.changedFiles };
-        c.checks = pr.checks.map((k) => ({
+        // The newest run of each check: an older run that a newer one replaced (cancelled or not) is history.
+        c.checks = latestChecks(pr.checks).map((k) => ({
           name: k.name || k.context || 'check',
           status: (k.conclusion || k.state || '').toLowerCase() || 'pending',
           url: k.detailsUrl || k.targetUrl || '',
