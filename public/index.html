@@ -5744,6 +5744,29 @@
                 : 'The Merge button appears once every check passes on the latest commit.',
             ),
           ),
+          // The proof again, on the same PR: a pass hands it over with the new evidence, a failure goes to the Builder.
+          !c.working && !c.queued
+            ? h(
+                'div',
+                { style: 'display: flex; align-items: center; gap: 16px; flex-wrap: wrap' },
+                h(
+                  'button',
+                  {
+                    class: 'btn two small',
+                    onclick: () =>
+                      api(`/api/verify-again?n=${c.number}`).then(() =>
+                        flash(`#${c.number} goes back to the Verifier.`),
+                      ),
+                  },
+                  'Verify again',
+                ),
+                h(
+                  'span',
+                  { class: 'sub' },
+                  'Runs the Verifier on this PR once more, with the evidence rules of today.',
+                ),
+              )
+            : null,
         );
       }
 

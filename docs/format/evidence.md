@@ -6,6 +6,7 @@ evidence page, and the hand-off links it from the PR.
 - **Path:** `.factory/evidence/<n>/evidence.json`, with its screenshots beside it in the same folder.
 - **Written by:** the factory, from the Verifier's answer (`factory:verify`), once per verify round. A later round
   replaces it; `round` says which.
+- **Screenshots no case names** (an earlier round's, say) stay in the folder; the board's page and the static copy show them under "Other screenshots". They are not part of the record.
 - **Read by:** the board's evidence page, the owner, the hand-off, the retro step, publishers (EVD-01).
 
 ## Fields
@@ -43,7 +44,7 @@ A case:
 | `check` | yes | the spec's check | `unit`, `component`, `e2e`, `screenshot`, `a11y`, `manual` |
 | `result` | yes | `"pass"`, `"fail"`, `"manual"` | |
 | `proof` | yes | string | the test and its output, the command, or what the screenshot shows |
-| `shots` | no | array of file names | screenshots in the same folder |
+| `shots` | with `check: screenshot` | array of file names | screenshots in the same folder; a passing `screenshot` case without one is sent back to the Verifier once |
 | `wire` | no | string | the requests and answers that prove it |
 | `data` | no | string | what the store held before and after, only what changed |
 
