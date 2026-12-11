@@ -258,6 +258,12 @@
         border-radius: 10px;
         border: 1px solid var(--well2);
       }
+      .shots.others {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 16px;
+        margin-top: 12px;
+      }
       .shots figcaption {
         font-size: 12px;
         color: var(--sub);
@@ -353,6 +359,10 @@
         .shots {
           max-width: 280px;
         }
+        .shots.others {
+          max-width: none;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
         .hide-s {
           display: none;
         }
@@ -439,7 +449,8 @@
         const e = await r.json();
         const cases = e.cases || [],
           code = e.excerpts || (Array.isArray(e.code) ? e.code : []), // before v1 the excerpts were `code`
-          found = e.found || [];
+          found = e.found || [],
+          others = e.otherShots || [];
         document.title = `Evidence #${e.number}`;
         document.getElementById('title').textContent = `#${e.number} ${e.title || ''}`;
         const journey = e.kind === 'journey';
@@ -529,6 +540,7 @@
             'nav',
             { class: 'toc', 'aria-label': 'Jump to' },
             cases.map((c) => h('a', { href: `#case-${c.id}` }, c.id)),
+            others.length ? h('a', { href: '#others' }, 'Other screenshots') : null,
             code.length ? h('a', { href: '#code' }, 'Code') : null,
             found.length ? h('a', { href: '#found' }, 'Found') : null,
           ),
@@ -581,6 +593,29 @@
             ),
           );
         }
+
+        // Screenshots in the folder that no case names: an earlier round's, or one this round left out of `shots`.
+        if (others.length)
+          main.append(
+            h('h2', { id: 'others' }, 'Other screenshots'),
+            h(
+              'p',
+              { class: 'sub' },
+              'In the evidence folder but named by no case: taken in this run or an earlier round.',
+            ),
+            h(
+              'div',
+              { class: 'shots others' },
+              others.map((f) =>
+                h(
+                  'figure',
+                  {},
+                  h('a', { href: shot(f), target: '_blank' }, h('img', { src: shot(f), alt: f, loading: 'lazy' })),
+                  h('figcaption', {}, f),
+                ),
+              ),
+            ),
+          );
 
         if (code.length)
           main.append(

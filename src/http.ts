@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { CREW, errText, isAgent, type AgentName } from './types.js';
 import { CONFIG_DEFAULTS, CONFIG_FILE, HERE, ROOT, cfg, readJson, sh, writeConfig } from './config.js';
 import { agents, applyCrew, evidenceDir, readEvidence, wakeWaiting } from './crew.js';
+import { otherShots } from './evidence.js';
 import { EDITABLE, checkSettings } from './settings.js';
 import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activity.js';
 import { answerStop } from './stops.js';
@@ -276,7 +277,9 @@ export const routes: Record<string, Handler> = {
   },
   'GET /api/evidence': (req, res, n) => {
     const e = readEvidence(n);
-    if (e) json(res, 200, e);
+    // Screenshots in the folder that no case names (an earlier round's, say), for the page's "Other screenshots".
+    const files = fs.existsSync(evidenceDir(n)) ? fs.readdirSync(evidenceDir(n)) : [];
+    if (e) json(res, 200, { ...e, otherShots: otherShots(files, (e.cases ?? []) as { shots?: unknown }[]) });
     else json(res, 404, { error: 'No evidence yet: the verifier writes it.' });
   },
   // A screenshot from the card's evidence folder: a bare image file name only, never a path.
