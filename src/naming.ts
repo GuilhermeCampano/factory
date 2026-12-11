@@ -22,6 +22,17 @@ export const slugOf = (title: string, max = 40) =>
     .slice(0, max)
     .replace(/-+$/, '');
 
+/**
+ * A card's change name: its spec is `docs/specs/<change>.md` and its worktree `.factory/worktrees/<change>`. The story
+ * code leads when the issue has one (`ais-01-sentence-in-lookup`), so a spec reads as the story it is; an issue with no
+ * code keeps `issue-<n>-<slug>`.
+ */
+export function changeName(n: number, title: string, code = ''): string {
+  const slug = slugOf(title);
+  const head = slugOf(code) || `issue-${String(n)}`;
+  return `${head}${slug ? `-${slug}` : ''}`;
+}
+
 /** Why a template can't name branches, or '' when it can. */
 export function templateProblem(template: string): string {
   const unknown = [...template.matchAll(/\{([^}]*)\}/g)]
@@ -47,7 +58,7 @@ export interface BranchInput {
 export function branchName(template: string, i: BranchInput): string {
   const t = templateProblem(template) ? DEFAULT_BRANCH : template;
   const slug = slugOf(i.title);
-  const change = `issue-${String(i.n)}${slug ? `-${slug}` : ''}`;
+  const change = changeName(i.n, i.title, i.code);
   const values: Record<string, string> = {
     type: branchType(i.labels),
     code: i.code ? i.code.toLowerCase() : `issue-${String(i.n)}`,

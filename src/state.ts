@@ -6,7 +6,7 @@ import { errText, type Card, type Item, type LogEvent, type Run, type State } fr
 import { DATA, ROOT, cfg } from './config.js';
 import { lock, readVersioned, writeAtomic, type Migration } from './durable.js';
 import { issues } from './github.js';
-import { DEFAULT_BRANCH, branchName, slugOf } from './naming.js';
+import { DEFAULT_BRANCH, branchName, changeName } from './naming.js';
 
 // ---------- state: one record per card the factory took, the Inbox order, spend per day ----------
 export const STATE = path.join(DATA, 'state.json');
@@ -60,8 +60,8 @@ export function setAuto(on: boolean) {
 export function card(n: number): Card {
   if (!state.cards[n]) {
     const it: Partial<Item> = issues.find((i) => i.number === n) || {};
-    const slug = slugOf(it.title || '');
-    const change = `issue-${n}${slug ? '-' + slug : ''}`;
+    // A card keeps the name it was given: one started before story codes led keeps `issue-<n>-<slug>`.
+    const change = changeName(n, it.title || '', it.code || '');
     state.cards[n] = {
       number: n,
       title: it.title ?? '',

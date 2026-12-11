@@ -4,7 +4,8 @@ One story's contract. The Builder builds what it says, the Reviewer checks the c
 each case, and the owner reads it to approve. It also keeps the story's history: each review and fix round adds to its
 Review log, and the run's result closes it.
 
-- **Path:** `docs/specs/issue-<n>-<slug>.md`, where `issue-<n>-<slug>` is the card's change name.
+- **Path:** `docs/specs/<change>.md`, where `<change>` is the card's change name: the story code and the title's slug
+  (`ais-01-sentence-in-lookup`), or `issue-<n>-<slug>` for an issue with no code. A card keeps the name it started with.
 - **Written by:** the Planner (`factory:plan`), on the story's branch. After that the factory keeps its history
   (`src/history.ts`): it sets `status` as the card moves, adds a `## Review log` round when each review or fix round
   ends, and writes `## Run result` at hand-off. Each change is a commit on the branch (`docs(spec): ...`, without the
