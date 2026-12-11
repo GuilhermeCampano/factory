@@ -178,7 +178,12 @@ export function query({ prompt, options }) {
           ...(answer.talk === undefined ? { structured_output: answer } : {}),
         };
     // The server ends its prompt after a result; drain it so the session closes the way a real one does.
-    for (;;) if ((await it.next()).done) return;
+    for (;;) if ((await it.next()).done) break;
+    // The real SDK throws once a session that hit maxBudgetUsd exits, after it reported the result.
+    if (answer.overBudget)
+      throw new Error(
+        `Claude Code returned an error result: Reached maximum budget ($${String(options?.maxBudgetUsd)})`,
+      );
   }
   const gen = run();
   gen.interrupt = async () => {
