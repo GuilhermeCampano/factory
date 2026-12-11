@@ -1,5 +1,6 @@
 // The pure half of the hand-off workflows (src/workflows.ts): which ones apply to a change, and how the hand-off
 // names them. No config or GitHub here, so the tests import it directly.
+import { parse } from 'yaml';
 import { applies } from './checks.js';
 
 export interface HandoffWorkflow {
@@ -29,4 +30,33 @@ export function describeResults(results: WorkflowResult[]): string {
         `- [${r.workflow}](${r.url || '#'}): ${r.conclusion}${r.files.length ? `; changed ${r.files.map((f) => `\`${f}\``).join(', ')}` : '; changed no files'}`,
     )
     .join('\n');
+}
+
+/** Whether a workflow file starts on a draft PR being marked ready (`pull_request` with `ready_for_review`). */
+export function listensToReady(text: string): boolean {
+  let doc: unknown;
+  try {
+    doc = parse(text);
+  } catch {
+    return false;
+  }
+  const on = (doc as { on?: unknown } | null)?.on;
+  const pr = on && typeof on === 'object' && !Array.isArray(on) ? (on as Record<string, unknown>).pull_request : null;
+  const types = pr && typeof pr === 'object' ? (pr as { types?: unknown }).types : null;
+  return Array.isArray(types) ? types.includes('ready_for_review') : types === 'ready_for_review';
+}
+
+/**
+ * How CI comes to run on the PR's head once a hand-off workflow committed to it. That commit is pushed with
+ * GITHUB_TOKEN, and GitHub starts no `pull_request` run for it (or one that waits for approval), so the required
+ * checks never run on the head by themselves.
+ * - `none`: no hand-off workflow committed; the head's own CI stands.
+ * - `ready`: the PR is a draft and the CI workflow listens to `ready_for_review`, so marking it ready starts CI.
+ * - `dispatch`: start `handoff.ci` on the branch.
+ * - `missing`: nothing would start it; the owner has to name `handoff.ci`.
+ */
+export function ciStart(o: { committed: boolean; draft: boolean; ci?: string; readyListens: boolean }) {
+  if (!o.committed) return 'none';
+  if (o.draft && o.readyListens) return 'ready';
+  return o.ci ? 'dispatch' : 'missing';
 }
