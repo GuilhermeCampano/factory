@@ -14,7 +14,7 @@ import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activit
 import { answerStop } from './stops.js';
 import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, state } from './state.js';
 import { boardView, cardView } from './views.js';
-import { artifactLink, withArtifactLink } from './publish.js';
+import { artifactLink, HIGHLIGHTER, withArtifactLink } from './publish.js';
 import { runAgent } from './runner.js';
 import { drive, driving, liveRun } from './pipeline.js';
 import { move } from './transitions.js';
@@ -114,7 +114,7 @@ export const readBody = (req: http.IncomingMessage) =>
       }
     });
   });
-// Preact, Mermaid and the fonts, from the factory's own install: the board draws the same with no network, and
+// Preact, Mermaid, highlight.js and the fonts, from the factory's own install: the board draws the same with no network, and
 // nothing is loaded from a CDN. Preact's version is pinned exactly in package.json; the board's import map names
 // these paths.
 const require = createRequire(import.meta.url);
@@ -122,6 +122,8 @@ const preactDir = path.dirname(require.resolve('preact/package.json'));
 export const VENDOR: Record<string, string> = {
   '/vendor/mermaid.min.js': require.resolve('mermaid/dist/mermaid.min.js'),
   '/vendor/preact.mjs': path.join(preactDir, 'dist/preact.mjs'),
+  // The evidence page's code colours; a static copy carries it inline (src/publish.ts).
+  '/vendor/highlight.min.js': HIGHLIGHTER,
   '/vendor/preact-hooks.mjs': path.join(preactDir, 'hooks/dist/hooks.mjs'),
   // Their source maps, for the browser's developer tools.
   '/vendor/preact.mjs.map': path.join(preactDir, 'dist/preact.mjs.map'),

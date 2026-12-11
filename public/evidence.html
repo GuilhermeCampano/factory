@@ -6,6 +6,8 @@
     <title>Evidence</title>
     <link rel="icon" href="/icon.svg" />
     <link href="/vendor/fonts.css" rel="stylesheet" />
+    <!-- highlight.js comes with the factory (served at /vendor, inlined in a static copy), never a CDN. -->
+    <script src="/vendor/highlight.min.js"></script>
     <style>
       /* A lab notebook in the board's colours: the score, then one entry per case with its screens beside the wire and the data. */
       :root {
@@ -25,6 +27,13 @@
         --warn: #7a4b00;
         --warnbg: #fbebc7;
         --hl: #fff1a8;
+        /* Code colours, each at least 4.5:1 on the well. */
+        --tk-kw: #8a2c8f;
+        --tk-str: #0f7356;
+        --tk-num: #9a4400;
+        --tk-com: #3e5d8c;
+        --tk-name: #1a51b5;
+        --tk-type: #7a4b00;
       }
       :root.dark {
         --bg: #0f2d52;
@@ -43,6 +52,12 @@
         --warn: #f2c46b;
         --warnbg: #4a3f26;
         --hl: #5a4c1e;
+        --tk-kw: #e3a6ff;
+        --tk-str: #6fd3ae;
+        --tk-num: #ffc27a;
+        --tk-com: #a9bfdc;
+        --tk-name: #8cc4ff;
+        --tk-type: #f2c46b;
       }
       * {
         box-sizing: border-box;
@@ -73,7 +88,8 @@
         font-weight: 700;
         text-underline-offset: 3px;
       }
-      a:focus-visible {
+      a:focus-visible,
+      pre:focus-visible {
         outline: 3px solid #1f5fd1;
         outline-offset: 3px;
         border-radius: 4px;
@@ -320,6 +336,45 @@
         background: var(--hl);
         border-radius: 3px;
       }
+      /* highlight.js's classes, in the page's own colours for light and dark. */
+      .hljs-keyword,
+      .hljs-selector-tag,
+      .hljs-meta .hljs-keyword {
+        color: var(--tk-kw);
+      }
+      .hljs-string,
+      .hljs-regexp,
+      .hljs-template-tag,
+      .hljs-addition {
+        color: var(--tk-str);
+      }
+      .hljs-number,
+      .hljs-literal,
+      .hljs-symbol {
+        color: var(--tk-num);
+      }
+      .hljs-comment,
+      .hljs-quote,
+      .hljs-meta {
+        color: var(--tk-com);
+        font-style: italic;
+      }
+      .hljs-title,
+      .hljs-attr,
+      .hljs-property,
+      .hljs-section,
+      .hljs-selector-class {
+        color: var(--tk-name);
+      }
+      .hljs-type,
+      .hljs-built_in,
+      .hljs-params .hljs-type,
+      .hljs-variable.language_ {
+        color: var(--tk-type);
+      }
+      .hljs-deletion {
+        color: var(--no);
+      }
       .code {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
@@ -374,7 +429,7 @@
   </head>
   <body>
     <header>
-      <p class="sub"><a id="home" href="/" style="color: inherit">Factory board</a> · Evidence</p>
+      <p class="sub"><a id="home" href="/" style="color: inherit">← Back to the board</a> · Evidence</p>
       <h1 id="title">Evidence</h1>
       <p id="meta" class="sub" style="margin-top: 6px"></p>
       <div id="ran" class="ran"></div>
@@ -391,6 +446,8 @@
       const main = document.getElementById('main');
       // A static copy has no board to go back to.
       if (window.__EVIDENCE__) document.getElementById('home').replaceWith('Factory');
+      // Back to the card the page came from.
+      else if (n) document.getElementById('home').setAttribute('href', `/#/card/${n}`);
       const h = (tag, attrs = {}, ...kids) => {
         const el = document.createElement(tag);
         for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v);
@@ -406,27 +463,122 @@
         String(t || '')
           .split(/(`[^`\n]+`)/)
           .map((s) => (s.length > 2 && s[0] === '`' ? h('code', {}, s.slice(1, -1)) : s));
-      // The wire and the data, with statuses coloured: 2xx and 3xx pass, 4xx and 5xx refuse; "unchanged" and arrows stand out.
-      function wire(text) {
+      // Code colours from highlight.js, when it loaded; its output escapes the text, so it is safe as HTML.
+      const LANGS = {
+        ts: 'typescript',
+        tsx: 'typescript',
+        mts: 'typescript',
+        cts: 'typescript',
+        js: 'javascript',
+        jsx: 'javascript',
+        mjs: 'javascript',
+        cjs: 'javascript',
+        py: 'python',
+        json: 'json',
+        yml: 'yaml',
+        yaml: 'yaml',
+        sh: 'bash',
+        bash: 'bash',
+        sql: 'sql',
+        css: 'css',
+        scss: 'scss',
+        html: 'xml',
+        xml: 'xml',
+        svg: 'xml',
+        md: 'markdown',
+        go: 'go',
+        rs: 'rust',
+        rb: 'ruby',
+        java: 'java',
+        kt: 'kotlin',
+        swift: 'swift',
+        php: 'php',
+        graphql: 'graphql',
+      };
+      // `src/a.ts:18` or `src/a.ts`: the language from the extension, none when it is not one highlight.js knows.
+      const langOf = (file) => LANGS[/\.([a-z]+)(?::[\d-]+)?$/i.exec(String(file || ''))?.[1]?.toLowerCase()] ?? null;
+      function colour(tag, text, lang) {
+        const el = h(tag, {});
+        if (lang && window.hljs?.getLanguage(lang)) {
+          el.innerHTML = window.hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+          el.classList.add('hljs');
+        } else el.textContent = text;
+        return el;
+      }
+      // The JSON objects and arrays in a line of the wire, as [text, json, text, …]; anything that does not parse stays text.
+      function jsonParts(line) {
+        const parts = [];
+        let from = 0;
+        for (let i = 0; i < line.length; i++) {
+          if (line[i] !== '{' && line[i] !== '[') continue;
+          const end = jsonEnd(line, i);
+          if (end < 0) continue;
+          let value;
+          try {
+            value = JSON.parse(line.slice(i, end));
+          } catch {
+            continue;
+          }
+          if (value === null || typeof value !== 'object') continue;
+          parts.push(line.slice(from, i), value);
+          from = i = end;
+          i--;
+        }
+        parts.push(line.slice(from));
+        return parts;
+      }
+      // Where the bracket at `start` closes, strings skipped; -1 when it never does.
+      function jsonEnd(text, start) {
+        let depth = 0;
+        let inString = false;
+        for (let i = start; i < text.length; i++) {
+          const ch = text[i];
+          if (inString) {
+            if (ch === '\\') i++;
+            else if (ch === '"') inString = false;
+          } else if (ch === '"') inString = true;
+          else if (ch === '{' || ch === '[') depth++;
+          else if (ch === '}' || ch === ']') {
+            depth--;
+            if (depth === 0) return i + 1;
+          }
+        }
+        return -1;
+      }
+      // Statuses coloured: 2xx and 3xx pass, 4xx and 5xx refuse; "unchanged" and arrows stand out.
+      function statuses(text, line) {
+        return text
+          .split(/(\b[1-5]\d\d\b(?= |$)(?: [A-Z][A-Za-z ]*[A-Za-z])?|unchanged[^)\n]*|\(no [^)]*\)|→)/)
+          .map((s, j) => {
+            if (j % 2 === 0) return s;
+            if (/^[1-5]\d\d/.test(s)) {
+              // A number is a status only at the start of the line or right after an arrow.
+              const before = line.split(s)[0];
+              if (!/^\s*$|→\s*$/.test(before)) return s;
+              return h('span', { class: s[0] < '4' ? 'ok' : 'no' }, s);
+            }
+            return h('span', { class: s === '→' ? 'c' : 'ok' }, s);
+          });
+      }
+      // The wire and the data: statuses coloured, and JSON bodies coloured, laid out on their own lines when long.
+      const SHORT_JSON = 48;
+      // Focusable, so a keyboard can scroll a line wider than the screen.
+      function wire(text, name) {
         return h(
           'pre',
-          {},
+          { tabindex: 0, 'aria-label': name },
           String(text)
             .split('\n')
             .map((line, i) => [
               i ? '\n' : '',
-              ...line
-                .split(/(\b[1-5]\d\d\b(?= |$)(?: [A-Z][A-Za-z ]*[A-Za-z])?|unchanged[^)\n]*|\(no [^)]*\)|→)/)
-                .map((s, j) => {
-                  if (j % 2 === 0) return s;
-                  if (/^[1-5]\d\d/.test(s)) {
-                    // A number is a status only at the start of the line or right after an arrow.
-                    const before = line.split(s)[0];
-                    if (!/^\s*$|→\s*$/.test(before)) return s;
-                    return h('span', { class: s[0] < '4' ? 'ok' : 'no' }, s);
-                  }
-                  return h('span', { class: s === '→' ? 'c' : 'ok' }, s);
-                }),
+              ...jsonParts(line).map((part, j) => {
+                if (j % 2 === 0) return statuses(part, line);
+                const flat = JSON.stringify(part);
+                if (flat.length <= SHORT_JSON) return colour('span', flat, 'json');
+                const indent = /^\s*/.exec(line)[0];
+                const body = JSON.stringify(part, null, 2).replaceAll('\n', `\n${indent}`);
+                return ['\n', indent, colour('span', body, 'json')];
+              }),
             ]),
         );
       }
@@ -587,8 +739,12 @@
                 ),
                 c.check ? h('p', { class: 'sub' }, `Checked by ${c.check}`) : null,
                 c.proof ? h('p', { style: 'margin-top:8px' }, inline(c.proof)) : null,
-                c.wire ? [h('p', { class: 'label' }, 'Requests and answers'), wire(c.wire)] : null,
-                c.data ? [h('p', { class: 'label' }, 'The data, before → after'), wire(c.data)] : null,
+                c.wire
+                  ? [h('p', { class: 'label' }, 'Requests and answers'), wire(c.wire, `${c.id}: requests and answers`)]
+                  : null,
+                c.data
+                  ? [h('p', { class: 'label' }, 'The data, before → after'), wire(c.data, `${c.id}: the data`)]
+                  : null,
               ),
             ),
           );
@@ -629,7 +785,7 @@
                   { class: 'panel' },
                   h('h3', {}, x.file),
                   x.why ? h('p', {}, inline(x.why)) : null,
-                  h('pre', {}, x.snippet),
+                  h('pre', { tabindex: 0, 'aria-label': x.file }, colour('code', x.snippet, langOf(x.file))),
                 ),
               ),
             ),

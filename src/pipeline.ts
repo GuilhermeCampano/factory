@@ -7,7 +7,7 @@ import { auto, broadcast, card, emit, live, save, state } from './state.js';
 import { HERE, ROOT, cfg, reloadHandoff, sh } from './config.js';
 import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
-import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
+import { evidenceSection, HIGHLIGHTER, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
@@ -308,7 +308,12 @@ function writeStaticPage(c: Card, record: Record<string, unknown>, dir = evidenc
     const template = fs.readFileSync(path.join(HERE, 'public', 'evidence.html'), 'utf8');
     fs.writeFileSync(
       path.join(dir, 'index.html'),
-      staticPage(template, others.length ? { ...record, otherShots: others } : record, shots),
+      staticPage(
+        template,
+        others.length ? { ...record, otherShots: others } : record,
+        shots,
+        fs.readFileSync(HIGHLIGHTER, 'utf8'),
+      ),
     );
   } catch (e) {
     emit(c.number, { kind: 'progress', text: `could not write the static evidence page: ${errText(e)}` });

@@ -798,3 +798,76 @@ test('the side menu scrolls in a square box: its slant stays on the still edge',
     f.close();
   }
 });
+
+test('the evidence page colours its code, lays out long JSON, and goes back to the card in the same tab', async ({
+  page,
+}) => {
+  const f = await stoppedBoard();
+  try {
+    const dir = path.join(f.proj, '.factory/evidence/1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'evidence.json'),
+      JSON.stringify({
+        format: 'factory/evidence@1',
+        number: 1,
+        title: 'Payout schedule',
+        at: new Date().toISOString(),
+        round: 1,
+        status: 'pass',
+        summary: 'Every case passed.',
+        score: '1 / 1 passed',
+        cases: [
+          {
+            id: 'B1',
+            kind: 'bad',
+            text: 'a payout day outside 1 to 28 is refused',
+            check: 'api',
+            result: 'pass',
+            proof: 'Refused.',
+            wire: 'PUT /v1/payouts/schedule {"day":31}\n→ 422 Unprocessable Entity {"type":"urn:shop:problem:invalid-day","title":"Pick a day from 1 to 28","status":422} {not json',
+          },
+        ],
+        found: [],
+        ran: ['npm test'],
+        excerpts: [
+          { file: 'src/payouts/schedule.ts:18', snippet: "if (day > 28) return problem('invalid-day');" },
+          { file: 'notes.unknown', snippet: 'plain words' },
+        ],
+      }),
+    );
+    // The board's own link opens it in this tab.
+    await page.goto(`${f.url}/#/card/1`);
+    const side = page.locator('#side');
+    await side.getByRole('button', { name: 'Show the session, plan and evidence' }).click();
+    await side.getByRole('tab', { name: 'Evidence' }).click();
+    const open = side.getByRole('link', { name: 'Open the full evidence page' });
+    await expect(open).not.toHaveAttribute('target', /.+/);
+    await open.click();
+    await expect(page).toHaveURL(/\/evidence\?n=1$/);
+    const wire = page.locator('#case-B1 pre');
+    // The short request body stays on its line; the long answer is laid out one key a line; broken JSON stays text.
+    await expect(wire).toContainText('PUT /v1/payouts/schedule {"day":31}');
+    await expect(wire).toContainText('{\n  "type": "urn:shop:problem:invalid-day",\n  "title"');
+    await expect(wire).toContainText('{not json');
+    await expect(wire.locator('.hljs-attr').first()).toHaveText('"day"');
+    await expect(wire.locator('.no')).toHaveText('422 Unprocessable Entity');
+    const code = page.locator('.code pre code');
+    await expect(code.first().locator('.hljs-keyword').first()).toHaveText('if');
+    await expect(code.first().locator('.hljs-string')).toHaveText("'invalid-day'");
+    await expect(code.nth(1).locator('span')).toHaveCount(0);
+    await expect(code.nth(1)).toHaveText('plain words');
+    await expectNoAxeViolations(page);
+    await page.evaluate(() => {
+      globalThis.localStorage.setItem('factory-theme', 'dark');
+      globalThis.document.documentElement.classList.add('dark');
+    });
+    await expectNoAxeViolations(page);
+    // Back to the card it came from.
+    await page.getByRole('link', { name: '← Back to the board' }).click();
+    await expect(page).toHaveURL(/#\/card\/1$/);
+    await expect(side).toBeVisible();
+  } finally {
+    f.close();
+  }
+});
