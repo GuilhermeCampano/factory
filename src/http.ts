@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { CREW, errText, isAgent, type AgentName } from './types.js';
 import { CONFIG_DEFAULTS, CONFIG_FILE, HERE, ROOT, cfg, readJson, sh, writeConfig } from './config.js';
 import { agents, applyCrew, evidenceDir, readEvidence, wakeWaiting } from './crew.js';
+import { otherShots } from './evidence.js';
 import { EDITABLE, checkSettings } from './settings.js';
 import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activity.js';
 import { answerStop } from './stops.js';
@@ -16,6 +17,7 @@ import { boardView, cardView } from './views.js';
 import { artifactLink, withArtifactLink } from './publish.js';
 import { runAgent } from './runner.js';
 import { drive, driving, liveRun } from './pipeline.js';
+import { move } from './transitions.js';
 import { liveRefusal } from './journey.js';
 import { epics, gh, issues, repo } from './github.js';
 import { epicDoc } from './epicdoc.js';
@@ -276,7 +278,9 @@ export const routes: Record<string, Handler> = {
   },
   'GET /api/evidence': (req, res, n) => {
     const e = readEvidence(n);
-    if (e) json(res, 200, e);
+    // Screenshots in the folder that no case names (an earlier round's, say), for the page's "Other screenshots".
+    const files = fs.existsSync(evidenceDir(n)) ? fs.readdirSync(evidenceDir(n)) : [];
+    if (e) json(res, 200, { ...e, otherShots: otherShots(files, (e.cases ?? []) as { shots?: unknown }[]) });
     else json(res, 404, { error: 'No evidence yet: the verifier writes it.' });
   },
   // A screenshot from the card's evidence folder: a bare image file name only, never a path.
@@ -316,6 +320,22 @@ export const routes: Record<string, Handler> = {
     if (live.has(n)) return json(res, 409, { error: 'An agent is talking on this card: wait for it to finish.' });
     if (state.cards[n]?.waiting) return json(res, 409, { error: 'This card waits for your answer.' });
     record('you', state.cards[n] ? 'Carried it on.' : 'Started it from the Inbox.', { card: n, kind: 'decision' });
+    void drive(n);
+    json(res, 200, { ok: true });
+  },
+  // A handed-over card's proof, run again on the same PR without hand-editing state.json: a pass hands it over again
+  // with the new evidence, a failure sends it back to the Builder as any verify does.
+  'POST /api/verify-again': (req, res, n) => {
+    const c = state.cards[n];
+    if (!c || c.stage !== 'merge' || !c.pr)
+      return json(res, 409, { error: 'Only a card waiting in Merge with a PR can be verified again.' });
+    if (live.has(n) || c.running) return json(res, 409, { error: 'An agent is working on this card: wait for it.' });
+    if (c.waiting) return json(res, 409, { error: 'This card waits for your answer.' });
+    move(c, 'verify');
+    c.paused = false;
+    save();
+    record('you', 'Asked for it to be verified again.', { card: n, kind: 'decision' });
+    emit(n, { kind: 'progress', text: 'verify again: asked by you' });
     void drive(n);
     json(res, 200, { ok: true });
   },
