@@ -2,7 +2,9 @@
 // readiness URL, tells the Verifier where they are, and stops the stack afterwards, even when it fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import net from 'node:net';
+import path from 'node:path';
 import os from 'node:os';
 import { describeStack, fill, freePort, isStack, plan, startStack } from '../dist/devstack.js';
 import { factory } from './fakes/factory.mjs';
@@ -127,4 +129,35 @@ test('a stack that does not start stops the card; "retry" tries the stack again,
   await f.until((x) => x.waiting?.title === 'dev stack did not start' && x.waiting.at !== c.waiting.at);
   assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, builds, 'no fix round for the Builder');
   assert.equal(f.sessions().filter((s) => s.agent === 'verifier').length, 0);
+});
+
+test('every setup the stack needs runs before it starts, scoped ones too, even for a change outside their paths', async (t) => {
+  // Saolora: a web-only story never ran the API's scoped `uv sync`, yet the stack starts the API, which failed to spawn.
+  const api = `[ -f .setup-api ] && ${serve()}`;
+  const f = await factory(script([pass]), {
+    config: {
+      setup: ['touch .setup-always', { run: 'touch .setup-api', paths: ['api/**'] }],
+      devServer: { services: [{ name: 'api', run: api, ready: 'http://127.0.0.1:{port}/' }], timeoutSec: 20 },
+    },
+  });
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  const wt = JSON.parse(fs.readFileSync(f.stateFile, 'utf8')).cards[1].worktree;
+  assert.ok(fs.existsSync(path.join(wt, '.setup-api')));
+  const verifier = f.sessions().find((s) => s.agent === 'verifier');
+  assert.match(verifier.prompt, /- api: port \d+, ready at/);
+});
+
+test('a setup the stack needs that fails stops the card on the stack, with the error', async (t) => {
+  const f = await factory(script([]), {
+    config: {
+      setup: [{ run: 'echo "uv: not found" >&2; exit 127', paths: ['api/**'] }],
+      devServer: { services: [{ name: 'web', run: serve(), ready: 'http://127.0.0.1:{port}/' }], timeoutSec: 20 },
+    },
+  });
+  t.after(f.close);
+  await f.run();
+  const c = await f.stopped('dev stack did not start');
+  assert.match(c.waiting.questions[0].text, /uv: not found/);
 });
