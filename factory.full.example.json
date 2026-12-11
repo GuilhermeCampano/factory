@@ -1,0 +1,151 @@
+{
+  "$schema": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/factory.schema.json",
+  "repo": "your-user/your-repo",
+  "base": "main",
+  "owners": ["your-user"],
+  "port": 4400,
+  "inboxLabel": "factory",
+  "setup": [
+    {
+      "run": "npm --prefix web ci"
+    },
+    {
+      "run": "cd api && uv sync --locked",
+      "paths": ["api/**"]
+    }
+  ],
+  "verify": [
+    {
+      "run": "npm --prefix web run typecheck && npm --prefix web run lint",
+      "paths": ["web/**"]
+    },
+    {
+      "run": "npm --prefix web test",
+      "paths": ["web/**", "api/openapi.json"]
+    },
+    {
+      "run": "cd api && uv run pytest",
+      "paths": ["api/**"]
+    }
+  ],
+  "devServer": {
+    "services": [
+      {
+        "name": "api",
+        "run": "cd api && uv run uvicorn app.main:app --port {port}",
+        "env": {
+          "APP_FAKE_PROVIDERS": "true"
+        },
+        "ready": "http://127.0.0.1:{port}/health"
+      },
+      {
+        "name": "web",
+        "run": "npm --prefix web run dev -- --port {port} --strictPort",
+        "env": {
+          "VITE_API_URL": "http://localhost:{port:api}"
+        },
+        "ready": "http://localhost:{port}/"
+      }
+    ],
+    "timeoutSec": 120
+  },
+  "live": {
+    "devServer": "scripts/dev.sh --live",
+    "maxUsd": 5,
+    "env": ["AWS_PROFILE"]
+  },
+  "agentEnv": [],
+  "permissionMode": "auto",
+  "maxFixRounds": 2,
+  "maxTasks": 12,
+  "highImpact": "data writes, auth, quotas or limits, money, infra, the wire contract (api/openapi.json)",
+  "requiredChecks": ["check", "e2e", "api"],
+  "branch": "{type}/{code}-{slug}",
+  "context": [
+    {
+      "path": "CLAUDE.md",
+      "for": "how to run, test and change the app, and the repo's rules"
+    },
+    {
+      "path": "docs/old-plans/",
+      "archive": true,
+      "for": "history only"
+    }
+  ],
+  "prd": "docs/product/PRD.md",
+  "design": "docs/product/DESIGN.md",
+  "experience": "docs/product/EXPERIENCE.md",
+  "architecture": "docs/product/architecture.md",
+  "designReferences": ["docs/design/", "http://localhost:{port:web}/design-system"],
+  "persistentFacts": ["Never run a deploy or a paid live check: those are the owner's click."],
+  "review": {
+    "off": [],
+    "add": []
+  },
+  "evidence": {
+    "publish": ["board", "pr"],
+    "faults": ["api: APP_FAKE_FAIL=translate makes the fake translation provider answer 503"]
+  },
+  "handoff": {
+    "workflows": [
+      {
+        "workflow": "e2e-baselines.yml",
+        "paths": ["web/src/**"],
+        "timeoutMin": 30
+      }
+    ],
+    "ci": "ci.yml"
+  },
+  "notify": {
+    "boardUrl": "http://my-mac.local:4400"
+  },
+  "project": {
+    "owner": "your-user",
+    "number": 1
+  },
+  "deploy": {
+    "targets": [
+      {
+        "id": "api",
+        "name": "API",
+        "kind": "workflow",
+        "workflow": "api-deploy.yml",
+        "envs": ["production"],
+        "paths": ["api/**"],
+        "health": {
+          "url": "https://api.example.com/health",
+          "wait": 300
+        }
+      },
+      {
+        "id": "web",
+        "name": "Web",
+        "kind": "workflow",
+        "workflow": "web-deploy.yml",
+        "rollback": {
+          "inputs": {
+            "release": "{sha}"
+          }
+        },
+        "envs": ["production"],
+        "paths": ["web/**"],
+        "after": "api",
+        "health": {
+          "url": "https://example.com/"
+        },
+        "onFail": "rollback"
+      }
+    ],
+    "migrations": ["api/migrations/**"]
+  },
+  "watch": {
+    "windows": [1, 24, 72],
+    "sources": [
+      {
+        "name": "Errors",
+        "run": "node scripts/watch-errors.mjs",
+        "timeout": 60
+      }
+    ]
+  }
+}

@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Added
 
+- A reference for `factory.json`: [`docs/factory-json.md`](docs/factory-json.md) lists every field, nested ones included, with its type, the file it belongs in (`factory.json` for the project, `factory.local.json` for this machine) and what it does, links the guide's longer explanations, and shows a minimal and a full example (`factory.full.example.json`, new: a web app and an API with every project field). It is generated from the schema and the examples (`npm run docs:config`), and a test fails when it falls behind them or when a schema field has no description; the schema now describes every field.
 - `/factory:status`: a skimmable report of every card by phase (Plan, Build, Review, Verify, Merge, Done today, the next three in the Inbox) that opens with what needs the owner: decisions, approvals, merges, deploys and infra applies. It reads the running board's API, or GitHub when the board is off and then says it is the last known state.
 - A card offers each agent's session to take over in Claude Code. Its Session tab lists every agent with a session on the card (Planner, Builder, Reviewer, Verifier) with **Copy command**, which copies `cd <worktree> && claude --resume <session>` (quoted for the shell). The row waits while that agent works on the card, and says so, and once the worktree is gone after the merge. Before, only the last agent's command showed, and only while it had one.
 

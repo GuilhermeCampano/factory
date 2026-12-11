@@ -72,7 +72,7 @@ cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the b
 ~/.factory/node_modules/.bin/factory validate                     # factory.json, specs, epics and evidence against their formats
 ```
 
-The first run writes a `factory.json` for you to check and commit ([every field](docs/guide.md#factoryjson)); this machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
+The first run writes a `factory.json` for you to check and commit ([every field, with a minimal and a full example](docs/factory-json.md)); this machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
 
 ## Status
 
@@ -81,6 +81,7 @@ Every planned feature is built and tested with a fake Agent SDK and a fake `gh`:
 ## Docs
 
 - [Using the factory](docs/guide.md): setup, ideas and epics, the board, the pipeline, what each agent may use, `factory.json`
+- [factory.json](docs/factory-json.md): every field of `factory.json` and `factory.local.json`, generated from the schema, with a minimal and a full example
 - [Artifact formats](docs/format/README.md): every file the factory writes or reads, field by field, with examples
 - [Pipeline](docs/pipeline.md): every move a card can make, generated from the code
 - [Gallery](docs/gallery.md): every screen, built and planned
