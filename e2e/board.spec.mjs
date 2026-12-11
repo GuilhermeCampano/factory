@@ -874,3 +874,24 @@ test('the evidence page colours its code, lays out long JSON, and goes back to t
     f.close();
   }
 });
+
+test('a card copies the command that takes an agent’s session over in Claude Code', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const f = await stoppedBoard();
+  try {
+    await page.goto(`${f.url}/#/card/1`);
+    const side = page.locator('#side');
+    await side.getByRole('button', { name: 'Show the session, plan and evidence' }).click();
+    const box = side.getByRole('region', { name: 'Take over in Claude Code' });
+    await expect(box.locator('.torow')).toHaveCount(1);
+    await expect(box.locator('.torow')).toContainText('Planner');
+    const { takeOver } = await (await fetch(`${f.url}/api/card?n=1`)).json();
+    await box.getByRole('button', { name: 'Copy command to resume the Planner’s session' }).click();
+    await expect(page.locator('#toast')).toContainText('take over the Planner’s session');
+    expect(await page.evaluate(() => globalThis.navigator.clipboard.readText())).toBe(takeOver[0].command);
+    expect(takeOver[0].command).toMatch(/^cd \S+ && claude --resume \S+$/);
+    await expectNoAxeViolations(page);
+  } finally {
+    f.close();
+  }
+});

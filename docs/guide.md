@@ -66,7 +66,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 - **A card** opens in a side menu with the station track, the spec (summary, tasks, QA matrix), the evidence, the PR, and the agent's live session:
   - **Send** queues your message for after the agent's current step.
   - **Interrupt and tell** stops that step and delivers the message now.
-  - **Pause**, **Continue**, and **Open in terminal**, which copies `claude --resume <session>`.
+  - **Pause** and **Continue**, and **Take over in Claude Code**: one row per agent that has a session on the card (Planner, Builder, Reviewer, Verifier), each copying `cd <worktree> && claude --resume <session>` for a terminal on this machine. A row waits while that agent works on the card (pause the card first: two writers on one session would interleave), and once the worktree is removed after the merge the session can't be resumed from it.
 - **An agent** opens its own side menu: what it's doing now, what it follows (its prompt and the only tools, skill and servers it gets), and the cards in line for it.
 - **On a phone** the board shows one station at a time. Pick it from the slim track at the top, which counts each station's cards (red when one waits on you), or swipe between stations. Each station's agent sits under its cards, and the tab bar (Board, Epics, Activity, Menu) is at the bottom, under your thumb. The board opens on the first station where an agent is at work.
 - **Keys:** arrow keys move one cursor over the crew, your turn and the cards, Enter opens, Esc closes. The bar at the bottom says what the cursor is on. Light and dark themes switch from the header.

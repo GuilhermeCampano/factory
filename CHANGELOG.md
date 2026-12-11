@@ -5,6 +5,10 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ## [Unreleased]
 
+### Added
+
+- A card offers each agent's session to take over in Claude Code. Its Session tab lists every agent with a session on the card (Planner, Builder, Reviewer, Verifier) with **Copy command**, which copies `cd <worktree> && claude --resume <session>` (quoted for the shell). The row waits while that agent works on the card, and says so, and once the worktree is gone after the merge. Before, only the last agent's command showed, and only while it had one.
+
 ### Changed
 
 - This machine's settings leave the repo. `maxInFlight`, `dailyBudgetUsd`, `cardBudgetUsd` and `crew` (each agent's model, effort and cards at once) now live in `factory.local.json`, gitignored, read over `factory.json`; the factory's defaults fill what neither sets. The board's Settings saves them there and the project's fields to `factory.json`, and says which file is which. A `factory.json` that still sets them keeps working: the factory names them at start and on Settings, `factory validate` notes them without failing, and the next save (or `factory settings --move`) moves them out. New: `schemas/factory-local.schema.json`, `factory.local.example.json`, `factory settings [--move]`; first run gitignores `factory.local.json` and no longer writes the budgets into `factory.json`.
