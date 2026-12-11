@@ -566,7 +566,9 @@ test('Activity lists what happened, and its filters narrow it and live in the ad
   }
 });
 
-test('a card shows its last line and newest screenshot, and a screenshot opens full size', async ({ page }) => {
+test('a card stays short (code, one-line title, progress) and its screenshots open full size from the card', async ({
+  page,
+}) => {
   const f = await stoppedBoard();
   try {
     const dir = path.join(f.proj, '.factory/evidence/1');
@@ -579,9 +581,11 @@ test('a card shows its last line and newest screenshot, and a screenshot opens f
     });
     await page.goto(f.url);
     const card = page.locator('[data-n="1"]');
-    await expect(card.locator('.clog')).toContainText('Planner, last:');
-    await expect(card.locator('.cev')).toContainText('2 proofs');
-    await expect(card.locator('img.mini')).toHaveAttribute('src', /f=checkout-declined\.png/);
+    // Only the code, the title on one line (whole in its tooltip) and the progress: what the agent does shows once open.
+    await expect(card.locator('.ctitle')).toHaveCSS('white-space', 'nowrap');
+    await expect(card.locator('.ctitle')).toHaveAttribute('title', /.+/);
+    await expect(card.locator('img')).toHaveCount(0);
+    await expect(card).not.toContainText('last:');
     await card.locator('a').first().click();
     const side = page.locator('#side');
     await side.getByRole('button', { name: 'Show the session, plan and evidence' }).click();
@@ -637,7 +641,7 @@ test('every line of the card under the cursor stays readable', async ({ page }) 
   const f = await stoppedBoard();
   try {
     await page.goto(f.url);
-    await expect(page.locator('[data-n="1"] .clog')).toBeVisible();
+    await expect(page.locator('[data-n="1"] .ctitle')).toBeVisible();
     for (const n of await page.locator('#cols .row a[id^="nav-c"]').evaluateAll((as) => as.map((a) => a.id))) {
       // The cursor is drawn by class, so it shows on a phone too, where nothing has focus.
       await page.evaluate((id) => {

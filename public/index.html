@@ -261,7 +261,7 @@
         transition: none;
       }
       /* Every quiet line on the cursor's ink, the agent's last line too (it kept its navy on navy) */
-      :is(.plate.sel, .row.on > .lift > .plate) :is(.sub, .note, .clog) {
+      :is(.plate.sel, .row.on > .lift > .plate) :is(.sub, .note) {
         color: var(--onselsub);
       }
       .row {
@@ -712,47 +712,6 @@
       .ctitle {
         font-size: 16px;
         line-height: 1.25;
-      }
-      .cproof {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin-top: 6px;
-        padding-top: 8px;
-        box-shadow: 0 -1px 0 var(--well2);
-      }
-      .clog {
-        display: flex;
-        align-items: flex-start;
-        gap: 8px;
-        font-size: 13px;
-        color: var(--sub2);
-      }
-      .clog .av {
-        flex: none;
-        margin-top: 1px;
-      }
-      .clamp {
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        overflow-wrap: anywhere;
-      }
-      .cev {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 12px;
-      }
-      img.mini {
-        width: 72px;
-        height: 45px;
-        object-fit: cover;
-        object-position: top;
-        border-radius: 6px;
-        background: var(--well);
-        box-shadow: 0 0 0 1px var(--well2);
       }
       .strip {
         list-style: none;
@@ -4545,15 +4504,6 @@
                               : 'Merged'
                           : '';
       }
-      // How the run went, once it took more than one pass: the review loops and the fix rounds.
-      function trailOf(c) {
-        return [
-          c.reviews > 1 && `${c.reviews} reviews`,
-          c.fixRounds && `${c.fixRounds} fix round${c.fixRounds > 1 ? 's' : ''}`,
-        ]
-          .filter(Boolean)
-          .join(', ');
-      }
       const pct = (p) => (p ? `${Math.round((100 * p.done) / p.total)}%` : '0%');
       // One nav row: a chevron and a link the cursor can sit on. The row under the cursor is drawn on (setCur moves it).
       const navRow = (id, href, plate, attrs = {}, link = {}) =>
@@ -4564,18 +4514,23 @@
           h('a', { class: 'lift', id: `nav-${id}`, href, ...link }, plate),
         );
 
+      // A card on the board stays short: its code, its title on one line, its progress, and a tab for what matters at a
+      // glance (yours, stopped, paused, split, merged). What the agent is doing, the log line and the proof show once
+      // the card is open (and on the help line while it is selected).
       function cardEl(c) {
         const desk = onDesk(c);
         const tab = desk
           ? ['You', 'you']
-          : c.stage === 'split'
-            ? ['Split', 'split']
-            : c.column === 'Done'
-              ? ['Merged', 'merged']
-              : null;
+          : c.error
+            ? ['Error', 'you']
+            : c.paused
+              ? ['Paused', '']
+              : c.stage === 'split'
+                ? ['Split', 'split']
+                : c.column === 'Done'
+                  ? ['Merged', 'merged']
+                  : null;
         const who = c.working || c.queued ? c.agent : null;
-        const note = noteOf(c),
-          trail = trailOf(c);
         const inbox = c.column === 'Inbox';
         return navRow(
           `c${c.number}`,
@@ -4589,24 +4544,10 @@
               who ? av(who, 's') : null,
               c.code ? h('span', { class: 'ticket', title: `#${c.number}` }, c.code) : h('strong', {}, `#${c.number}`),
               c.priority ? h('span', {}, c.priority) : null,
-              c.column === 'Inbox' && c.size ? h('span', { class: 'tchip', title: `Size ${c.size}` }, c.size) : null,
-              c.column === 'Inbox' && c.type ? h('span', { class: 'tchip' }, c.type) : null,
-              c.journey
-                ? h('span', { class: 'tchip', title: 'The whole journey, across its merged stories' }, 'journey')
-                : null,
+              isNew(c) ? h('span', { class: 'new' }, 'New') : null,
               tab ? h('span', { class: `tabc num ${tab[1]}` }, tab[0]) : null,
             ),
-            h('strong', { class: 'ctitle' }, c.title),
-            note || isNew(c)
-              ? h(
-                  'span',
-                  { class: 'sub note' },
-                  isNew(c) ? h('span', { class: 'new' }, 'New') : null,
-                  c.working ? h('span', { class: 'dot pulse' }) : null,
-                  h('span', { class: 'nt' }, note),
-                )
-              : null,
-            trail ? h('span', { class: 'sub' }, trail) : null,
+            h('strong', { class: 'ctitle cut', title: c.title }, c.title),
             c.progress
               ? h(
                   'span',
@@ -4619,7 +4560,6 @@
                   h('span', { class: 'sub num' }, `${c.progress.done}/${c.progress.total}`),
                 )
               : null,
-            proofLine(c),
           ),
           { 'data-n': c.number },
           inbox
@@ -6311,37 +6251,6 @@
         return h('div', { class: `line ${sub(e)}` }, av(who, 'm'), h('span', { class: 'grow t' }, rich(e.text)));
       }
 
-      // Proof on the card: what its agent did last, and its newest screenshot with how many it has.
-      function proofLine(c) {
-        if (c.column === 'Done' || (!c.line && !c.proof)) return null;
-        return h(
-          'span',
-          { class: 'cproof' },
-          c.line
-            ? h(
-                'span',
-                { class: 'clog' },
-                av(c.line.agent, 's'),
-                h('span', { class: 'sr' }, `${AGENT[c.line.agent].name}, last: `),
-                h('span', { class: 'clamp' }, c.line.text),
-              )
-            : null,
-          c.proof
-            ? h(
-                'span',
-                { class: 'cev' },
-                h('img', {
-                  class: 'mini',
-                  src: shotUrl(c.number, c.proof.latest),
-                  alt: '',
-                  loading: 'lazy',
-                  decoding: 'async',
-                }),
-                h('span', { class: 'sub' }, plural(c.proof.count, 'proof')),
-              )
-            : null,
-        );
-      }
       // Screenshots full size, one at a time: ← and → step through them, Esc closes.
       // A dialog over everything (the lightbox, the enlarged diagram): a Preact root of its own, which goes once the
       // dialog closes. The component gets `done` for its dialog's close event.

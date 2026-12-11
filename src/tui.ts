@@ -203,7 +203,8 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   }
   out.push(rule);
 
-  // The six stations side by side. Each cell: its marks and code, the title on up to two lines, then PR, CI, tasks.
+  // The six stations side by side. Each cell: its marks and code, the title on one line (cut with …), then PR, CI, tasks.
+  // What an agent is doing stays off the cell: open the card (Enter) for it.
   // An empty station is only as wide as its name, so the busy ones get the room.
   const widths = columnWidths(b, W - (GRID.length - 1));
   const cols = GRID.map((col, i) => {
@@ -234,7 +235,7 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
                 : []),
         ],
       });
-      for (const t of wrap(c.title, tw - 1, 2)) lines.push({ text: ` ${t}`, styles: [...base, ...sel] });
+      lines.push({ text: ` ${fit(c.title, tw - 1)}`, styles: [...base, ...sel] });
       const meta = [
         c.pr ? `PR#${String(c.pr)}` : '',
         c.ci === 'failing' ? 'CI red' : c.ci === 'pending' && col === 'Merge' ? 'CI…' : '',

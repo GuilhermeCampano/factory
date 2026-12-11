@@ -245,3 +245,13 @@ test('a card opened: its stop with lettered options, PR and CI, tasks, QA and th
     assert.doesNotMatch(text, /hidden|lint/);
   }
 });
+
+test('a station cell keeps the title to one line, cut with an ellipsis', () => {
+  const long = 'Lookup evaluation passes: combined answers, kinship pronouns, unreadable replies';
+  const card = busyBoard.cards.find((c) => c.column === 'Review');
+  const b = { ...busyBoard, cards: busyBoard.cards.map((c) => (c === card ? { ...c, title: long } : c)) };
+  const rows = renderBoard(b, { width: 120, source: live, now: 0 }).filter((l) => l.includes(' Look'));
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /Look[^│]*…/);
+  assert.ok(rows.every((l) => !l.includes('kinship')));
+});
