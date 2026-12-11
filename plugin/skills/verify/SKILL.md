@@ -51,6 +51,9 @@ write (or a refused write), call the route for real and record the `wire`, and t
   under the case's `wire` after the answer. Read the local store for `data` (the in-memory or local database the dev
   stack uses). Never production logs, a cloud account or real user data: a verify run proves the branch, and the
   watcher reads production after a deploy.
+- Every case checked by `api` carries `wire`. To show a refusal that needs a provider to fail (a 503 when it is down),
+  use the failure switches your message lists, on the dev stack only. With none for that provider, say so in `proof`
+  and add a `found` line asking for one (factory.json `evidence.faults`).
 - A case you cannot call (a provider outage, a timeout, a race) keeps its test as proof, and says in `proof` why the
   wire is missing. An API or data case with neither `wire` nor that reason is weak proof: mark it `fail` with
   "no wire".

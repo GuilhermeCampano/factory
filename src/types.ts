@@ -61,7 +61,7 @@ export interface Config {
   /** A live run (EVD-05): the journey against real providers, started only by the owner, within `maxUsd`. */
   live?: { devServer: DevServer; maxUsd: number; env?: string[] };
   /** Where evidence goes besides evidence.json (src/publish.ts): `board` (default), `pr`. */
-  evidence?: { publish?: string[]; artifact?: string };
+  evidence?: { publish?: string[]; artifact?: string; faults?: string[] };
   /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
   review?: { off?: string[]; add?: { name: string; file: string }[] };
   /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */

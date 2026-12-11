@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { otherShots, shotless } from '../dist/evidence.js';
+import { faultsBlock, otherShots, shotless, weakProofAsk, wireless } from '../dist/evidence.js';
 import { factory } from './fakes/factory.mjs';
 
 test('the folder’s pictures that no case names are the other screenshots', () => {
@@ -59,4 +59,58 @@ test('the Verifier is asked once for a screenshot case’s shots, and the static
   const page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   assert.match(page, /"otherShots":\["old-round\.png"\]/);
   assert.match(page, /"old-round\.png":"data:image\/png;base64,/);
+});
+
+test('a passing api case without the exchange is weak proof; the ask names what each case lacks', () => {
+  const cases = [
+    { id: 'H1', check: 'api', result: 'pass' },
+    { id: 'H2', check: 'api', result: 'pass', wire: '  ' },
+    { id: 'F1', check: 'api', result: 'pass', wire: 'POST /v1/x   → 503' },
+    { id: 'F2', check: 'api', result: 'fail' },
+    { id: 'W1', check: 'screenshot', result: 'pass' },
+  ];
+  assert.deepEqual(wireless(cases), ['H1', 'H2']);
+  const ask = weakProofAsk(cases);
+  assert.match(ask, /^W1 is checked by `screenshot` and passed, but names no `shots`\./);
+  assert.match(ask, /\n\nH1, H2 are checked by `api` and passed, but have no `wire`\./);
+  assert.match(ask, /Then send the whole answer again\./);
+  assert.equal(weakProofAsk([{ id: 'U1', check: 'unit', result: 'pass' }]), '');
+});
+
+test('the failure switches go to the Verifier as a list, or not at all', () => {
+  assert.equal(faultsBlock(undefined), '');
+  assert.equal(faultsBlock(['  ', '']), '');
+  assert.equal(
+    faultsBlock(['translation down: FAKE_FAIL=503']),
+    '\n\nFailure switches, to show a refusal on the wire (use them on the dev stack only):\n- translation down: FAKE_FAIL=503',
+  );
+});
+
+test('an api case is sent back once for its wire, and the Verifier hears the failure switches', async (t) => {
+  const api = (extra) => ({
+    status: 'pass',
+    summary: 'Every case passed.',
+    evidence: 'F1 passed.',
+    cases: [{ id: 'F1', kind: 'bad', text: 'provider down', check: 'api', result: 'pass', proof: 'test F1', ...extra }],
+  });
+  const f = await factory(
+    {
+      planner: [{ status: 'ready', summary: 'A route.', impact: 'low' }],
+      builder: [{ status: 'built', summary: 'Built it.', pr: 7 }],
+      reviewer: [{ status: 'clean', summary: 'No blockers.' }],
+      verifier: [api({}), api({ wire: 'POST /v1/lookup\n\n503 Service Unavailable' })],
+    },
+    { config: { evidence: { faults: ['translation down: FAKE_TRANSLATION_FAIL=503'] } } },
+  );
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  const [first, second] = f.sessions().filter((s) => s.agent === 'verifier');
+  assert.match(
+    first.prompt,
+    /Failure switches, to show a refusal on the wire[^\n]*\n- translation down: FAKE_TRANSLATION_FAIL=503/,
+  );
+  assert.match(second.prompt, /^F1 is checked by `api` and passed, but has no `wire`\./);
+  const record = JSON.parse(fs.readFileSync(path.join(f.proj, '.factory', 'evidence', '1', 'evidence.json'), 'utf8'));
+  assert.match(record.cases[0].wire, /503 Service Unavailable/);
 });

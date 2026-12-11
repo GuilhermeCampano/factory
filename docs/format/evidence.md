@@ -41,11 +41,11 @@ A case:
 | `id` | yes | string | `AC<n>` or a QA id from the spec (`H1`, `F2`) |
 | `kind` | yes | `"happy"`, `"bad"`, `"edge"` | the normal path, a refusal the system must make, or timing, limits and screen sizes |
 | `text` | yes | string | the case in a few words |
-| `check` | yes | the spec's check | `unit`, `component`, `e2e`, `screenshot`, `a11y`, `manual` |
+| `check` | yes | the spec's check | `unit`, `component`, `api`, `e2e`, `screenshot`, `a11y`, `manual` |
 | `result` | yes | `"pass"`, `"fail"`, `"manual"` | |
 | `proof` | yes | string | the test and its output, the command, or what the screenshot shows |
 | `shots` | with `check: screenshot` | array of file names | screenshots in the same folder; a passing `screenshot` case without one is sent back to the Verifier once |
-| `wire` | no | string | the requests and answers that prove it |
+| `wire` | with `check: api` | string | the requests and answers that prove it; a passing `api` case without it is sent back to the Verifier once |
 | `data` | no | string | what the store held before and after, only what changed |
 
 A **journey run** (`kind: "journey"`, EVD-04) is written to the feature issue's folder once every story of a feature is
