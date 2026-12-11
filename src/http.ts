@@ -17,6 +17,7 @@ import { boardView, cardView } from './views.js';
 import { artifactLink, withArtifactLink } from './publish.js';
 import { runAgent } from './runner.js';
 import { drive, driving, liveRun } from './pipeline.js';
+import { move } from './transitions.js';
 import { liveRefusal } from './journey.js';
 import { epics, gh, issues, repo } from './github.js';
 import { epicDoc } from './epicdoc.js';
@@ -319,6 +320,22 @@ export const routes: Record<string, Handler> = {
     if (live.has(n)) return json(res, 409, { error: 'An agent is talking on this card: wait for it to finish.' });
     if (state.cards[n]?.waiting) return json(res, 409, { error: 'This card waits for your answer.' });
     record('you', state.cards[n] ? 'Carried it on.' : 'Started it from the Inbox.', { card: n, kind: 'decision' });
+    void drive(n);
+    json(res, 200, { ok: true });
+  },
+  // A handed-over card's proof, run again on the same PR without hand-editing state.json: a pass hands it over again
+  // with the new evidence, a failure sends it back to the Builder as any verify does.
+  'POST /api/verify-again': (req, res, n) => {
+    const c = state.cards[n];
+    if (!c || c.stage !== 'merge' || !c.pr)
+      return json(res, 409, { error: 'Only a card waiting in Merge with a PR can be verified again.' });
+    if (live.has(n) || c.running) return json(res, 409, { error: 'An agent is working on this card: wait for it.' });
+    if (c.waiting) return json(res, 409, { error: 'This card waits for your answer.' });
+    move(c, 'verify');
+    c.paused = false;
+    save();
+    record('you', 'Asked for it to be verified again.', { card: n, kind: 'decision' });
+    emit(n, { kind: 'progress', text: 'verify again: asked by you' });
     void drive(n);
     json(res, 200, { ok: true });
   },
