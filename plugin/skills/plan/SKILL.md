@@ -111,7 +111,7 @@ The matrix lists the cases the Verifier will prove. Number each row by its categ
 | **P** | Performance | large lists, slow network, repeated calls |
 
 - Write each row as `- [ ] <id> <case> → <expected> (check: <check>)`.
-- The check is one of `unit`, `component`, `e2e`, `screenshot`, `a11y` or `manual`. Pick the cheapest one that really proves the case.
+- The check is one of `unit`, `component`, `api`, `e2e`, `screenshot`, `a11y` or `manual`. Pick the cheapest one that really proves the case. Use `api` for every row about a route's answer (a status, a refusal, a header, a body) or a write: the Verifier proves it with a real request, recorded on the wire, and a test on its own is not enough.
 - Pick only checks this project can run today. Look at its test setup first. `e2e` needs an end-to-end runner already in the repo, and `component` needs a component test setup. Without them, a case seen on the page is `screenshot`: the Verifier proves it in a real browser. Never plan new test infrastructure the issue didn't ask for. If the owner wants end-to-end tests in a repo that has none, use Playwright (`@playwright/test`).
 - A category that does not apply gets one row: `- [ ] W1 n/a: <reason>`. Never leave a category out.
 - A low-impact change still needs H, F and A.

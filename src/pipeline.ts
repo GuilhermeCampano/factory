@@ -11,7 +11,7 @@ import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidenc
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
-import { evidenceRecord, otherShots, shotless } from './evidence.js';
+import { evidenceRecord, faultsBlock, otherShots, weakProofAsk } from './evidence.js';
 import { checkText } from './format.js';
 import { missingFromSpec, readItems } from './deferred.js';
 import {
@@ -128,14 +128,26 @@ export function codeMapPaths(c: Card): string[] {
 }
 
 /** Scoped setup commands for these files that have not run in the worktree yet (an API install once the API changes). */
-export async function scopedSetup(c: Card, files: string[]) {
+export async function scopedSetup(c: Card, files: string[], { all = false } = {}) {
   for (const s of checksOf(cfg.setup)) {
-    if (!s.paths.length || !applies(s, files) || (c.setupRan ?? []).includes(s.run)) continue;
-    emit(c.number, { kind: 'progress', text: `setup for ${s.paths.join(', ')}: ${s.run}` });
+    if (!s.paths.length || (!all && !applies(s, files)) || (c.setupRan ?? []).includes(s.run)) continue;
+    emit(c.number, {
+      kind: 'progress',
+      text: `setup for ${all ? 'the dev stack' : s.paths.join(', ')}: ${s.run}`,
+    });
     await sh('sh', ['-c', s.run], c.worktree);
     c.setupRan = [...(c.setupRan ?? []), s.run];
     save();
   }
+}
+
+/**
+ * Every setup command the dev stack needs, before it starts: all of them that have not run in the worktree yet, scoped
+ * or not. The stack starts every service whatever the change touches, so a web-only story still runs the API, and
+ * the API's install (scoped to its paths) must have run (Saolora: "Failed to spawn: uvicorn").
+ */
+async function stackSetup(c: Card) {
+  await scopedSetup(c, [], { all: true });
 }
 
 /** The verify commands for an agent working on what the branch changes now: only those its paths call for. */
@@ -356,6 +368,7 @@ async function devFor(
     };
   emit(c.number, { kind: 'progress', text: 'starting the dev stack' });
   try {
+    await stackSetup(c);
     const stack = await startStack(server, c.worktree, env);
     return { stack, dev: describeStack(stack) };
   } catch (e) {
@@ -379,7 +392,9 @@ async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise
   const started = await devFor(c, o);
   if (!started) return undefined;
   try {
-    const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}`, { capUsd: o.capUsd });
+    const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}${faultsBlock(cfg.evidence?.faults)}`, {
+      capUsd: o.capUsd,
+    });
     if (r && !r.cases?.length)
       return (
         (await runAgent(
@@ -389,18 +404,12 @@ async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise
           { resume: c.sessions.verifier, capUsd: o.capUsd },
         )) || r
       );
-    // A case checked by screenshot that names none is weak proof: asked once to take it (or fail the case).
-    const missing = r ? shotless(r.cases as Parameters<typeof shotless>[0]) : [];
-    if (r && missing.length) {
-      emit(c.number, { kind: 'progress', text: `asked the verifier for the screenshots of ${missing.join(', ')}` });
-      return (
-        (await runAgent(
-          c,
-          'verifier',
-          `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} checked by \`screenshot\` and passed, but ${missing.length === 1 ? 'names' : 'name'} no \`shots\`. Take each screenshot now (the dev stack is still up), add its file name to the case's \`shots\`, and send the whole answer again. A case you cannot show fails, with the reason in \`proof\`.`,
-          { resume: c.sessions.verifier, capUsd: o.capUsd },
-        )) || r
-      );
+    // A passing case without the proof its check needs (a screenshot, the exchange on the wire) is weak: the
+    // Verifier is asked once to add it, or fail the case.
+    const ask = r ? weakProofAsk(r.cases as Parameters<typeof weakProofAsk>[0]) : '';
+    if (r && ask) {
+      emit(c.number, { kind: 'progress', text: 'asked the verifier for the proof some cases lack' });
+      return (await runAgent(c, 'verifier', ask, { resume: c.sessions.verifier, capUsd: o.capUsd })) || r;
     }
     return r;
   } finally {

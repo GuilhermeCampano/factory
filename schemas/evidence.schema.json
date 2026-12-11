@@ -130,7 +130,7 @@
           "minLength": 1
         },
         "check": {
-          "enum": ["unit", "component", "e2e", "screenshot", "a11y", "manual"]
+          "enum": ["unit", "component", "api", "e2e", "screenshot", "a11y", "manual"]
         },
         "result": {
           "enum": ["pass", "fail", "manual"]
