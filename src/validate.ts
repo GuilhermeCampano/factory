@@ -7,10 +7,11 @@ import { spawnSync } from 'node:child_process';
 import { checkText, readFrontmatter, type Kind, type Problem } from './format.js';
 import { configProblems } from './settings.js';
 import { LOCAL_FILE, localKeysWarning, localProblems } from './localconfig.js';
+import { SKILLS_DIR, driftMessage, skillsDrift } from './skills.js';
 
 export interface Result {
   file: string; // relative to the repo
-  kind: Kind | 'config' | null;
+  kind: Kind | 'config' | 'skills' | null;
   problems: Problem[];
 }
 
@@ -163,7 +164,8 @@ const USAGE = `Usage: factory validate [--json] [--skip-old] [path ...]
 
 Checks factory artifacts (specs, epics, product docs, evidence) against their formats, and factory.json
 against schemas/factory.schema.json.
-With no path: factory.json and every artifact where the formats put them in this repo. A folder takes its .md and
+With no path: factory.json, every artifact where the formats put them in this repo, and the factory's skills in
+${SKILLS_DIR} (they must match this factory's plugin: \`factory skills\` copies them). A folder takes its .md and
 evidence.json files; factory.json is checked when it is named.
 
   --json      print the results as JSON
@@ -202,6 +204,8 @@ export function validate(
       files.filter((f) => !isConfig(f)),
       { skipOld: flags.has('--skip-old') },
     ),
+    // The repo's copy of the factory's skills must be the pinned factory's, so a pin bump carries them along.
+    ...(args.length || !fs.existsSync(path.join(root, SKILLS_DIR)) ? [] : [skillsResult(root)]),
   ];
   const bad = results.filter((r) => r.problems.length);
   const count = bad.reduce((n, r) => n + r.problems.length, 0);
@@ -217,13 +221,27 @@ export function validate(
       }
   // This machine's settings in factory.json still work: a note, not a problem.
   const note = config.includes('factory.json') ? localKeysWarning(readJsonQuiet(path.join(root, 'factory.json'))) : '';
+  const noSkills =
+    !args.length && config.includes('factory.json') && !fs.existsSync(path.join(root, SKILLS_DIR))
+      ? `${SKILLS_DIR} is not there: run \`factory skills\` and commit it, so /factory:idea and the rest work in Claude Code here.`
+      : '';
   const err = [
     ...(note ? [note] : []),
+    ...(noSkills ? [noSkills] : []),
     results.length
       ? `factory validate: ${results.length} file${results.length === 1 ? '' : 's'}, ${count ? `${count} problem${count === 1 ? '' : 's'} in ${bad.length}` : 'all right'}`
       : 'factory validate: no artifacts found',
   ];
   return { out, err, code: count ? 1 : 0 };
+}
+
+function skillsResult(root: string): Result {
+  const drift = skillsDrift(root);
+  return {
+    file: SKILLS_DIR,
+    kind: 'skills',
+    problems: drift ? [{ line: 1, rule: 'skills/pinned', message: driftMessage(drift) }] : [],
+  };
 }
 
 function readJsonQuiet(file: string): unknown {

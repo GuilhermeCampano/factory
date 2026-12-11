@@ -74,6 +74,17 @@ cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the b
 
 The first run writes a `factory.json` for you to check and commit ([every field](docs/guide.md#factoryjson)); this machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
 
+### The factory's skills in your own Claude Code
+
+The first run also copies the factory's skills into `.claude/skills/factory/`: commit it. Claude Code loads that folder as the `factory` plugin for everyone who clones the repo and trusts its folder, so `/factory:idea`, `/factory:status` and the rest work in a plain `claude` session there, with no `--plugin-dir`, marketplace or install step, at exactly the version the repo pins. The skills run the factory's commands as `factory …`; the plugin's own `bin/factory` finds your `scripts/factory.sh` (or `node_modules/.bin/factory`) for that.
+
+```sh
+scripts/factory.sh skills           # after you move the pin: refresh .claude/skills/factory/, then commit it
+scripts/factory.sh skills --check   # does the copy match the pinned factory? (`factory validate` fails while it doesn't)
+```
+
+Running it again changes nothing when the copy is current. For a repo the factory doesn't run on, add the plugin from this repo's marketplace instead: `/plugin install factory --marketplace GuilhermeCampano/factory`.
+
 ## Status
 
 Every planned feature is built and tested with a fake Agent SDK and a fake `gh`: idea to merge, deploy with rollback, the release watcher, retros, the Projects mirror. Next is proving it with real agents on factory-playground, then v1.0 ([TRY](https://github.com/GuilhermeCampano/factory/issues/81)), then Saolora moves onto it. [What's built and what's proven, stage by stage →](docs/scope.md)

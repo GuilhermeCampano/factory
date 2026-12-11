@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import type { Config } from './types.js';
 import { configProblems } from './settings.js';
 import { LOCAL_FILE, localKeysWarning, localProblems, mergeConfig } from './localconfig.js';
+import { SKILLS_DIR, driftMessage, installSkills, skillsDrift } from './skills.js';
 
 export const exec = promisify(execFile);
 // The package root: agents/, plugin/ and public/ sit beside dist/, where this file is compiled to.
@@ -21,7 +22,7 @@ export const sh = async (cmd: string, args: string[], cwd = ROOT): Promise<strin
 export const readJson = <T>(f: string, fallback: T): T =>
   fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')) as T) : fallback;
 
-// ---------- first run: factory.json, .gitignore ----------
+// ---------- first run: factory.json, .gitignore, the skills ----------
 export async function setUp() {
   const file = path.join(ROOT, 'factory.json');
   if (!fs.existsSync(file)) {
@@ -61,6 +62,15 @@ export async function setUp() {
       fs.appendFileSync(ignore, add);
       text += add;
     }
+  // The factory's skills for a person's own Claude Code session: copied on the first run, never rewritten behind the
+  // owner's back after that (a pin bump updates them with `factory skills`, and `factory validate` says when).
+  if (!fs.existsSync(path.join(ROOT, SKILLS_DIR))) {
+    installSkills(ROOT);
+    console.log(`Copied the factory's skills to ${SKILLS_DIR}/ (/factory:idea, /factory:status, ...): commit it.`);
+  } else {
+    const drift = skillsDrift(ROOT);
+    if (drift) console.warn(driftMessage(drift));
+  }
 }
 await setUp();
 

@@ -8,6 +8,7 @@
 //        factory format <kind>   prints an artifact's format (docs/format/<kind>.md), for the idea skills
 //        factory ready <slug>   checks an epic is ready for its hand-off (every requirement has a story, ...)
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
+//        factory skills [--check]   copies the factory's skills into .claude/skills/factory, for /factory:idea, /factory:status, ... in Claude Code
 //        factory settings --move   moves this machine's settings (crew, budgets, cards in flight) from factory.json to factory.local.json
 //        factory retro <slug> [--json]   what an epic's retro reads: its specs, review logs, evidence and deferred work
 //        factory actions [--json]   the action items every retro left, with their issues
@@ -109,6 +110,14 @@ if (process.argv[2] === 'ready') {
 if (process.argv[2] === 'migrate') {
   const { migrate } = await import('./migrate.js');
   const r = migrate(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (process.argv[2] === 'skills') {
+  const { skillsCli } = await import('./skills.js');
+  const r = skillsCli(process.argv.slice(3), process.cwd());
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
   process.exit(r.code);
