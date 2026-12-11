@@ -734,3 +734,67 @@ test('the help line keeps its height while it is blank between two sentences', a
     f.close();
   }
 });
+
+test('the header lights the page you are on, Epics back to Board too, and its hover pill never sits under it', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'phone', 'the phone uses the tab bar');
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    const lit = () => page.locator('.menu a[aria-current]');
+    await page.locator('.menu a[data-nav="epics"]').click();
+    await expect(lit()).toHaveAttribute('data-nav', 'epics');
+    await page.locator('.menu a[data-nav="board"]').click();
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(lit()).toHaveAttribute('data-nav', 'board');
+    // The pointer is still on Board, now the page you are on: no faint second pill under the ink one.
+    await expect(page.locator('.menu .navhov')).toHaveCSS('opacity', '0');
+  } finally {
+    f.close();
+  }
+});
+
+test('a click on empty space puts the cursor away, and an arrow key brings it back', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'a phone draws no cursor');
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    await page.locator('#nav-c2').click();
+    await expect(page.locator('#side')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#side')).toBeHidden();
+    await expect(page.locator('.row.on a')).toHaveAttribute('id', 'nav-c2');
+    // The empty space at the foot of a station is nothing to click on.
+    const cols = await page.locator('#cols').boundingBox();
+    await page.mouse.click(cols.x + cols.width - 40, cols.y + cols.height - 40);
+    await expect(page.locator('.row.on')).toHaveCount(0);
+    // A live update draws the board again: the cursor stays away.
+    await page.evaluate(() => globalThis.dispatchEvent(new Event('resize')));
+    await expect(page.locator('.row.on')).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.row.on')).toHaveCount(1);
+  } finally {
+    f.close();
+  }
+});
+
+test('the side menu scrolls in a square box: its slant stays on the still edge', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'the phone side menu has no slant');
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    await page.locator('#nav-c1').click();
+    const body = page.locator('#side .sbody');
+    await expect(body).toBeVisible();
+    // Nothing that scrolls reaches the slant: the scroll box starts right of the slant's widest point (102px).
+    const { left, inner } = await body.evaluate((el) => ({
+      left: el.getBoundingClientRect().left,
+      inner: el.closest('.sidein').getBoundingClientRect().left,
+    }));
+    expect(left - inner).toBeGreaterThanOrEqual(102);
+    await expect(body).toHaveCSS('overflow-y', 'auto');
+  } finally {
+    f.close();
+  }
+});
