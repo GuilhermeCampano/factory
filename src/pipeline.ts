@@ -11,7 +11,7 @@ import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidenc
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
-import { evidenceRecord } from './evidence.js';
+import { evidenceRecord, otherShots, shotless } from './evidence.js';
 import { checkText } from './format.js';
 import { missingFromSpec, readItems } from './deferred.js';
 import {
@@ -297,15 +297,19 @@ function writeStaticPage(c: Card, record: Record<string, unknown>, dir = evidenc
       webp: 'image/webp',
     };
     const shots: Record<string, string> = {};
-    for (const k of (record.cases ?? []) as { shots?: string[] }[])
-      for (const f of k.shots ?? []) {
-        const t = type[(f.split('.').pop() ?? '').toLowerCase()];
-        const file = path.join(dir, f);
-        if (t && f === path.basename(f) && fs.existsSync(file))
-          shots[f] = `data:${t};base64,${fs.readFileSync(file).toString('base64')}`;
-      }
+    const cases = (record.cases ?? []) as { shots?: string[] }[];
+    const others = otherShots(fs.readdirSync(dir), cases);
+    for (const f of [...cases.flatMap((k) => k.shots ?? []), ...others]) {
+      const t = type[(f.split('.').pop() ?? '').toLowerCase()];
+      const file = path.join(dir, f);
+      if (t && f === path.basename(f) && fs.existsSync(file))
+        shots[f] = `data:${t};base64,${fs.readFileSync(file).toString('base64')}`;
+    }
     const template = fs.readFileSync(path.join(HERE, 'public', 'evidence.html'), 'utf8');
-    fs.writeFileSync(path.join(dir, 'index.html'), staticPage(template, record, shots));
+    fs.writeFileSync(
+      path.join(dir, 'index.html'),
+      staticPage(template, others.length ? { ...record, otherShots: others } : record, shots),
+    );
   } catch (e) {
     emit(c.number, { kind: 'progress', text: `could not write the static evidence page: ${errText(e)}` });
   }
@@ -398,6 +402,19 @@ async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise
           { resume: c.sessions.verifier, capUsd: o.capUsd },
         )) || r
       );
+    // A case checked by screenshot that names none is weak proof: asked once to take it (or fail the case).
+    const missing = r ? shotless(r.cases as Parameters<typeof shotless>[0]) : [];
+    if (r && missing.length) {
+      emit(c.number, { kind: 'progress', text: `asked the verifier for the screenshots of ${missing.join(', ')}` });
+      return (
+        (await runAgent(
+          c,
+          'verifier',
+          `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} checked by \`screenshot\` and passed, but ${missing.length === 1 ? 'names' : 'name'} no \`shots\`. Take each screenshot now (the dev stack is still up), add its file name to the case's \`shots\`, and send the whole answer again. A case you cannot show fails, with the reason in \`proof\`.`,
+          { resume: c.sessions.verifier, capUsd: o.capUsd },
+        )) || r
+      );
+    }
     return r;
   } finally {
     if (started.stack) {
