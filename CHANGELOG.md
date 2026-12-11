@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Added
 
+- `/factory:status`: a skimmable report of every card by phase (Plan, Build, Review, Verify, Merge, Done today, the next three in the Inbox) that opens with what needs the owner: decisions, approvals, merges, deploys and infra applies. It reads the running board's API, or GitHub when the board is off and then says it is the last known state.
 - A card offers each agent's session to take over in Claude Code. Its Session tab lists every agent with a session on the card (Planner, Builder, Reviewer, Verifier) with **Copy command**, which copies `cd <worktree> && claude --resume <session>` (quoted for the shell). The row waits while that agent works on the card, and says so, and once the worktree is gone after the merge. Before, only the last agent's command showed, and only while it had one.
 
 ### Changed
