@@ -15,6 +15,7 @@ stateDiagram-v2
     review --> review: blockers fixed
     verify --> review: verify failed, fix pushed
     verify --> handoff: every case passed
+    handoff --> review: `factory validate` failed on the branch: fix pushed
   }
   plan --> build: plan ready, or the owner approved it
   handoff --> merge: PR marked ready for the owner
@@ -45,6 +46,7 @@ it is not a transition. Fix rounds are capped by `maxFixRounds` in factory.json.
 | verify | review | verify failed, fix pushed |
 | verify | handoff | every case passed |
 | handoff | merge | PR marked ready for the owner |
+| handoff | review | `factory validate` failed on the branch: fix pushed |
 | merge | done | the owner merged the PR |
 | plan | split | the owner approved a split: one issue per slice |
 | build | done | the owner merged the PR early |

@@ -179,3 +179,16 @@ test('factory --help prints the usage and touches nothing', () => {
   }
   assert.deepEqual(fs.readdirSync(root), []);
 });
+
+test("with no path, files git ignores are left out: a run's own .factory/evidence is not the repo's", () => {
+  const files = good();
+  files['.factory/evidence/22/evidence.json'] = '{"not": "evidence"}\n';
+  files['.gitignore'] = '.factory/\n';
+  const root = repo(files);
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+  const r = run(root);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.err, 'factory validate: 5 files, all right');
+  // Named, it is still checked.
+  assert.equal(run(root, ['.factory/evidence/22']).code, 1);
+});

@@ -18,6 +18,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'verify', to: 'review', when: 'verify failed, fix pushed' },
   { from: 'verify', to: 'handoff', when: 'every case passed' },
   { from: 'handoff', to: 'merge', when: 'PR marked ready for the owner' },
+  { from: 'handoff', to: 'review', when: '`factory validate` failed on the branch: fix pushed' },
   { from: 'merge', to: 'done', when: 'the owner merged the PR' },
   { from: 'plan', to: 'split', when: 'the owner approved a split: one issue per slice' },
   // The owner can merge the PR at any time; the card follows.

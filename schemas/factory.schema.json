@@ -448,6 +448,11 @@
               }
             }
           }
+        },
+        "ci": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The CI workflow (file or id, with workflow_dispatch) the factory starts on the branch when a hand-off workflow committed to a PR that is already marked ready: a commit pushed with GITHUB_TOKEN starts no pull_request run, so the required checks would never run on the new head"
         }
       },
       "description": "GitHub Actions workflows the factory runs on the branch before hand-off, each when the change touches its paths"

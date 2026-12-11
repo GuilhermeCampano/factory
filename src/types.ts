@@ -36,7 +36,7 @@ export interface Config {
   /** OPS-04: the release watcher's windows and sources (src/watch.ts). */
   watch?: unknown;
   /** What runs on the branch before the PR is handed over (src/workflows.ts). */
-  handoff?: { workflows?: HandoffWorkflow[] };
+  handoff?: { workflows?: HandoffWorkflow[]; ci?: string };
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;

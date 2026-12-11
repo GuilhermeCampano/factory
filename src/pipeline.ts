@@ -37,7 +37,10 @@ import { applies, checksOf, describe, forChange } from './checks.js';
 import { describeStack, isStack, startStack, type DevServer, type Running } from './devstack.js';
 import { agentEnv } from './limits.js';
 import { runWorkflow } from './workflows.js';
-import { describeResults, workflowsFor } from './handoffs.js';
+import { describeResults, workflowsFor, type WorkflowResult } from './handoffs.js';
+import { migrateSpec } from './migrate.js';
+import { kindFromPath, productPaths, validateFiles } from './validate.js';
+import { readFrontmatter } from './format.js';
 import {
   MAX_RESPECS,
   respecNote,
@@ -180,20 +183,72 @@ export async function fix(c: Card, items: string[]): Promise<void> {
 }
 
 /** What `factory validate` finds wrong with the card's spec, one `file:line: rule: message` per line; '' if it is right. */
-export function specProblems(c: Card): string {
+export function specProblems(c: Card, own: Set<string> = new Set()): string {
   const f = path.join(c.worktree, specPath(c));
   if (!fs.existsSync(f)) return `${specPath(c)}: the spec is missing: write it and commit it`;
   const text = fs.readFileSync(f, 'utf8');
   const problems = checkText(text, { kind: 'spec' }).problems;
   // An open deferred item whose file the code map names must be listed: taken in, or left with a reason.
   const mapLine = text.split('\n').findIndex((l) => l.trim() === '## Code map') + 1 || 1;
-  for (const i of missingFromSpec(text, readItems(c.worktree)))
+  for (const i of missingFromSpec(
+    text,
+    readItems(c.worktree).filter((i) => !own.has(i.file)),
+  ))
     problems.push({
       line: mapLine,
       rule: 'format/deferred-items',
       message: `${i.id} (${i.where}) is open and the code map names its file: list it under ## Deferred items, taken in or left with why`,
     });
   return problems.map((p) => `${specPath(c)}:${p.line}: ${p.rule}: ${p.message}`).join('\n');
+}
+
+/**
+ * A spec from before v1 on a card that was in flight when the factory moved to v1 (a resumed card): carried up to
+ * factory/spec@1 in its worktree and committed, so the hand-off's bookkeeping and the repo's `factory validate` read it.
+ */
+export async function carryOldSpec(c: Card): Promise<boolean> {
+  const rel = specPath(c);
+  const f = path.join(c.worktree, rel);
+  if (!fs.existsSync(f)) return false;
+  const text = fs.readFileSync(f, 'utf8');
+  if (readFrontmatter(text).data) return false;
+  const base = await sh('git', ['merge-base', `origin/${cfg.base}`, 'HEAD'], c.worktree).catch(() => '');
+  const baseline = base.trim().slice(0, 7) || '0000000';
+  const next = migrateSpec(text, {
+    file: rel,
+    baseline,
+    status: 'verifying',
+    today: new Date().toISOString().slice(0, 10),
+  });
+  if (next == null) return false;
+  fs.writeFileSync(f, next);
+  await sh('git', ['add', '--', rel], c.worktree);
+  await sh(
+    'git',
+    ['commit', '--no-verify', '-q', '-m', 'docs(spec): carry the spec up to factory/spec@1', '--', rel],
+    c.worktree,
+  );
+  emit(c.number, { kind: 'progress', text: `carried ${rel} up to factory/spec@1` });
+  return true;
+}
+
+/**
+ * What `factory validate` would find wrong on the branch before it is handed over: the spec, and every other factory
+ * artifact the branch adds or changes (a deferred-work item, an epic). One `file:line: rule: message` per problem.
+ * The repo's CI runs the same check, so a PR marked ready never fails it.
+ */
+export async function handoffProblems(c: Card): Promise<string[]> {
+  const changed = await changedFiles(c);
+  // Items the branch adds are this card's own review findings, logged after its plan: the spec need not list them.
+  const spec = specProblems(c, new Set(changed));
+  const product = productPaths(c.worktree);
+  const others = changed.filter(
+    (f) => f !== specPath(c) && kindFromPath(f, product) && fs.existsSync(path.join(c.worktree, f)),
+  );
+  const found = validateFiles(c.worktree, others).flatMap((r) =>
+    r.problems.map((p) => `${r.file}:${p.line}: ${p.rule}: ${p.message}`),
+  );
+  return [...(spec ? spec.split('\n') : []), ...found];
 }
 
 // The repo's truth for the Planner, from `context` in factory.json, as it stands in the card's worktree.
@@ -749,6 +804,24 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     return stop(c, 'journey failed', journeyQuestions(j.failing), 'journey');
   },
   async handoff(c) {
+    // A resumed card may carry a spec from before v1; then nothing is handed over that `factory validate` rejects.
+    await carryOldSpec(c);
+    const invalid = await handoffProblems(c);
+    if (invalid.length) {
+      const findings = numbered(
+        invalid.map((text) => ({ bucket: 'blocker', text: `factory validate: ${text}` })),
+        'F',
+      );
+      openRound(c, ['factory validate'], findings);
+      record(
+        'factory',
+        `Sent it back: ${plural(invalid.length, 'problem')} \`factory validate\` finds on the branch.`,
+        {
+          card: c.number,
+        },
+      );
+      return fix(c, toFix(findings));
+    }
     await recordRunResult(c);
     // Hand-off workflows (factory.json `handoff.workflows`) run on the branch first; one that fails stops the card.
     // "retry" runs the ones not passed yet again; "skip" hands over without them.
@@ -776,6 +849,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       }
     const ran = c.handoffRuns ?? [];
     const pr = String(c.pr);
+    await rerunCi(c, ran);
     // The Builder should have written `Closes #<n>`; without it the merge would leave the issue open.
     const body = withCloses(
       (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, ''),
@@ -808,6 +882,33 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     move(c, 'merge');
   },
 };
+
+/**
+ * A hand-off workflow that commits (refreshed screenshots, baselines) pushes with GITHUB_TOKEN, and GitHub starts no
+ * pull_request run for that push, so the required checks never run on the PR's new head. Marking a draft ready starts
+ * them (when the repo's CI listens to `ready_for_review`); a PR already ready, after a CI fix round, needs `handoff.ci`
+ * started on the branch instead.
+ */
+async function rerunCi(c: Card, ran: WorkflowResult[]) {
+  const workflow = cfg.handoff?.ci;
+  if (!workflow || !ran.some((r) => r.files.length)) return;
+  const draft = (
+    await gh('pr', 'view', String(c.pr), ...repo, '--json', 'isDraft', '-q', '.isDraft').catch(() => 'true')
+  ).trim();
+  if (draft === 'true') return;
+  await gh(
+    'api',
+    '--method',
+    'POST',
+    `repos/${cfg.repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
+    '-f',
+    `ref=${c.branch}`,
+  );
+  emit(c.number, {
+    kind: 'progress',
+    text: `started ${workflow} on ${c.branch}: the hand-off workflow's commit starts no CI`,
+  });
+}
 
 /** What finishing a station means, in the words the Activity page uses. */
 function stageActivity(c: Card, was: Stage) {
