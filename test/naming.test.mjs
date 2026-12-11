@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { DEFAULT_BRANCH, branchName, branchType, templateProblem } from '../dist/naming.js';
+import { DEFAULT_BRANCH, branchName, branchType, changeName, templateProblem } from '../dist/naming.js';
 import { configProblems } from '../dist/settings.js';
 import { factory } from './fakes/factory.mjs';
 
@@ -26,8 +26,17 @@ test('Saolora’s template: type, story code and slug', () => {
     branchName(SAOLORA, { n: 9, title: 'CI cache: 2× faster!', code: '', labels: ['type:chore'] }),
     'task/issue-9-ci-cache-2-faster',
   );
-  assert.equal(branchName(DEFAULT_BRANCH, story), 'feature/issue-12-payout-list');
+  assert.equal(branchName(DEFAULT_BRANCH, story), 'feature/pay-01-payout-list');
+  assert.equal(branchName(DEFAULT_BRANCH, { ...story, code: '' }), 'feature/issue-12-payout-list');
   assert.equal(branchName('{type}/{n}', { ...story, title: '' }), 'feature/12');
+});
+
+test('the change name leads with the story code, or issue-<n> without one', () => {
+  // Saolora's AIS-01 got docs/specs/issue-452-….md: the spec now reads as the story it is.
+  assert.equal(changeName(452, 'Sentence in lookup', 'AIS-01'), 'ais-01-sentence-in-lookup');
+  assert.equal(changeName(9, 'CI cache: 2× faster!'), 'issue-9-ci-cache-2-faster');
+  assert.equal(changeName(9, '', ''), 'issue-9');
+  assert.equal(changeName(9, 'x', 'A_B'), 'a-b-x');
 });
 
 test('names stay ones git accepts', () => {
@@ -40,7 +49,7 @@ test('a template must name each card apart and use known placeholders', () => {
   assert.equal(templateProblem(SAOLORA), '');
   assert.match(templateProblem('{type}/{slug}'), /use \{n\}, \{code\} or \{change\}/);
   assert.match(templateProblem('{type}/{story}-{n}'), /Unknown placeholder \{story\}/);
-  assert.equal(branchName('{type}/{slug}', story), 'feature/issue-12-payout-list', 'a bad template falls back');
+  assert.equal(branchName('{type}/{slug}', story), 'feature/pay-01-payout-list', 'a bad template falls back');
   assert.deepEqual(configProblems({ repo: 'me/app', branch: SAOLORA }), []);
   assert.match(configProblems({ repo: 'me/app', branch: '{type}/{slug}' })[0], /branch: Name each card apart/);
 });
