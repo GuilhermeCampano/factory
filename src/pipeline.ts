@@ -128,14 +128,26 @@ export function codeMapPaths(c: Card): string[] {
 }
 
 /** Scoped setup commands for these files that have not run in the worktree yet (an API install once the API changes). */
-export async function scopedSetup(c: Card, files: string[]) {
+export async function scopedSetup(c: Card, files: string[], { all = false } = {}) {
   for (const s of checksOf(cfg.setup)) {
-    if (!s.paths.length || !applies(s, files) || (c.setupRan ?? []).includes(s.run)) continue;
-    emit(c.number, { kind: 'progress', text: `setup for ${s.paths.join(', ')}: ${s.run}` });
+    if (!s.paths.length || (!all && !applies(s, files)) || (c.setupRan ?? []).includes(s.run)) continue;
+    emit(c.number, {
+      kind: 'progress',
+      text: `setup for ${all ? 'the dev stack' : s.paths.join(', ')}: ${s.run}`,
+    });
     await sh('sh', ['-c', s.run], c.worktree);
     c.setupRan = [...(c.setupRan ?? []), s.run];
     save();
   }
+}
+
+/**
+ * Every setup command the dev stack needs, before it starts: all of them that have not run in the worktree yet, scoped
+ * or not. The stack starts every service whatever the change touches, so a web-only story still runs the API, and
+ * the API's install (scoped to its paths) must have run (Saolora: "Failed to spawn: uvicorn").
+ */
+async function stackSetup(c: Card) {
+  await scopedSetup(c, [], { all: true });
 }
 
 /** The verify commands for an agent working on what the branch changes now: only those its paths call for. */
@@ -352,6 +364,7 @@ async function devFor(
     };
   emit(c.number, { kind: 'progress', text: 'starting the dev stack' });
   try {
+    await stackSetup(c);
     const stack = await startStack(server, c.worktree, env);
     return { stack, dev: describeStack(stack) };
   } catch (e) {
