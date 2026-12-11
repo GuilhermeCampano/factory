@@ -69,3 +69,9 @@ export function ciProblems(pr: GhPr, required: string[] | undefined, base: strin
 
 /** The key that says this head's problems were sent back already, so one failing head starts one fix round. */
 export const ciKey = (pr: GhPr, problems: string[]) => `${pr.head ?? ''}:${problems.join('|')}`;
+
+/** How often a PR waiting in Merge is read (FACTORY_MERGE_POLL_MS in tests). */
+export const mergePollMs = () => Number(process.env.FACTORY_MERGE_POLL_MS) || 15_000;
+/** Whether a card waits for its PR to be merged: in Merge with a PR, and no stop or pause holding it. */
+export const awaitingMerge = (cards: { stage: string; pr?: number | null; waiting?: unknown; paused?: boolean }[]) =>
+  cards.some((c) => c.stage === 'merge' && !!c.pr && !c.waiting && !c.paused);

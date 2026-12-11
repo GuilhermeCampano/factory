@@ -1,6 +1,7 @@
 // Starts the factory on the repo config.ts set up: labels, the first read of the issues, the loop and the board.
 import { ensureLabels } from './github.js';
 import { onTick, read, tick } from './loop.js';
+import { awaitingMerge, mergePollMs } from './cifix.js';
 import { mirrorBoard, mirrorCards } from './projects.js';
 import { boardView } from './views.js';
 import { drive } from './pipeline.js';
@@ -15,6 +16,11 @@ export async function start() {
   onTick(() => void mirrorBoard(mirrorCards(boardView().cards)));
   await read();
   setInterval(() => void tick(), 60_000);
+  // A handed-over PR is read every 15 s while it waits, so a merge on GitHub shows as Done within seconds rather than
+  // at the next minute's read. Nothing waits in Merge: no extra reads.
+  setInterval(() => {
+    if (awaitingMerge(Object.values(state.cards))) void tick();
+  }, mergePollMs());
   serve();
   startWatcher(); // OPS-04: releases are read again at each window, Auto on or off
   // After a restart: a stop whose comment or label may not have reached GitHub is posted (once), and a card whose agent

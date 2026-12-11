@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Fixed
 
+- A PR merged on GitHub shows as Done within seconds. The factory read GitHub once a minute, so a merged card sat in Merge for up to two minutes (factory-playground). While a card waits in Merge, it now reads every 15 s; with nothing in Merge, there are no extra reads.
 - Board: a card the Planner split into smaller stories shows in Done as **Split**, not Merged (AIS-06 in the Saolora run). Its side panel says which issues it was split into and offers no Continue, and an epic no longer counts a split story as merged or as one still to merge. The Done column reads "Merged or split". The demo has a split card.
 - The dev stack gets every setup it needs before it starts. A `setup` entry scoped to paths ran only when the change touched them, yet the stack starts every service: a web-only Saolora story never ran the API's `uv sync`, and Verify stopped on "Failed to spawn: uvicorn". Now every setup command not yet run in the worktree runs before the stack starts, and one that fails stops the card on "dev stack did not start" with its error.
 - Evidence screenshots no longer go missing. AIS-01's second round proved its cases through e2e and named no `shots`, so the page showed none of the 35 screenshots in its folder. The evidence page (and its static copy) now shows the folder's pictures that no case names under "Other screenshots", and a case checked by `screenshot` that passes without naming one is sent back to the Verifier once to take it, or fail it.
