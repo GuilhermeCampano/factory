@@ -73,6 +73,23 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 - **Keys:** arrow keys move one cursor over the crew, your turn and the cards, Enter opens, Esc closes. The bar at the bottom says what the cursor is on. Light and dark themes switch from the header.
 - **Notifications:** turn them on once. You get a desktop notification whenever something lands on your desk. Install the board as an app from the browser's address bar for its own window and Dock icon.
 
+## From the terminal
+
+Everything you do on a card has a command, so you can work without the board's page. `factory` serves the board and runs the crew; leave it running in one terminal (or `factory > .factory/factory.log 2>&1 &`), and from another, in the same repo:
+
+```sh
+factory status                  # what needs you first (each stop with its questions), then every column; --json for a script
+factory auto on                 # Auto takes cards from the Inbox; `factory auto off`, or `factory auto` to read it
+factory run 12                  # start #12 from the Inbox, or carry a paused card on
+factory answer 12 "1a 2b"       # answer a stop: questions by number and letter, "approve" a plan, "a" or "b" on a split
+factory say 12 "use the helper in src/lib" [--interrupt]   # message the agent on the card
+factory stop 12                 # pause it; its work is kept
+factory deploy                  # every target and environment, and what each would ship
+factory deploy api production   # what ships (cards, migrations), then "Deploy this? [y/N]", then each step to the end
+```
+
+They call the running factory's local API, the one the page uses, at `port` (or `FACTORY_PORT`), so they need it running and change nothing it wouldn't. A deploy still waits for your yes: it shows what ships and asks, and without a terminal to ask on it refuses unless you add `--yes`. Merging stays on GitHub (`gh pr merge <pr>`), as on the board; the card moves to Done within seconds. A stop can also be answered by a comment on its issue from one of `owners`, and `/factory:status` in Claude Code gives the same report as `factory status`, grouped by phase. What still needs the page: Settings (edit `factory.json` and `factory.local.json` instead), the deploy target editor (edit `deploy.targets`), the evidence page and screenshots, the epic pages, rollback and live runs.
+
 ## The pipeline
 
 Every move between stations is in one transition table; [docs/pipeline.md](pipeline.md) shows it as a diagram.
