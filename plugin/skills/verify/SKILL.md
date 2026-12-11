@@ -33,7 +33,25 @@ Run every verify command once. A failing command is a failing case of its own.
 
 ## 3. The screens, the wire and the data
 
-If the change touches the UI and there is a dev server or a dev stack, check it in the browser:
+A passing test name is not enough proof on its own for a case about an API route or a data write: show the exchange
+and the store too. Do this whether or not the change touches the UI.
+
+**API and data cases, every change.** For each case about a route (a status, a refusal, a header, a body) or about a
+write (or a refused write), call the route for real and record the `wire`, and the `data` for a write:
+
+- When the factory started the dev stack, call its API service with `curl` on the port it lists. Otherwise use the
+  framework's in-process test client from a short script (FastAPI's `TestClient`, a `fetch` against the handler), on
+  the fake providers the project's dev setup uses. Never a paid or live provider, never the owner's ports.
+- Keep the server's own log lines for the exchange when they prove something the answer doesn't show (the rule that
+  fired, the count it metered, the provider it chose), from the dev stack's log or the test client's captured log,
+  under the case's `wire` after the answer. Read the local store for `data` (the in-memory or local database the dev
+  stack uses). Never production logs, a cloud account or real user data: a verify run proves the branch, and the
+  watcher reads production after a deploy.
+- A case you cannot call (a provider outage, a timeout, a race) keeps its test as proof, and says in `proof` why the
+  wire is missing. An API or data case with neither `wire` nor that reason is weak proof: mark it `fail` with
+  "no wire".
+
+**The screens, UI changes.** If the change touches the UI and there is a dev server or a dev stack, check it in the browser:
 
 1. When your message says the factory started the dev stack, use the ports and URLs it lists, and never start, stop or
    restart it: the factory stops it when you answer. Otherwise start the dev server with the Bash tool's background option, never with `&` or `nohup`, and wait until it answers. Never use the ports the owner's own checkout serves on: pass another port if the command allows it.
@@ -62,7 +80,7 @@ row items#42         version 2 → 3   title "Old" → "Renamed"
 row items#42         unchanged by the 409
 ```
 
-**The code.** Find the few places in the change that decide the outcomes the cases prove: the rule that refuses, the function that counts, the handler that maps a result to a status. Keep each as a short excerpt with its file and one line on which cases it decides. Three to five is enough; this is the code a reviewer would want next to the proof, not the whole diff.
+**The code.** Find the few places in the change that decide the outcomes the cases prove: the rule that refuses, the function that counts, the handler that maps a result to a status. Keep each as a short excerpt with its file and one line on which cases it decides. Three to five is enough; this is the code a reviewer would want next to the proof, not the whole diff. The `snippet` is the code itself, 3 to 15 lines copied from the change as they stand (`path:line` in `file`), never a sentence about it: the sentence goes in `why`.
 
 ## 4. Record
 
