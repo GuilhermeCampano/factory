@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { errText, type Answer, type Card, type Stage } from './types.js';
 import { auto, broadcast, card, emit, live, save, state } from './state.js';
-import { HERE, ROOT, cfg, sh } from './config.js';
+import { HERE, ROOT, cfg, reloadHandoff, sh } from './config.js';
 import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
 import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
@@ -37,7 +37,7 @@ import { applies, checksOf, describe, forChange } from './checks.js';
 import { describeStack, isStack, startStack, type DevServer, type Running } from './devstack.js';
 import { agentEnv } from './limits.js';
 import { runWorkflow } from './workflows.js';
-import { describeResults, workflowsFor, type WorkflowResult } from './handoffs.js';
+import { ciStart, describeResults, listensToReady, workflowsFor, type WorkflowResult } from './handoffs.js';
 import { migrateSpec } from './migrate.js';
 import { kindFromPath, productPaths, validateFiles } from './validate.js';
 import { readFrontmatter } from './format.js';
@@ -866,7 +866,19 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       }
     const ran = c.handoffRuns ?? [];
     const pr = String(c.pr);
-    await rerunCi(c, ran);
+    const start = await howCiStarts(c, ran);
+    if (start === 'missing' && !skip) {
+      record('factory', 'A hand-off workflow committed, and nothing would start CI on that commit.', {
+        card: c.number,
+        kind: 'error',
+      });
+      return stop(c, 'CI would not run on the hand-off commit', [
+        {
+          text: `A hand-off workflow committed to ${c.branch} with GITHUB_TOKEN, and GitHub starts no CI for that commit, so the required checks would never run on the PR's head.\n\nName the CI workflow in factory.json \`handoff.ci\` (it needs \`workflow_dispatch\`), or add \`ready_for_review\` to its \`pull_request\` types, then reply "retry". Or push a commit to the branch yourself and reply "skip".`,
+          options: [],
+        },
+      ]);
+    }
     // The Builder should have written `Closes #<n>`; without it the merge would leave the issue open.
     const body = withCloses(
       (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, ''),
@@ -890,6 +902,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       `${body}\n\n${section}${ran.length ? `\n\n### Hand-off workflows\n\n${describeResults(ran)}` : ''}`,
     );
     await gh('pr', 'ready', pr, ...repo);
+    if (start === 'dispatch') await dispatchCi(c);
     await commentOnce(
       c.number,
       `ready:${pr}:${String(c.fixRounds)}`,
@@ -901,18 +914,42 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
 };
 
 /**
- * A hand-off workflow that commits (refreshed screenshots, baselines) pushes with GITHUB_TOKEN, and GitHub starts no
- * pull_request run for that push, so the required checks never run on the PR's new head. Marking a draft ready starts
- * them (when the repo's CI listens to `ready_for_review`); a PR already ready, after a CI fix round, needs `handoff.ci`
- * started on the branch instead.
+ * How CI will run on the PR's head after the hand-off workflows (src/handoffs.ts `ciStart`). A workflow that commits
+ * pushes with GITHUB_TOKEN, and GitHub starts no `pull_request` run for that push. A draft whose CI listens to
+ * `ready_for_review` gets its run when it is marked ready; otherwise `handoff.ci` is started on the branch.
  */
-async function rerunCi(c: Card, ran: WorkflowResult[]) {
-  const workflow = cfg.handoff?.ci;
-  if (!workflow || !ran.some((r) => r.files.length)) return;
-  const draft = (
-    await gh('pr', 'view', String(c.pr), ...repo, '--json', 'isDraft', '-q', '.isDraft').catch(() => 'true')
-  ).trim();
-  if (draft === 'true') return;
+async function howCiStarts(c: Card, ran: WorkflowResult[]) {
+  reloadHandoff();
+  const ci = cfg.handoff?.ci;
+  const committed = ran.some((r) => r.files.length);
+  if (!committed) return 'none';
+  const draft =
+    (
+      await gh('pr', 'view', String(c.pr), ...repo, '--json', 'isDraft', '-q', '.isDraft').catch(() => 'false')
+    ).trim() === 'true';
+  return ciStart({ committed, draft, ci, readyListens: ciListensToReady(c, ci) });
+}
+
+/** Whether the CI workflow (`handoff.ci`, or any workflow when unset) in the card's worktree listens to ready_for_review. */
+function ciListensToReady(c: Card, ci: string | undefined) {
+  const dir = path.join(c.worktree, '.github', 'workflows');
+  let files: string[];
+  try {
+    files = ci ? [ci] : fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  } catch {
+    return false;
+  }
+  return files.some((f) => {
+    try {
+      return listensToReady(fs.readFileSync(path.join(dir, f), 'utf8'));
+    } catch {
+      return false;
+    }
+  });
+}
+
+async function dispatchCi(c: Card) {
+  const workflow = cfg.handoff?.ci ?? '';
   await gh(
     'api',
     '--method',

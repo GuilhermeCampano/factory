@@ -90,6 +90,11 @@ export function reloadBudgets() {
   cfg.dailyBudgetUsd = f.dailyBudgetUsd ?? null;
   cfg.cardBudgetUsd = f.cardBudgetUsd ?? null;
 }
+/** Reads `handoff` again from factory.json, so `handoff.ci` added while a card waits counts on "retry". */
+export function reloadHandoff() {
+  const f = readJson<Partial<Config>>(path.join(ROOT, 'factory.json'), {});
+  cfg.handoff = f.handoff;
+}
 // Only these people can answer a stop from GitHub; anyone can comment on a public issue.
 if (!cfg.owners.length) cfg.owners = [cfg.repo.split('/')[0] ?? ''].filter(Boolean);
 if (process.env.FACTORY_PORT) cfg.port = Number(process.env.FACTORY_PORT);
