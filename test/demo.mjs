@@ -30,11 +30,8 @@ let webLive = '';
 const vsrv = http.createServer((q, r) => r.end(JSON.stringify({ sha: webLive })));
 await new Promise((ok) => vsrv.listen(0, '127.0.0.1', ok));
 vsrv.unref();
-// This machine's settings, gitignored: the budget and the crew's choices (src/localconfig.ts).
-fs.writeFileSync(
-  path.join(proj, 'factory.local.json'),
-  JSON.stringify({ dailyBudgetUsd: 30, maxInFlight: 2, crew: { builder: { model: 'sonnet', limit: 2 } } }),
-);
+// This machine's settings, gitignored: the budget and cards in flight (src/localconfig.ts).
+fs.writeFileSync(path.join(proj, 'factory.local.json'), JSON.stringify({ dailyBudgetUsd: 30, maxInFlight: 2 }));
 fs.writeFileSync(
   path.join(proj, 'factory.json'),
   JSON.stringify({
