@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# `factory` for the skills (`factory format`, `factory validate`, ...): Claude Code puts a plugin's bin/ on the Bash
+# tool's PATH, after the user's own entries, so a `factory` already installed wins. This one runs, in order:
+#   $FACTORY_BIN (a dist/server.js), the factory package this plugin ships in (the board's agents),
+#   the repo's scripts/factory.sh (which runs the pinned commit), the repo's node_modules/.bin/factory.
+set -euo pipefail
+plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -n "${FACTORY_BIN:-}" ]]; then exec node "$FACTORY_BIN" "$@"; fi
+if [[ -f "$plugin/../dist/server.js" && -f "$plugin/../package.json" ]]; then exec node "$plugin/../dist/server.js" "$@"; fi
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+if [[ -x "$root/scripts/factory.sh" ]]; then exec "$root/scripts/factory.sh" "$@"; fi
+if [[ -x "$root/node_modules/.bin/factory" ]]; then exec "$root/node_modules/.bin/factory" "$@"; fi
+echo "factory: not installed for $root. Install it (npm install github:GuilhermeCampano/factory) or add scripts/factory.sh that runs the pinned commit, as the factory's README shows." >&2
+exit 127

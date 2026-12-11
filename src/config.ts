@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import type { Config } from './types.js';
 import { configProblems } from './settings.js';
 import { LOCAL_FILE, localKeysWarning, localProblems, mergeConfig } from './localconfig.js';
+import { skillsNote, skillsProblem } from './skills.js';
 
 export const exec = promisify(execFile);
 // The package root: agents/, plugin/ and public/ sit beside dist/, where this file is compiled to.
@@ -61,6 +62,13 @@ export async function setUp() {
       fs.appendFileSync(ignore, add);
       text += add;
     }
+  // The factory's skills for a person's own Claude Code session: `factory skills` wires them; say when they are off.
+  try {
+    const skills = skillsProblem(ROOT) || skillsNote(ROOT);
+    if (skills) console.warn(skills);
+  } catch (e) {
+    console.warn((e as Error).message);
+  }
 }
 await setUp();
 

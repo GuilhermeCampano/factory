@@ -74,6 +74,19 @@ cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the b
 
 The first run writes a `factory.json` for you to check and commit ([every field, with a minimal and a full example](docs/factory-json.md)); this machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
 
+### The factory's skills in your own Claude Code
+
+This repo is a Claude Code plugin marketplace (`software-factory`, the plugin in [`plugin/`](plugin)). In a repo that pins the factory, load its skills at the pinned commit:
+
+```sh
+scripts/factory.sh skills           # .claude/settings.json loads the factory repo at the commit .factory-version pins; commit it
+scripts/factory.sh skills --check   # does it? (`factory validate` fails while the two commits disagree)
+```
+
+That adds the factory repo, at that commit, to `extraKnownMarketplaces` and turns on `factory@software-factory`. Everyone who clones the repo gets `/factory:idea`, `/factory:status` and the rest: Claude Code registers the marketplace once they trust the folder, then `/reload-plugins` (or a new session) loads it, and from then on every session does. When you move the pin, run it again and commit: Claude Code fetches the new commit at its next start. Running it again changes nothing when the settings are right, and it keeps every other setting. The skills run the factory's commands as `factory …`; the plugin's `bin/factory` finds your `scripts/factory.sh` (or `node_modules/.bin/factory`) for that.
+
+Without a pin, add it by hand: `/plugin marketplace add GuilhermeCampano/factory`, then `/plugin install factory@software-factory`. A ref needs Claude Code 2.1.324 or later; Claude Code on the web skips marketplaces a repo lists, because it shows no trust dialog.
+
 ## Status
 
 Every planned feature is built and tested with a fake Agent SDK and a fake `gh`: idea to merge, deploy with rollback, the release watcher, retros, the Projects mirror. Next is proving it with real agents on factory-playground, then v1.0 ([TRY](https://github.com/GuilhermeCampano/factory/issues/81)), then Saolora moves onto it. [What's built and what's proven, stage by stage →](docs/scope.md)

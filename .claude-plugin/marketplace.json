@@ -1,0 +1,12 @@
+{
+  "name": "software-factory",
+  "description": "The software factory's skills, for a repo the factory does not run on yet. A repo that pins the factory gets them from `factory skills` instead.",
+  "owner": { "name": "Guilherme Campano" },
+  "plugins": [
+    {
+      "name": "factory",
+      "source": "./plugin",
+      "description": "The software factory's own skills: plan an idea into an epic, plan, build, review and verify a story, report the board."
+    }
+  ]
+}
