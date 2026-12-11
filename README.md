@@ -76,14 +76,16 @@ The first run writes a `factory.json` for you to check and commit ([every field]
 
 ### The factory's skills in your own Claude Code
 
-The first run also copies the factory's skills into `.claude/skills/factory/`: commit it. Claude Code loads that folder as the `factory` plugin for everyone who clones the repo and trusts its folder, so `/factory:idea`, `/factory:status` and the rest work in a plain `claude` session there, with no `--plugin-dir`, marketplace or install step, at exactly the version the repo pins. The skills run the factory's commands as `factory …`; the plugin's own `bin/factory` finds your `scripts/factory.sh` (or `node_modules/.bin/factory`) for that.
+This repo is a Claude Code plugin marketplace (`software-factory`, the plugin in [`plugin/`](plugin)). In a repo that pins the factory, load its skills at the pinned commit:
 
 ```sh
-scripts/factory.sh skills           # after you move the pin: refresh .claude/skills/factory/, then commit it
-scripts/factory.sh skills --check   # does the copy match the pinned factory? (`factory validate` fails while it doesn't)
+scripts/factory.sh skills           # .claude/settings.json loads the factory repo at the commit .factory-version pins; commit it
+scripts/factory.sh skills --check   # does it? (`factory validate` fails while the two commits disagree)
 ```
 
-Running it again changes nothing when the copy is current. For a repo the factory doesn't run on, add the plugin from this repo's marketplace instead: `/plugin install factory --marketplace GuilhermeCampano/factory`.
+That adds the factory repo, at that commit, to `extraKnownMarketplaces` and turns on `factory@software-factory`. Everyone who clones the repo gets `/factory:idea`, `/factory:status` and the rest: Claude Code registers the marketplace once they trust the folder, then `/reload-plugins` (or a new session) loads it, and from then on every session does. When you move the pin, run it again and commit: Claude Code fetches the new commit at its next start. Running it again changes nothing when the settings are right, and it keeps every other setting. The skills run the factory's commands as `factory …`; the plugin's `bin/factory` finds your `scripts/factory.sh` (or `node_modules/.bin/factory`) for that.
+
+Without a pin, add it by hand: `/plugin marketplace add GuilhermeCampano/factory`, then `/plugin install factory@software-factory`. A ref needs Claude Code 2.1.324 or later; Claude Code on the web skips marketplaces a repo lists, because it shows no trust dialog.
 
 ## Status
 

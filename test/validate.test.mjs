@@ -146,14 +146,14 @@ test('factory.json is checked against its schema, with the line of the field', (
       'm',
     ),
   );
-  assert.equal(r.err.split('\n').at(-1), 'factory validate: 7 files, 2 problems in 1');
+  assert.equal(r.err, 'factory validate: 7 files, 2 problems in 1');
   const gh = run(root, [], { GITHUB_ACTIONS: 'true' });
   assert.match(gh.out, new RegExp(`^::error file=factory\\.json,line=${at('colour')},title=config/schema::`, 'm'));
 });
 
 test('a right factory.json counts as a file checked; one that is not JSON says so', () => {
   const ok = repo({ ...good(), 'factory.json': JSON.stringify({ repo: 'me/app', base: 'main' }) });
-  assert.equal(run(ok).err.split('\n').at(-1), 'factory validate: 7 files, all right');
+  assert.equal(run(ok).err, 'factory validate: 7 files, all right');
   const broken = repo({ 'factory.json': '{ "repo": "me/app", }' });
   const r = run(broken);
   assert.equal(r.code, 1);

@@ -1,23 +1,28 @@
-// `factory skills`: the factory's plugin copied into a repo's .claude/skills/factory/, so a person's own Claude Code
-// session there has /factory:idea, /factory:status and the rest at the pinned version, and `factory validate` keeps
-// the copy in step with the pin.
+// `factory skills`: a repo's .claude/settings.json loads the factory's plugin from the factory repo (a Claude Code
+// marketplace) at the commit the repo pins, so a person's own Claude Code session has /factory:idea, /factory:status
+// and the rest; `factory validate` keeps the two commits in step.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { PLUGIN_DIR, SKILLS_DIR, installSkills, skillsCli, skillsDrift } from '../dist/skills.js';
+import { MARKETPLACE, PLUGIN_ID, installSkills, skillsCli, wireSettings } from '../dist/skills.js';
 
 const factory = path.join(import.meta.dirname, '..');
 const server = path.join(factory, 'dist/server.js');
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'factory-skills-'));
-const tree = (dir) =>
-  fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
-    .sort();
+const PLUGIN_DIR = path.join(factory, 'plugin');
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
+const repo = (files = {}) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-skills-'));
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  }
+  return root;
+};
+const settings = (root) => JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
 const run = (cwd, args, env = {}) => {
   const r = spawnSync(process.execPath, [server, ...args], {
     cwd,
@@ -27,99 +32,98 @@ const run = (cwd, args, env = {}) => {
   return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
 };
 
-test('copies every file of the plugin, with a README, and makes bin/ executable', () => {
-  const root = tmp();
-  assert.equal(installSkills(root), 'installed');
-  const dir = path.join(root, SKILLS_DIR);
-  assert.deepEqual(tree(dir), [...tree(PLUGIN_DIR), 'README.md'].sort());
-  assert.ok(tree(dir).includes(path.join('skills', 'status', 'SKILL.md')));
-  assert.equal(
-    JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin/plugin.json'), 'utf8')).name,
-    'factory',
-    'the skills are /factory:…',
-  );
-  assert.ok(fs.statSync(path.join(dir, 'bin/factory')).mode & 0o111, 'bin/factory is executable');
-  assert.match(fs.readFileSync(path.join(dir, 'README.md'), 'utf8'), /factory skills/);
-  assert.equal(skillsDrift(root), null);
-});
-
-test('is idempotent: a current copy is left alone, files and times untouched', () => {
-  const root = tmp();
-  installSkills(root);
-  const file = path.join(root, SKILLS_DIR, 'skills/idea/SKILL.md');
-  const before = fs.statSync(file).mtimeMs;
-  assert.equal(installSkills(root), 'unchanged');
-  assert.equal(fs.statSync(file).mtimeMs, before);
+test('wires the factory repo, at the pinned commit, as a marketplace and turns its plugin on', () => {
+  const root = repo({ '.factory-version': `${A}\n` });
   const r = skillsCli([], root);
-  assert.equal(r.code, 0);
-  assert.match(r.out[0], /already matches/);
-});
-
-test('replaces an older copy: changed, missing and extra files', () => {
-  const root = tmp();
-  installSkills(root);
-  const dir = path.join(root, SKILLS_DIR);
-  fs.appendFileSync(path.join(dir, 'skills/status/SKILL.md'), '\nold\n');
-  fs.rmSync(path.join(dir, 'skills/review/reviewers/blind.md'));
-  fs.mkdirSync(path.join(dir, 'skills/next'));
-  fs.writeFileSync(path.join(dir, 'skills/next/SKILL.md'), 'a skill the pinned factory dropped');
-  assert.deepEqual(skillsDrift(root), {
-    missing: ['skills/review/reviewers/blind.md'],
-    changed: ['skills/status/SKILL.md'],
-    extra: ['skills/next/SKILL.md'],
+  assert.equal(r.code, 0, r.err.join('\n'));
+  assert.match(r.out[0], /loads the factory's skills from GuilhermeCampano\/factory at aaaaaaa: commit it/);
+  assert.deepEqual(settings(root), {
+    extraKnownMarketplaces: {
+      'software-factory': { source: { source: 'github', repo: 'GuilhermeCampano/factory', ref: A } },
+    },
+    enabledPlugins: { 'factory@software-factory': true },
   });
-  assert.equal(installSkills(root), 'updated');
-  assert.equal(skillsDrift(root), null);
-  assert.ok(!fs.existsSync(path.join(dir, 'skills/next')), 'a dropped skill goes');
-  assert.deepEqual(
-    fs.readdirSync(path.join(root, '.claude/skills')),
-    ['factory'],
-    'no temporary folder is left beside it',
-  );
 });
 
-test('leaves the repo’s other skills alone', () => {
-  const root = tmp();
-  fs.mkdirSync(path.join(root, '.claude/skills/mine'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.claude/skills/mine/SKILL.md'), 'mine');
-  installSkills(root);
-  installSkills(root);
-  assert.equal(fs.readFileSync(path.join(root, '.claude/skills/mine/SKILL.md'), 'utf8'), 'mine');
+test('keeps every other setting, marketplace and plugin', () => {
+  const before = {
+    permissions: { allow: ['Bash(npm test)'] },
+    extraKnownMarketplaces: { other: { source: { source: 'github', repo: 'o/other' } } },
+    enabledPlugins: { 'x@other': true },
+  };
+  const after = wireSettings(before, A);
+  assert.deepEqual(after.permissions, before.permissions);
+  assert.deepEqual(Object.keys(after.extraKnownMarketplaces), ['other', MARKETPLACE]);
+  assert.deepEqual(after.enabledPlugins, { 'x@other': true, [PLUGIN_ID]: true });
 });
 
-test('`factory skills --check` says whether the copy is the pinned one', () => {
-  const root = tmp();
+test('is idempotent: settings already right are not rewritten', () => {
+  const root = repo({ '.factory-version': A });
+  installSkills(root, A);
+  const file = path.join(root, '.claude/settings.json');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\n$/, '\n\n')); // the owner's own formatting
+  const text = fs.readFileSync(file, 'utf8');
+  assert.equal(installSkills(root, A), 'unchanged');
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
+  assert.match(skillsCli([], root).out[0], /already loads/);
+});
+
+test('a pin bump moves the ref; --ref serves a repo without .factory-version', () => {
+  const root = repo({ '.factory-version': A });
+  installSkills(root, A);
+  fs.writeFileSync(path.join(root, '.factory-version'), B);
+  const r = skillsCli([], root);
+  assert.match(r.out[0], /at bbbbbbb: commit it\. Claude Code fetches that commit/);
+  assert.equal(settings(root).extraKnownMarketplaces[MARKETPLACE].source.ref, B);
+  const bare = repo();
+  assert.equal(skillsCli([], bare).code, 2, 'no pin and no --ref');
+  assert.equal(skillsCli(['--ref', A], bare).code, 0);
+  assert.equal(settings(bare).extraKnownMarketplaces[MARKETPLACE].source.ref, A);
+  assert.equal(skillsCli(['--ref', 'main'], bare).code, 2, 'only a full sha pins');
+  assert.equal(skillsCli(['--ref'], bare).code, 2);
+  assert.equal(skillsCli(['--bogus'], bare).code, 2);
+});
+
+test('`factory skills --check` says whether the settings load the pinned commit', () => {
+  const root = repo({ '.factory-version': A });
   let r = run(root, ['skills', '--check']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /not there: run `factory skills`/);
-  r = run(root, ['skills']);
-  assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /Copied the factory's skills to \.claude\/skills\/factory\/: commit it/);
+  assert.match(r.err, /does not load the factory's skills/);
+  assert.equal(run(root, ['skills']).code, 0);
   assert.equal(run(root, ['skills', '--check']).code, 0);
-  fs.appendFileSync(path.join(root, SKILLS_DIR, 'skills/idea/SKILL.md'), 'edited by hand\n');
+  fs.writeFileSync(path.join(root, '.factory-version'), B);
   r = run(root, ['skills', '--check']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /skills\/idea\/SKILL\.md changed\): run `factory skills` and commit it/);
-  assert.equal(run(root, ['skills', '--bogus']).code, 2);
+  assert.match(r.err, /at aaaaaaa, but \.factory-version pins bbbbbbb: run `factory skills`/);
 });
 
-test('`factory validate` fails while the copy is not the pinned factory’s, and notes a repo without one', () => {
-  const root = tmp();
-  fs.writeFileSync(path.join(root, 'factory.json'), JSON.stringify({ repo: 'o/r' }));
+test('`factory validate` fails while the settings and the pin disagree, and notes a pinned repo without them', () => {
+  const root = repo({ 'factory.json': JSON.stringify({ repo: 'o/r' }), '.factory-version': A });
   let r = run(root, ['validate']);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.err, /\.claude\/skills\/factory is not there: run `factory skills`/);
-  installSkills(root);
+  assert.match(r.err, /does not load the factory's skills: run `factory skills`/);
+  installSkills(root, A);
   r = run(root, ['validate']);
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.err, /skills/);
-  fs.writeFileSync(path.join(root, SKILLS_DIR, 'skills/plan/SKILL.md'), 'an older plan skill\n');
+  fs.writeFileSync(path.join(root, '.factory-version'), B);
   r = run(root, ['validate'], { GITHUB_ACTIONS: 'true' });
   assert.equal(r.code, 1);
-  assert.match(r.out, /^\.claude\/skills\/factory:1: skills\/pinned: .*skills\/plan\/SKILL\.md changed/m);
-  assert.match(r.out, /::error file=\.claude\/skills\/factory,line=1,title=skills\/pinned::/);
-  // Named files are checked alone, as before.
+  assert.match(r.out, /^\.claude\/settings\.json:1: skills\/pinned: .*pins bbbbbbb/m);
+  assert.match(r.out, /::error file=\.claude\/settings\.json,line=1,title=skills\/pinned::/);
+  // The plugin turned off, or the marketplace pointed elsewhere, is a problem too.
+  const s = settings(root);
+  s.extraKnownMarketplaces[MARKETPLACE].source.ref = B;
+  s.enabledPlugins[PLUGIN_ID] = false;
+  fs.writeFileSync(path.join(root, '.claude/settings.json'), JSON.stringify(s));
+  assert.match(run(root, ['validate']).out, /does not turn on factory@software-factory/);
+  s.extraKnownMarketplaces[MARKETPLACE] = { source: { source: 'directory', path: './x' } };
+  fs.writeFileSync(path.join(root, '.claude/settings.json'), JSON.stringify(s));
+  assert.match(run(root, ['validate']).out, /not as GuilhermeCampano\/factory at a commit/);
+  // Named files are checked alone, as before; a repo with no pin and no settings gets no note.
   assert.equal(run(root, ['validate', 'factory.json']).code, 0);
+  const plain = repo({ 'factory.json': JSON.stringify({ repo: 'o/r' }) });
+  assert.doesNotMatch(run(plain, ['validate']).err, /skills/);
 });
 
 test('the plugin’s bin/factory runs the factory it ships in, then the repo’s own', () => {
@@ -127,49 +131,34 @@ test('the plugin’s bin/factory runs the factory it ships in, then the repo’s
   const own = spawnSync(path.join(PLUGIN_DIR, 'bin/factory'), ['--version'], { encoding: 'utf8' });
   assert.equal(own.status, 0, own.stderr);
   assert.equal(own.stdout.trim(), JSON.parse(fs.readFileSync(path.join(factory, 'package.json'), 'utf8')).version);
-  // Copied into a repo: the repo's scripts/factory.sh, found from any folder in it.
-  const root = tmp();
+  // Installed from the marketplace, Claude Code keeps only plugin/: the repo's scripts/factory.sh, from any folder.
+  const cache = repo();
+  fs.cpSync(PLUGIN_DIR, cache, { recursive: true });
+  const shim = path.join(cache, 'bin/factory');
+  const root = repo();
   execFileSync('git', ['init', '-q'], { cwd: root });
-  installSkills(root);
-  const shim = path.join(root, SKILLS_DIR, 'bin/factory');
-  const none = spawnSync(shim, ['--version'], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, FACTORY_BIN: '' },
-  });
+  const env = { ...process.env, FACTORY_BIN: '' };
+  const none = spawnSync(shim, ['--version'], { cwd: root, encoding: 'utf8', env });
   assert.equal(none.status, 127);
   assert.match(none.stderr, /factory: not installed/);
   fs.mkdirSync(path.join(root, 'scripts'));
   fs.writeFileSync(path.join(root, 'scripts/factory.sh'), '#!/bin/sh\necho "pinned $*"\n', { mode: 0o755 });
   fs.mkdirSync(path.join(root, 'apps/web'), { recursive: true });
-  const pinned = spawnSync(shim, ['format', 'spec'], {
-    cwd: path.join(root, 'apps/web'),
-    encoding: 'utf8',
-    env: { ...process.env, FACTORY_BIN: '' },
-  });
+  const pinned = spawnSync(shim, ['format', 'spec'], { cwd: path.join(root, 'apps/web'), encoding: 'utf8', env });
   assert.equal(pinned.status, 0, pinned.stderr);
   assert.equal(pinned.stdout.trim(), 'pinned format spec');
-  // FACTORY_BIN wins, as in scripts/factory.sh.
-  const local = spawnSync(shim, ['--version'], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, FACTORY_BIN: server },
-  });
+  const local = spawnSync(shim, ['--version'], { cwd: root, encoding: 'utf8', env: { ...env, FACTORY_BIN: server } });
   assert.equal(local.status, 0, local.stderr);
 });
 
-test('the repo is a marketplace listing the plugin, under the plugin’s own name', () => {
+test('the repo is the marketplace the settings name, listing the plugin under its own name', () => {
   const market = JSON.parse(fs.readFileSync(path.join(factory, '.claude-plugin/marketplace.json'), 'utf8'));
   const plugin = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, '.claude-plugin/plugin.json'), 'utf8'));
+  assert.equal(market.name, MARKETPLACE);
+  assert.equal(`${market.plugins[0].name}@${market.name}`, PLUGIN_ID);
   assert.equal(market.plugins.length, 1);
   assert.equal(market.plugins[0].name, plugin.name, 'entry name and manifest name agree');
   assert.equal(market.plugins[0].source, './plugin');
   assert.ok(market.owner?.name);
-  assert.ok(!['factory', 'inline', 'skills-dir', 'synced'].includes(market.name));
-});
-
-test('the package ships the plugin with its bin/', () => {
-  const files = JSON.parse(fs.readFileSync(path.join(factory, 'package.json'), 'utf8')).files;
-  assert.ok(files.includes('plugin'));
-  assert.ok(fs.statSync(path.join(PLUGIN_DIR, 'bin/factory')).mode & 0o111);
+  assert.ok(fs.statSync(path.join(PLUGIN_DIR, 'bin/factory')).mode & 0o111, 'bin/factory is executable');
 });

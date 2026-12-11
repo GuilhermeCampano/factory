@@ -105,13 +105,10 @@ const url = 'http://127.0.0.1:4499';
 const post = (p, body) =>
   fetch(url + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 try {
-  // First run wrote the config, ignored .factory/, copied the skills to .claude/skills/factory, and nothing else.
+  // First run wrote the config and ignored .factory/, and installed nothing else in the repo.
   const cfg = JSON.parse(fs.readFileSync(path.join(proj, 'factory.json'), 'utf8'));
   assert.deepEqual([cfg.repo, cfg.setup, cfg.verify], ['me/app', 'npm ci', ['npm run lint', 'npm test']]);
-  assert.deepEqual(fs.readdirSync(path.join(proj, '.claude/skills')), ['factory']);
-  assert.ok(fs.existsSync(path.join(proj, '.claude/skills/factory/.claude-plugin/plugin.json')));
   assert.deepEqual(fs.readdirSync(proj).sort(), [
-    '.claude',
     '.factory',
     '.gitignore',
     'factory.json',

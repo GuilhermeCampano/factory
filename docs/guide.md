@@ -16,7 +16,7 @@ On first run it:
 
 - writes `factory.json`, guessing the setup and verify commands from `package.json`. Check them, then commit the file.
 - adds `.factory/` (state, logs, worktrees) and `factory.local.json` to `.gitignore`.
-- copies the factory's skills into `.claude/skills/factory/` (`factory skills`), so `/factory:idea`, `/factory:status` and the rest work in your own Claude Code session in the repo. Commit it. It is never rewritten after that: when you move the pin, run `factory skills` again and commit the change; until then the board warns at start and `factory validate` fails. Claude Code loads a repository's plugin only once you trust the folder; a session started with `--plugin-dir` (as `factory idea` does) or the board's own agents use the running factory's copy instead.
+- says when `.claude/settings.json` does not load the factory's skills at the pinned commit. `factory skills` wires it (the factory repo, at the commit `.factory-version` pins, as the `software-factory` marketplace, with `factory@software-factory` on), so `/factory:idea`, `/factory:status` and the rest work in your own Claude Code session in the repo once you trust the folder; commit the file. When you move the pin, run it again; until then `factory validate` fails. The board's own agents, and `factory idea` (`--plugin-dir`), always use the running factory's copy, which wins over the installed one.
 
 GitHub is read with one GraphQL query a minute, however many cards are in flight: the open issues with their labels and sub-issues, the replies on stopped cards, and each open PR's state and checks. If GitHub answers with a rate limit, the factory waits (1 minute, doubling up to 15) and the board says when it reads again; with fewer than 50 points left it waits for the reset. Nothing is lost while it waits.
 
@@ -113,7 +113,7 @@ The factory never merges or deploys.
 
 ## What each agent can use
 
-Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effort, and everything the agent can use. The factory's own skills live in `plugin/skills/`. `/factory:status` (in any Claude Code session in a repo that ran `factory skills`, which copies the plugin to `.claude/skills/factory/`) reports every card by phase and leads with what needs you; it reads the running board's API, or GitHub and `.factory/state.json` when the board is off, and says so.
+Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effort, and everything the agent can use. The factory's own skills live in `plugin/skills/`. `/factory:status` (in any Claude Code session in a repo that ran `factory skills`, which loads the plugin from the factory repo at the pinned commit) reports every card by phase and leads with what needs you; it reads the running board's API, or GitHub and `.factory/state.json` when the board is off, and says so.
 
 | Agent | Tools | Skill | MCP |
 |---|---|---|---|
