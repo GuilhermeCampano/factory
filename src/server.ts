@@ -3,6 +3,8 @@
 // Usage: factory [repo path]   (default: the current folder)
 //        factory --version
 //        factory --help
+//        factory board [--watch] [--port <n>] [--width <n>] [--no-color]   the board in the terminal; --watch keeps it live, with keys
+//        factory statusline   one line for Claude Code's status line: running, needs you, in the Inbox (docs/terminal.md)
 //        factory idea [what]   opens your own Claude Code session on /factory:idea
 //        factory validate [path ...]   checks factory.json and the repo's artifacts against their formats (docs/format/)
 //        factory format <kind>   prints an artifact's format (docs/format/<kind>.md), for the idea skills
@@ -52,6 +54,21 @@ if (process.argv[2] === 'idea') {
     { stdio: 'inherit' },
   );
   process.exit(r.status ?? 1);
+}
+
+if (process.argv[2] === 'board') {
+  const { boardCli } = await import('./tui.js');
+  const r = await boardCli(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (process.argv[2] === 'statusline') {
+  const { statusLineCli } = await import('./tui.js');
+  const stdin = process.stdin.isTTY ? '' : fs.readFileSync(0, 'utf8');
+  process.stdout.write(await statusLineCli(stdin));
+  process.exit(0);
 }
 
 if (process.argv[2] === 'validate') {

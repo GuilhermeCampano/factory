@@ -78,6 +78,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 Everything you do on a card has a command, so you can work without the board's page. `factory` serves the board and runs the crew; leave it running in one terminal (or `factory > .factory/factory.log 2>&1 &`), and from another, in the same repo:
 
 ```sh
+factory board [--watch]         # the board itself, drawn in the terminal; --watch keeps it live, with keys (docs/terminal.md)
 factory status                  # what needs you first (each stop with its questions), then every column; --json for a script
 factory auto on                 # Auto takes cards from the Inbox; `factory auto off`, or `factory auto` to read it
 factory run 12                  # start #12 from the Inbox, or carry a paused card on

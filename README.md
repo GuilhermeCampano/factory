@@ -98,6 +98,7 @@ Every planned feature is built and tested with a fake Agent SDK and a fake `gh`:
 ## Docs
 
 - [Using the factory](docs/guide.md): setup, ideas and epics, the board, the pipeline, what each agent may use, `factory.json`
+- [The board in a terminal](docs/terminal.md): `factory board`, live with `--watch`, and a line for Claude Code's status line
 - [factory.json](docs/factory-json.md): every field of `factory.json` and `factory.local.json`, generated from the schema, with a minimal and a full example
 - [Artifact formats](docs/format/README.md): every file the factory writes or reads, field by field, with examples
 - [Pipeline](docs/pipeline.md): every move a card can make, generated from the code
