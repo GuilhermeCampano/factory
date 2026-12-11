@@ -207,39 +207,45 @@ export async function runAgent(
     c.lastAgent = name;
     emit(c.number, { kind: 'start', agent: name, text: talk ? 'talk' : c.stage });
     emit(c.number, { kind: 'user', agent: name, text: prompt });
-    for await (const m of run.q) {
-      if (m.type === 'system' && m.subtype === 'init') {
-        c.sessions[name] = m.session_id;
-        save();
+    try {
+      for await (const m of run.q) {
+        if (m.type === 'system' && m.subtype === 'init') {
+          c.sessions[name] = m.session_id;
+          save();
+        }
+        for (const e of toEvents(m)) emit(c.number, { agent: name, ...e });
+        if (m.type === 'result') {
+          // The SDK's total is cumulative for the session (and a resumed session may carry its earlier turns):
+          // count only what is new since the last total this session reported.
+          const sid = c.sessions[name] ?? '';
+          const seen = (c.costSeen ??= {});
+          const total = m.total_cost_usd || 0;
+          const before = seen[sid] ?? 0;
+          const spent = total >= before ? total - before : total;
+          seen[sid] = total;
+          run.cost += spent;
+          run.tokens = tokensOf(m.modelUsage);
+          c.cost += spent;
+          state.spend[today()] = (state.spend[today()] || 0) + spent;
+          if (m.subtype === 'error_max_budget_usd') run.budget = left?.cap ?? 'card';
+          // The day's cap crossed: every other session still running stops too.
+          if (overDay())
+            for (const other of live.values())
+              if (other !== run && !other.budget) {
+                other.budget = 'day';
+                void other.q?.interrupt();
+              }
+          if (m.subtype === 'success' && m.structured_output) answer = m.structured_output as Answer;
+          // After "Interrupt and tell", the owner's message runs as the next turn: keep the session open for it.
+          // ponytail: a plain Send in the last instant of a turn may go unanswered; resend it.
+          if (run.keep) run.keep = false;
+          else input.end();
+        }
       }
-      for (const e of toEvents(m)) emit(c.number, { agent: name, ...e });
-      if (m.type === 'result') {
-        // The SDK's total is cumulative for the session (and a resumed session may carry its earlier turns):
-        // count only what is new since the last total this session reported.
-        const sid = c.sessions[name] ?? '';
-        const seen = (c.costSeen ??= {});
-        const total = m.total_cost_usd || 0;
-        const before = seen[sid] ?? 0;
-        const spent = total >= before ? total - before : total;
-        seen[sid] = total;
-        run.cost += spent;
-        run.tokens = tokensOf(m.modelUsage);
-        c.cost += spent;
-        state.spend[today()] = (state.spend[today()] || 0) + spent;
-        if (m.subtype === 'error_max_budget_usd') run.budget = left?.cap ?? 'card';
-        // The day's cap crossed: every other session still running stops too.
-        if (overDay())
-          for (const other of live.values())
-            if (other !== run && !other.budget) {
-              other.budget = 'day';
-              void other.q?.interrupt();
-            }
-        if (m.subtype === 'success' && m.structured_output) answer = m.structured_output as Answer;
-        // After "Interrupt and tell", the owner's message runs as the next turn: keep the session open for it.
-        // ponytail: a plain Send in the last instant of a turn may go unanswered; resend it.
-        if (run.keep) run.keep = false;
-        else input.end();
-      }
+    } catch (e) {
+      // A session that reached maxBudgetUsd reports its error_max_budget_usd result, then the SDK throws "Claude Code
+      // returned an error result" as the process exits. That is the budget stop below, not an error on the card.
+      if (!run.budget) throw e;
     }
   } finally {
     live.delete(c.number);

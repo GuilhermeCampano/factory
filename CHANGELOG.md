@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Fixed
 
+- A card or daily budget that runs out while an agent works stops the card on Your turn with "budget", as meant, not on an error. The Agent SDK reports the session's `error_max_budget_usd` result and then throws "Claude Code returned an error result: Reached maximum budget" as the session exits; the factory took the throw for a crash (BOOK-04 on factory-playground). The test SDK now throws the same way.
 - Verify, from the Saolora run (AIS-13's evidence held test names only): an API or data case now carries the real exchange (`curl` on the dev stack's API, or the framework's test client on fake providers) the server's log lines that prove what the answer doesn't show, and the local store before and after, whether or not the change touches the UI; one with neither, and no reason, fails as "no wire". A code excerpt's `snippet` is the code itself, 3 to 15 lines, not a sentence about it.
 - Board, from Gui's use during the Saolora run: going from Epics back to Board lights Board in the header (Epics stayed lit), and the header's faint hover pill no longer shows under the page you are on. A click on empty space puts the cursor away, so a card you clicked does not stay lit; an arrow key or Tab brings it back where it was. The side menu's body scrolls in a square box clear of its slanted edge, so text and bands no longer seem to slide sideways as you scroll.
 - Found in the first live run on factory-playground, fixed before Saolora runs on the factory:
