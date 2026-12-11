@@ -92,7 +92,7 @@ const issues = [
   iss(7, 'PAY-02: Refunds'),
   iss(8, 'PAY-03: Payout schedule'),
   iss(9, 'PAY-04: Split payouts'),
-  iss(11, 'BOOK-04: Wishlist and gifts'),
+  // #11 (BOOK-04) is closed: its slices are, so the factory closed it (src/sync.ts); the board keeps its Split card.
   iss(
     10,
     'Payouts',
