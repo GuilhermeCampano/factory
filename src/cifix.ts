@@ -6,14 +6,32 @@ import type { GhCheck, GhPr } from './snapshot.js';
 const FAILED = ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'];
 const PASSED = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
 
+const nameOf = (k: GhCheck) => k.name || k.context || 'check';
+/** When a check began: a queued run (no start yet) is the newest of all; a check with no time keeps its list order. */
+const began = (k: GhCheck) => (k.startedAt === null ? Infinity : Date.parse(k.startedAt ?? k.createdAt ?? '') || 0);
+
+/**
+ * The newest run of each check on the commit. One commit can carry several runs of the same check: a workflow run that
+ * `concurrency` cancelled when a newer one started, a re-run, or the hand-off's dispatched run next to the
+ * `pull_request` one. Only the newest says how the check stands; an older one, cancelled or not, is history.
+ */
+export function latestChecks(checks: GhCheck[]): GhCheck[] {
+  const newest = new Map<string, GhCheck>();
+  for (const k of checks) {
+    const seen = newest.get(nameOf(k));
+    if (!seen || began(k) >= began(seen)) newest.set(nameOf(k), k);
+  }
+  return [...newest.values()];
+}
+
 /**
  * The PR's CI on its latest commit (the checks the snapshot read are that commit's). Passing needs proof: at least one
  * check, every one finished green, and each required check among them. No checks yet, a required check that has not
  * reported, or one still running is pending; any failure is failing. With `required` set, only those checks count.
  */
 export function ciState(checks: GhCheck[], required: string[] | undefined): 'failing' | 'passing' | 'pending' {
-  const named = checks.map((k) => ({
-    name: k.name || k.context || 'check',
+  const named = latestChecks(checks).map((k) => ({
+    name: nameOf(k),
     status: (k.conclusion || k.state || '').toUpperCase(),
   }));
   const counted = required?.length ? named.filter((k) => required.includes(k.name)) : named;
@@ -30,14 +48,16 @@ export const mergeReady = (ci: string | undefined, mergeable: string | undefined
 /** What the Builder has to fix on this PR: each failing required check, and a conflict with the base. */
 export function ciProblems(pr: GhPr, required: string[] | undefined, base: string): string[] {
   const out: string[] = [];
-  for (const k of pr.checks) {
-    const name = k.name || k.context || 'check';
+  for (const k of latestChecks(pr.checks)) {
+    const name = nameOf(k);
     const status = (k.conclusion || k.state || '').toUpperCase();
     if (!FAILED.includes(status)) continue;
     if (required?.length && !required.includes(name)) continue;
     const url = k.detailsUrl || k.targetUrl || '';
     out.push(
-      `CI check \`${name}\` failed${url ? ` (${url})` : ''}: read its log (\`gh run view --log-failed\` or the job's page), fix the cause, and run it locally first.`,
+      status === 'CANCELLED'
+        ? `CI check \`${name}\` was cancelled${url ? ` (${url})` : ''} and no newer run replaced it: find out why (a timeout, a manual cancel), fix the cause if there is one, and push or re-run it.`
+        : `CI check \`${name}\` failed${url ? ` (${url})` : ''}: read its log (\`gh run view --log-failed\` or the job's page), fix the cause, and run it locally first.`,
     );
   }
   if (pr.mergeable === 'CONFLICTING')
