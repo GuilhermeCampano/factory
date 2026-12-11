@@ -132,7 +132,9 @@ test('a saved change reaches factory.json and the next session; a refused one ch
     maxFixRounds: 3,
   });
   assert.deepEqual(saved.changed, ['maxFixRounds', 'crew.builder.model', 'crew.builder.effort']);
-  assert.deepEqual(f.config(), { ...before, maxFixRounds: 3, crew: { builder: { model: 'sonnet', effort: 'high' } } });
+  // The project's field goes to factory.json, the machine's crew choice to factory.local.json.
+  assert.deepEqual(f.config(), { ...before, maxFixRounds: 3 });
+  assert.deepEqual(f.localConfig(), { crew: { builder: { model: 'sonnet', effort: 'high' } } });
   const builder = saved.crew.find((a) => a.name === 'builder');
   assert.deepEqual([builder.model, builder.effort], ['sonnet', 'high']);
   assert.equal(saved.maxFixRounds, 3);

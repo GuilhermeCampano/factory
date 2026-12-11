@@ -39,6 +39,7 @@ export async function factory(
     cards,
     gh = {},
     config = {},
+    local = null, // factory.local.json, this machine's settings (gitignored), when set
     env = {},
     seed = [], // shell commands run in the repo before its first commit, e.g. files the base branch holds
   } = {},
@@ -57,7 +58,8 @@ export async function factory(
   ])
     git(proj, 'config', k, v);
   fs.writeFileSync(path.join(proj, 'README.md'), '# app\n');
-  fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\n');
+  fs.writeFileSync(path.join(proj, '.gitignore'), '.factory/\nfactory.local.json\n');
+  if (local) fs.writeFileSync(path.join(proj, 'factory.local.json'), JSON.stringify(local));
   fs.writeFileSync(
     path.join(proj, 'factory.json'),
     JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], maxFixRounds, inboxLabel, ...config }),
@@ -211,6 +213,11 @@ export async function factory(
     stateFile: path.join(proj, '.factory/state.json'),
     // factory.json as it is on disk now.
     config: () => JSON.parse(fs.readFileSync(path.join(proj, 'factory.json'), 'utf8')),
+    // factory.local.json as it is on disk now, null when there is none.
+    localConfig: () => {
+      const file = path.join(proj, 'factory.local.json');
+      return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+    },
     // Changes factory.json on disk, as the owner would by hand.
     setConfig: (fn) => {
       const file = path.join(proj, 'factory.json');

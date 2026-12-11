@@ -472,7 +472,7 @@ test('an epic opens on its product brief, and its tabs show the UX, the architec
   }
 });
 
-test('Settings checks a change before saving it, and saves the crew’s model and effort to factory.json', async ({
+test('Settings checks a change before saving it, and saves the crew’s model and effort to factory.local.json', async ({
   page,
 }, info) => {
   const phone = info.project.name === 'phone';
@@ -510,7 +510,10 @@ test('Settings checks a change before saving it, and saves the crew’s model an
     await bar.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.locator('#toast')).toContainText('Saved.');
     await expect(bar).toBeHidden();
-    expect(f.config()).toMatchObject({ maxFixRounds: 3, crew: { builder: { model: 'sonnet', effort: 'high' } } });
+    // The project's field to factory.json, this machine's crew choice to factory.local.json.
+    expect(f.config()).toMatchObject({ maxFixRounds: 3 });
+    expect(f.config().crew).toBeUndefined();
+    expect(f.localConfig()).toEqual({ crew: { builder: { model: 'sonnet', effort: 'high' } } });
     // Reloaded, the page reads what was saved.
     await page.reload();
     await expect(page.getByLabel('Builder model')).toHaveValue('sonnet');
@@ -518,7 +521,7 @@ test('Settings checks a change before saving it, and saves the crew’s model an
     await page.getByLabel('Planner effort').selectOption('low');
     await bar.getByRole('button', { name: 'Discard changes' }).click();
     await expect(page.getByLabel('Planner effort')).toHaveValue('high');
-    expect(f.config().crew.planner).toBeUndefined();
+    expect(f.localConfig().crew.planner).toBeUndefined();
   } finally {
     f.close();
   }

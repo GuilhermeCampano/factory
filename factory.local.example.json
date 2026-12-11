@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/factory-local.schema.json",
+  "maxInFlight": 2,
+  "dailyBudgetUsd": 30,
+  "cardBudgetUsd": 10,
+  "crew": {
+    "builder": {
+      "model": "sonnet",
+      "limit": 2
+    }
+  }
+}

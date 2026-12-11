@@ -6,7 +6,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { CREW, errText, isAgent, type AgentName } from './types.js';
-import { CONFIG_DEFAULTS, CONFIG_FILE, HERE, ROOT, cfg, readJson, sh, writeConfig } from './config.js';
+import {
+  CONFIG_DEFAULTS,
+  CONFIG_FILE,
+  HERE,
+  LOCAL_CONFIG_FILE,
+  ROOT,
+  cfg,
+  readConfigFiles,
+  readJson,
+  sh,
+  writeConfig,
+} from './config.js';
+import { LOCAL_FILE, LOCAL_KEYS, localKeysIn, mergeConfig, splitConfig } from './localconfig.js';
 import { agents, applyCrew, evidenceDir, readEvidence, wakeWaiting } from './crew.js';
 import { otherShots } from './evidence.js';
 import { EDITABLE, checkSettings } from './settings.js';
@@ -76,6 +88,10 @@ const settingsView = () => ({
     ? `stack: ${cfg.devServer.services.map((x) => x.name).join(', ')} (set in factory.json)`
     : cfg.devServer,
   editable: EDITABLE,
+  // Where a save goes: these fields to factory.local.json (this machine), the rest to factory.json.
+  localFile: LOCAL_FILE,
+  localKeys: LOCAL_KEYS,
+  inProject: localKeysIn(readConfigFiles().project),
   crew: CREW.map((name) => ({
     name,
     model: agents[name].model,
@@ -170,17 +186,22 @@ export const routes: Record<string, Handler> = {
   'GET /api/board': (req, res) => json(res, 200, boardView()),
   // What factory.json and agents/*.md set, for the board's Settings page.
   'GET /api/settings': (req, res) => json(res, 200, settingsView()),
-  // A change from Settings: checked against schemas/factory.schema.json with the rest of the file, then written to
-  // factory.json and used from the next step on (the next session an agent starts, the next card Auto takes).
+  // A change from Settings: checked against schemas/factory.schema.json with the rest of both files, then written
+  // (the machine's fields to factory.local.json, the project's to factory.json) and used from the next step on (the
+  // next session an agent starts, the next card Auto takes). A machine field factory.json still held moves out of it.
   'POST /api/settings': async (req, res) => {
-    const file = readJson<Record<string, unknown>>(CONFIG_FILE, {});
+    const files = readConfigFiles();
+    const file = mergeConfig(files.project, files.local);
     const { errors, next, changed } = checkSettings(file, await readBody(req), defaultsOf());
     if (!next) {
       const n = Object.keys(errors).length;
       return json(res, 400, { error: `Fix ${n === 1 ? '1 field' : `${n} fields`} to save.`, errors });
     }
     if (changed.length) {
-      writeConfig(next);
+      const { project, local: own } = splitConfig(next);
+      const local = '$schema' in files.local ? { $schema: files.local.$schema, ...own } : own;
+      if (JSON.stringify(project) !== JSON.stringify(files.project)) writeConfig(project);
+      if (JSON.stringify(local) !== JSON.stringify(files.local)) writeConfig(local, LOCAL_CONFIG_FILE);
       for (const k of EDITABLE) (cfg as unknown as Record<string, unknown>)[k] = next[k] ?? DEFAULTS[k];
       cfg.crew = next.crew as typeof cfg.crew;
       applyCrew();

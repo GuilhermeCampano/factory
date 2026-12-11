@@ -72,7 +72,7 @@ cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the b
 ~/.factory/node_modules/.bin/factory validate                     # factory.json, specs, epics and evidence against their formats
 ```
 
-The first run writes a `factory.json` for you to check and commit ([every field](docs/guide.md#factoryjson)). Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
+The first run writes a `factory.json` for you to check and commit ([every field](docs/guide.md#factoryjson)); this machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
 
 ## Status
 
