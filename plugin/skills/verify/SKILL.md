@@ -31,6 +31,10 @@ Each row's check says what counts as proof:
 
 Run every verify command once. A failing command is a failing case of its own.
 
+When a case rests on CI, read the head commit's checks and take only the newest run of each check. A run cancelled
+because a newer one started on the same commit (`concurrency`), or an older run that a re-run replaced, is history,
+not a failure: `gh run list --commit <head sha> --json name,status,conclusion,createdAt` shows them all.
+
 ## 3. The screens, the wire and the data
 
 A passing test name is not enough proof on its own for a case about an API route or a data write: show the exchange

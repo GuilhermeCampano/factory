@@ -18,6 +18,9 @@ export interface GhCheck {
   state?: string;
   detailsUrl?: string;
   targetUrl?: string;
+  /** When a check run started (null while queued); a status context has `createdAt` instead. */
+  startedAt?: string | null;
+  createdAt?: string;
 }
 export interface GhPr {
   state: string;
@@ -58,8 +61,8 @@ const ISSUE = `number title url body author { login }
   subIssues(first: 100) { nodes { number title state } }`;
 const PR = `state additions deletions changedFiles mergeable
   commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { nodes {
-    ... on CheckRun { name conclusion detailsUrl }
-    ... on StatusContext { context state targetUrl }
+    ... on CheckRun { name conclusion detailsUrl startedAt }
+    ... on StatusContext { context state targetUrl createdAt }
   } } } } } }`;
 
 /** The query for one page of issues, plus the comments of `stopped` cards and the `prs` (first page only). */

@@ -2,7 +2,7 @@
 // back to the Builder for a fix round, counted toward maxFixRounds, and the Reviewer reviews only the new commits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ciKey, ciProblems, ciState, mergeReady } from '../dist/cifix.js';
+import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from '../dist/cifix.js';
 import http from 'node:http';
 import { factory } from './fakes/factory.mjs';
 
@@ -75,6 +75,42 @@ test('CI passes only on proof: every check on the latest commit green, the requi
   assert.equal(mergeReady('passing', 'CONFLICTING'), false);
   assert.equal(mergeReady('pending', 'MERGEABLE'), false);
   assert.equal(mergeReady(undefined, undefined), false);
+});
+
+test('a run that a newer run of the same check replaced is history, cancelled or not', () => {
+  const at = (m) => `2026-12-11T10:${String(m).padStart(2, '0')}:00Z`;
+  const cancelled = { name: 'e2e', conclusion: 'CANCELLED', startedAt: at(1), detailsUrl: 'https://ci/old' };
+  const check = { name: 'check', conclusion: 'SUCCESS', startedAt: at(1) };
+  // concurrency cancelled the first run when the second started on the same commit: it reads the second.
+  assert.equal(ciState([cancelled, check, { name: 'e2e', conclusion: null, startedAt: at(3) }], undefined), 'pending');
+  assert.equal(
+    ciState([{ name: 'e2e', conclusion: 'SUCCESS', startedAt: at(3) }, cancelled, check], undefined),
+    'passing',
+  );
+  assert.equal(
+    ciState([cancelled, check, { name: 'e2e', conclusion: 'SUCCESS', startedAt: at(3) }], ['e2e']),
+    'passing',
+  );
+  // A run still queued has no start time yet: it is the newest.
+  assert.equal(ciState([check, { name: 'e2e', conclusion: null, startedAt: null }, cancelled], undefined), 'pending');
+  // An older failure that a newer green run replaced (a re-run) is history too.
+  const old = { name: 'e2e', conclusion: 'FAILURE', startedAt: at(1) };
+  const rerun = { name: 'e2e', conclusion: 'SUCCESS', startedAt: at(5) };
+  assert.deepEqual(ciProblems(pr([rerun, old, check]), undefined, 'main'), []);
+  // A newer failure still fails, whatever ran before.
+  assert.equal(ciState([rerun, check, { ...old, startedAt: at(9) }], undefined), 'failing');
+  // Status contexts compare by createdAt.
+  assert.deepEqual(
+    latestChecks([
+      { context: 'deploy', state: 'ERROR', createdAt: at(1) },
+      { context: 'deploy', state: 'SUCCESS', createdAt: at(2) },
+    ]).map((k) => k.state),
+    ['SUCCESS'],
+  );
+  // Cancelled with nothing newer still blocks, with its own advice: nothing replaced it.
+  const alone = ciProblems(pr([cancelled, check]), undefined, 'main');
+  assert.equal(ciState([cancelled, check], undefined), 'failing');
+  assert.match(alone[0], /^CI check `e2e` was cancelled \(https:\/\/ci\/old\) and no newer run replaced it/);
 });
 
 async function handedOver(t, opts = {}) {
