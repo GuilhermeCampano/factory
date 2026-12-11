@@ -355,3 +355,90 @@ test('the merge box says the review in one plain line, from the findings', () =>
   );
   assert.equal(plainReview(false, ['blind'], [f('blocker'), f('blocker')]), 'One reviewer found 2 problems to fix.');
 });
+
+test('the hand-off sends back what `factory validate` rejects on the branch, then marks it ready once fixed', async (t) => {
+  // The live playground run marked PRs ready whose deferred note and spec failed the repo's own validate job.
+  const bad = [
+    '---',
+    'format: factory/deferred@1',
+    'id: DW-3',
+    'kind: deferred',
+    'status: open',
+    "found: '#7'",
+    'round: 1',
+    'where: e2e/books.spec.ts P1',
+    'created: 2026-12-01',
+    'updated: 2026-12-01',
+    '---',
+    '# DW-3: A loose place',
+    '',
+    '## Problem',
+    'It has no line.',
+    '',
+    '## Settles it',
+    'Name the line.',
+    '',
+  ].join('\n');
+  const f0 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-dw-')), 'DW-3.md');
+  fs.writeFileSync(f0, bad);
+  const f = await factory({
+    planner: [planWith(v1Spec())],
+    builder: [
+      {
+        status: 'built',
+        summary: 'Built it.',
+        pr: 7,
+        run: [`mkdir -p docs/deferred && cp ${f0} docs/deferred/DW-3.md && git add -A && ${push('built')}`],
+      },
+      {
+        status: 'fixed',
+        summary: 'Named the line.',
+        run: [
+          `sed -i 's#^where: .*#where: e2e/books.spec.ts:12#' docs/deferred/DW-3.md && git commit -qam line && git push -q origin HEAD`,
+        ],
+      },
+    ],
+    reviewer: [
+      { status: 'clean', summary: 'Clean.' },
+      { status: 'clean', summary: 'Clean.' },
+    ],
+    verifier: [pass, pass],
+  });
+  t.after(f.close);
+  await f.run();
+  const c = await f.until('merge');
+  const fix = f.sessions().filter((s) => s.agent === 'builder')[1];
+  assert.match(fix.prompt, /Job: fix/);
+  assert.match(fix.prompt, /F1: factory validate: docs\/deferred\/DW-3\.md:\d+: .*where/);
+  assert.equal(c.fixRounds, 1);
+  const spec = git(f.origin, 'show', `${BRANCH}:${SPEC}`);
+  assert.match(spec, /Reviewers: factory validate/);
+  assert.match(spec, /^status: done$/m);
+});
+
+test('a resumed card whose spec is from before v1 is carried up to v1 at the hand-off', async (t) => {
+  const old = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-spec-')), 'spec.md');
+  fs.writeFileSync(
+    old,
+    '# Sort the list (#1)\n\nImpact: low. Only the order changes.\n\n## Why\nThe list is hard to scan.\n',
+  );
+  const f = await factory({
+    planner: [{ status: 'ready', summary: 'Sort.', impact: 'low', run: [] }],
+    builder: [
+      {
+        status: 'built',
+        summary: 'Built it.',
+        pr: 7,
+        run: [`mkdir -p docs/specs && cp ${old} ${SPEC} && git add -A && ${push('built')}`],
+      },
+    ],
+    reviewer: [{ status: 'clean', summary: 'Clean.' }],
+    verifier: [pass],
+  });
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  const spec = git(f.origin, 'show', `${BRANCH}:${SPEC}`);
+  assert.match(spec, /^format: factory\/spec@1$/m);
+  assert.match(spec, /^status: done$/m);
+});

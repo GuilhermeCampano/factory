@@ -30,14 +30,26 @@ const MIGRATIONS: Migration[] = [
 export const state: State = orExit(() => readVersioned<State>(STATE, MIGRATIONS, { cards: {}, order: [], spend: {} }));
 export const save = () => writeAtomic(STATE, JSON.stringify(state, null, 2));
 export const today = () => new Date().toISOString().slice(0, 10);
-export const overBudget = () => cfg.dailyBudgetUsd != null && (state.spend[today()] || 0) >= cfg.dailyBudgetUsd;
-/** What a new session on `c` may still spend: the smaller of the card's and the day's room. Undefined: no cap. */
-export function room(c: { cost: number }): { usd: number; cap: 'card' | 'day' } | undefined {
+/**
+ * The least a session needs to be worth starting under a cap: a tenth of the cap, at most $0.50. One model call can
+ * cost more than a few cents, so a session started with $0.01 left is cut off at once and ends its card on an error.
+ */
+export const sessionFloor = (cap: number) => Math.min(0.5, cap * 0.1);
+/** Today's cap is spent, or too little is left to start a session: Auto takes nothing more today. */
+export const overBudget = () =>
+  cfg.dailyBudgetUsd != null &&
+  (state.spend[today()] || 0) > cfg.dailyBudgetUsd - sessionFloor(cfg.dailyBudgetUsd) - 1e-9;
+/**
+ * What a new session on `c` may still spend: the smaller of the card's and the day's room, and the least worth starting
+ * a session with under that cap (`floor`). Undefined: no cap.
+ */
+export function room(c: { cost: number }): { usd: number; cap: 'card' | 'day'; floor: number } | undefined {
   const card = cfg.cardBudgetUsd == null ? undefined : cfg.cardBudgetUsd - c.cost;
   const day = cfg.dailyBudgetUsd == null ? undefined : cfg.dailyBudgetUsd - (state.spend[today()] || 0);
   if (card === undefined && day === undefined) return undefined;
-  if (day === undefined || (card !== undefined && card <= day)) return { usd: card ?? 0, cap: 'card' };
-  return { usd: day, cap: 'day' };
+  if (day === undefined || (card !== undefined && card <= day))
+    return { usd: card ?? 0, cap: 'card', floor: sessionFloor(cfg.cardBudgetUsd ?? 0) };
+  return { usd: day, cap: 'day', floor: sessionFloor(cfg.dailyBudgetUsd ?? 0) };
 }
 export let auto = !!state.auto; // survives a restart of the board
 export function setAuto(on: boolean) {

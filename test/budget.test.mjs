@@ -115,3 +115,20 @@ test('each stage logs minutes, tokens and cost, and a resumed session is not cou
     f.comments().some((m) => /plan · planner .* · ready · 0 min · 2k tokens · \$0\.02 \(\$0\.03 so far\)/.test(m)),
   );
 });
+
+test('too little left under a cap stops the card before an agent starts, not with a cent of room', async (t) => {
+  // The live playground run started a Builder with $0.01 left: its first call cost more and the card ended on an error.
+  const f = await factory(
+    {
+      planner: [{ ...plan, cost: 0.95 }],
+      builder: [{ status: 'built', summary: 'Built it.', pr: 7, cost: 0.01 }],
+    },
+    { config: { cardBudgetUsd: 1 } },
+  );
+  t.after(f.close);
+  await f.run();
+  const c = await f.stopped('budget');
+  assert.equal(f.sessions().length, 1, 'only the planner ran');
+  assert.equal(c.stage, 'build');
+  assert.match(f.comments().at(-1), /the builder didn't start: \$0\.05 is too little for a session/);
+});

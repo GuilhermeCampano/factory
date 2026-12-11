@@ -104,7 +104,7 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 const kTokens = (n: number) => `${n >= 1000 ? `${String(Math.round(n / 1000))}k` : String(n)} tokens`;
 
 /** Stops the card on `budget`: the stop says which cap and how to go on. The agent's session resumes on the answer. */
-async function budgetStop(c: Card, name: AgentName, cap: 'card' | 'day') {
+async function budgetStop(c: Card, name: AgentName, cap: 'card' | 'day', { started = true, left = 0 } = {}) {
   c.running = name; // the answer resumes this session (see "The factory restarted" below)
   const spent =
     cap === 'card'
@@ -117,7 +117,7 @@ async function budgetStop(c: Card, name: AgentName, cap: 'card' | 'day') {
     'budget',
     [
       {
-        text: `${spent}, so the ${name} stopped. Raise \`${key}\` in factory.json${wait}, then reply "continue" to pick up where it stopped.`,
+        text: `${spent}, so the ${name} ${started ? 'stopped' : `didn't start: ${usd(Math.max(left, 0))} is too little for a session`}. Raise \`${key}\` in factory.json${wait}, then reply "continue" to pick up where it stopped.`,
         options: [],
       },
     ],
@@ -148,13 +148,14 @@ export async function runAgent(
     resume = saved;
     prompt = `The factory restarted while you were working on this, so your last step may not have finished. Carry on from where you stopped and end with your answer, as before.`;
   }
-  // No room left under a cap: stop before starting a session that could only be cut off.
+  // Too little room left under a cap: stop before starting a session that could only be cut off (a session started
+  // with a cent left spends more than that on its first call, then ends the card on an error).
   const capped = room(c);
-  const left: { usd: number; cap: 'card' | 'day' | 'live' } | undefined =
+  const left: { usd: number; cap: 'card' | 'day' | 'live'; floor?: number } | undefined =
     capUsd !== undefined && (!capped || capUsd < capped.usd) ? { usd: capUsd, cap: 'live' } : capped;
-  if (!talk && left && left.usd <= 0 && left.cap !== 'live') {
+  if (!talk && left && left.cap !== 'live' && left.usd < (left.floor ?? 0) + 1e-9) {
     release(name, c);
-    await budgetStop(c, name, left.cap);
+    await budgetStop(c, name, left.cap, { started: false, left: left.usd });
     return null;
   }
   if (!talk) {

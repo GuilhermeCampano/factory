@@ -3,6 +3,7 @@
 // No paths: every artifact where the formats put them. It reads no GitHub and starts nothing, so CI can run it.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { checkText, readFrontmatter, type Kind, type Problem } from './format.js';
 import { configProblems } from './settings.js';
 
@@ -62,7 +63,19 @@ export function findArtifacts(root: string): string[] {
     if (e.isFile() && /^DW-\d+\.md$/.test(e.name)) add(`docs/deferred/${e.name}`);
   for (const e of list(path.join(root, '.factory/evidence')))
     if (e.isDirectory()) add(`.factory/evidence/${e.name}/evidence.json`);
-  return [...new Set(found)].sort();
+  return dropIgnored(root, [...new Set(found)].sort());
+}
+
+/**
+ * The files git does not ignore: a repo's own run leaves `.factory/evidence/` behind, gitignored, and those are the
+ * factory's working copies, not the repo's artifacts. Outside a git checkout every file is kept.
+ */
+function dropIgnored(root: string, files: string[]): string[] {
+  if (!files.length) return files;
+  const r = spawnSync('git', ['check-ignore', '--stdin'], { cwd: root, input: files.join('\n'), encoding: 'utf8' });
+  if (r.status !== 0 && r.status !== 1) return files; // 128: not a repo, or no git
+  const ignored = new Set(r.stdout.split('\n').filter(Boolean));
+  return files.filter((f) => !ignored.has(f));
 }
 
 // A path given on the command line: a file, or a folder whose Markdown and evidence files are taken.

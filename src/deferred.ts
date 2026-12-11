@@ -8,6 +8,7 @@ import { readFrontmatter, setFields } from './format.js';
 import { sectionsOf } from './spec.js';
 import { save, state } from './state.js';
 import type { Card } from './types.js';
+import { placeOf } from './places.js';
 
 export const DIR = 'docs/deferred';
 const ID = /^DW-([1-9]\d*)\.md$/;
@@ -63,6 +64,7 @@ export async function writeItem(
 ): Promise<{ id: string; file: string }> {
   const id = `DW-${await nextId(c)}`;
   const file = `${DIR}/${id}.md`;
+  const { where, note } = placeOf(f.where);
   const fields = [
     'format: factory/deferred@1',
     `id: ${id}`,
@@ -70,7 +72,7 @@ export async function writeItem(
     'status: open',
     `found: '#${c.pr ?? 0}'`,
     `round: ${round}`,
-    ...(f.where ? [`where: ${f.where}`] : []),
+    ...(where ? [`where: ${where}`] : []),
     `created: ${today}`,
     `updated: ${today}`,
   ];
@@ -78,7 +80,7 @@ export async function writeItem(
   fs.mkdirSync(path.join(c.worktree, DIR), { recursive: true });
   fs.writeFileSync(
     path.join(c.worktree, file),
-    `---\n${fields.join('\n')}\n---\n# ${id}: ${title(f.text)}\n\n## Problem\n${f.text.trim()}\n\n## Settles it\n${settle}\n`,
+    `---\n${fields.join('\n')}\n---\n# ${id}: ${title(f.text)}\n\n## Problem\n${f.text.trim()}${note}\n\n## Settles it\n${settle}\n`,
   );
   return { id, file };
 }
