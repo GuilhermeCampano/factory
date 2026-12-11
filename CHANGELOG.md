@@ -5,6 +5,10 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ## [Unreleased]
 
+### Changed
+
+- This machine's settings leave the repo. `maxInFlight`, `dailyBudgetUsd`, `cardBudgetUsd` and `crew` (each agent's model, effort and cards at once) now live in `factory.local.json`, gitignored, read over `factory.json`; the factory's defaults fill what neither sets. The board's Settings saves them there and the project's fields to `factory.json`, and says which file is which. A `factory.json` that still sets them keeps working: the factory names them at start and on Settings, `factory validate` notes them without failing, and the next save (or `factory settings --move`) moves them out. New: `schemas/factory-local.schema.json`, `factory.local.example.json`, `factory settings [--move]`; first run gitignores `factory.local.json` and no longer writes the budgets into `factory.json`.
+
 ### Fixed
 
 - The evidence page colours its code and lays out its JSON, and opens in the board's tab. Code excerpts were plain monospace and a response body was one long line; now each excerpt is coloured for its file's language (highlight.js 11.12.0, pinned and served from the factory's install like Preact, and inlined in the static copy so it works offline), and a JSON body longer than a short one in the wire or the data is laid out one key a line and coloured, in light and dark. The board's evidence links open in the same tab, and the page's "← Back to the board" returns to the card. A wide code block can be scrolled by keyboard.

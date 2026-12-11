@@ -4871,7 +4871,7 @@
         if (st === 'empty') return 'Waiting for issues. The board checks every minute.';
         if (pageKey?.startsWith('#/activity'))
           return actToday ? `${plural(actToday, 'thing')} happened today.` : 'Nothing has happened today yet.';
-        if (pageKey?.startsWith('#/settings')) return 'Saved to factory.json. The next step uses a change.';
+        if (pageKey?.startsWith('#/settings')) return 'Saved. The next step uses a change.';
         if (pageKey?.startsWith('#/deploy')) return deployHelp || 'Deploy: ship merged work to each target.';
         if (pageKey?.startsWith('#/epic/') && epicFoot) return epicFoot;
         return ' ';
@@ -9258,7 +9258,7 @@
                   'p',
                   { class: 'soft2' },
                   board.auto && board.budget != null && board.spentToday >= board.budget
-                    ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way stop at the cap; raise dailyBudgetUsd in factory.json or wait until midnight UTC.`
+                    ? `Today's budget is spent ($${board.spentToday.toFixed(2)} of $${board.budget}). Cards under way stop at the cap; raise the daily budget in Settings or wait until midnight UTC.`
                     : 'The crew carries on. A plan, a question or a PR lands here when it needs you.',
                 ),
               ),
@@ -9352,7 +9352,7 @@
             sub: `${board.crew.length} agents, ${busy} busy`,
             href: '#/settings/crew',
           },
-          { k: 'settings', label: 'Settings', c: 'c-s', sub: 'factory.json', href: '#/settings' },
+          { k: 'settings', label: 'Settings', c: 'c-s', sub: 'Repo, crew, limits', href: '#/settings' },
           {
             k: 'coins',
             label: 'Usage',
@@ -9389,7 +9389,8 @@
         you: 'Plans to approve, questions and PRs to merge.',
         activity: 'Everything the crew and you did, newest first.',
         crew: 'Which model each agent uses, and how hard it thinks.',
-        settings: 'The repo, the crew, checks and limits, saved to factory.json.',
+        settings:
+          'The repo, the crew, checks and limits: the project’s in factory.json, this machine’s in factory.local.json.',
         coins: 'What the crew spent today, and the daily budget.',
         bell: 'A desktop notice when something lands on your desk.',
         moon: 'Switch to the dark theme.',
@@ -9537,7 +9538,14 @@
           window.open(newIssueUrl(), '_blank', 'noopener');
       });
 
-      // ---------- Settings: editable, checked against the schema, saved to factory.json ----------
+      // ---------- Settings: editable, checked against the schema, saved to factory.json or factory.local.json ----------
+      // The crew, budgets and cards in flight belong to this machine: saved to the gitignored factory.local.json.
+      const localNote = (what = 'These are') =>
+        h(
+          'p',
+          { class: 'lede2' },
+          `${what} for this machine only: saved to ${setBase?.localFile || 'factory.local.json'}, which is not committed.`,
+        );
       // Each section is its own address (#/settings/crew). On a phone, #/settings lists the sections first.
       const SECTIONS = [
         { k: 'repo', icon: 'repo', label: 'Repository', c: 'c-ink' },
@@ -9710,6 +9718,7 @@
             { class: 'lede2' },
             'Which model each agent uses, how hard it thinks, and how many cards it works on at once. A bigger model or more effort costs more per story; more cards at once finish sooner but spend the budget faster. The next session an agent starts uses the change.',
           ),
+          localNote(),
           h(
             'div',
             { class: 'crewtab', role: 'table', 'aria-label': 'The crew' },
@@ -9787,6 +9796,7 @@
           ),
         ],
         limits: () => [
+          localNote('Budgets and cards in flight are'),
           field(
             'dailyBudgetUsd',
             'Daily budget, in dollars',
@@ -9945,8 +9955,15 @@
             h(
               'p',
               { class: 'lede' },
-              `Saved to factory.json in ${s.repo}, so the whole team gets them once you commit it. Each change is checked before it is saved.`,
+              `The project’s settings are saved to factory.json in ${s.repo}, so the whole team gets them once you commit it. The crew, budgets and cards in flight are saved to ${s.localFile || 'factory.local.json'}, for this machine only. Each change is checked before it is saved.`,
             ),
+            s.inProject?.length
+              ? h(
+                  'p',
+                  { class: 'dwarn', role: 'note' },
+                  `factory.json still sets ${s.inProject.join(', ')}. They still count; your next save moves them to ${s.localFile}, so commit factory.json after it.`,
+                )
+              : null,
           ),
           list,
           h('div', { class: 'set' }, nav, form),

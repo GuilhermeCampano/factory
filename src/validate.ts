@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkText, readFrontmatter, type Kind, type Problem } from './format.js';
 import { configProblems } from './settings.js';
+import { LOCAL_FILE, localKeysWarning, localProblems } from './localconfig.js';
 
 export interface Result {
   file: string; // relative to the repo
@@ -135,6 +136,19 @@ export function validateConfig(root: string, file = 'factory.json'): Result {
   } catch (e) {
     return { file, kind: 'config', problems: [{ line: 1, rule: 'config/json', message: (e as Error).message }] };
   }
+  if (path.basename(file) === LOCAL_FILE)
+    return {
+      file,
+      kind: 'config',
+      problems: localProblems(data).map((m) => {
+        const [, where = '', message = m] = /^factory\.local\.json(?: ([^:]+))?: (.*)$/.exec(m) ?? [];
+        return {
+          line: lineOfPath(text, where ? where.split('.') : []),
+          rule: 'config/schema',
+          message: where ? `${where}: ${message}` : message,
+        };
+      }),
+    };
   const problems = configProblems(data).map((m) => {
     // "factory.json deploy.targets.0.envs: must NOT have fewer than 1 items" or "factory.json: unknown field “x”"
     const [, where = '', message = m] = /^factory\.json(?: ([^:]+))?: (.*)$/.exec(m) ?? [];
@@ -177,12 +191,10 @@ export function validate(
   } catch (e) {
     return { out: [], err: [`factory validate: ${(e as Error).message}`], code: 2 };
   }
-  const isConfig = (f: string) => path.basename(f) === 'factory.json';
+  const isConfig = (f: string) => path.basename(f) === 'factory.json' || path.basename(f) === LOCAL_FILE;
   const config = args.length
     ? files.filter(isConfig)
-    : fs.existsSync(path.join(root, 'factory.json'))
-      ? ['factory.json']
-      : [];
+    : ['factory.json', LOCAL_FILE].filter((f) => fs.existsSync(path.join(root, f)));
   const results = [
     ...config.map((f) => validateConfig(root, f)),
     ...validateFiles(
@@ -203,10 +215,21 @@ export function validate(
         if (env.GITHUB_ACTIONS === 'true')
           out.push(`::error file=${r.file},line=${p.line},title=${escape(p.rule)}::${escape(p.message)}`);
       }
+  // This machine's settings in factory.json still work: a note, not a problem.
+  const note = config.includes('factory.json') ? localKeysWarning(readJsonQuiet(path.join(root, 'factory.json'))) : '';
   const err = [
+    ...(note ? [note] : []),
     results.length
       ? `factory validate: ${results.length} file${results.length === 1 ? '' : 's'}, ${count ? `${count} problem${count === 1 ? '' : 's'} in ${bad.length}` : 'all right'}`
       : 'factory validate: no artifacts found',
   ];
   return { out, err, code: count ? 1 : 0 };
+}
+
+function readJsonQuiet(file: string): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
+  } catch {
+    return {};
+  }
 }

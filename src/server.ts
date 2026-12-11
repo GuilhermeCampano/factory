@@ -8,6 +8,7 @@
 //        factory format <kind>   prints an artifact's format (docs/format/<kind>.md), for the idea skills
 //        factory ready <slug>   checks an epic is ready for its hand-off (every requirement has a story, ...)
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
+//        factory settings --move   moves this machine's settings (crew, budgets, cards in flight) from factory.json to factory.local.json
 //        factory retro <slug> [--json]   what an epic's retro reads: its specs, review logs, evidence and deferred work
 //        factory actions [--json]   the action items every retro left, with their issues
 //        factory mockups <slug> [--page <file>] [--base <ref>]   checks every screen is drawn in every state, both widths
@@ -108,6 +109,14 @@ if (process.argv[2] === 'ready') {
 if (process.argv[2] === 'migrate') {
   const { migrate } = await import('./migrate.js');
   const r = migrate(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (process.argv[2] === 'settings') {
+  const { settingsCli } = await import('./localconfig.js');
+  const r = settingsCli(process.argv.slice(3), process.cwd());
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
   process.exit(r.code);

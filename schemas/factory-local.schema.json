@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/GuilhermeCampano/factory/main/schemas/factory-local.schema.json",
+  "title": "factory.local.json",
+  "description": "Settings for one machine and plan, gitignored: read over factory.json, the factory's defaults where neither sets one. The board's Settings page writes them here.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "maxInFlight": {
+      "$ref": "factory.schema.json#/properties/maxInFlight"
+    },
+    "dailyBudgetUsd": {
+      "$ref": "factory.schema.json#/properties/dailyBudgetUsd"
+    },
+    "cardBudgetUsd": {
+      "$ref": "factory.schema.json#/properties/cardBudgetUsd"
+    },
+    "crew": {
+      "$ref": "factory.schema.json#/properties/crew"
+    }
+  }
+}
