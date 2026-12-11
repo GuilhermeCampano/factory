@@ -192,7 +192,8 @@ else if (cmd === 'issue' && (sub === 'close' || sub === 'reopen')) {
   save();
 } else if (cmd === 'pr') {
   const pr = (s.prs[id] ||= { state: 'OPEN', body: 'The builder wrote this.', ready: false });
-  if (sub === 'view' && a.includes('-q')) out(pr.body);
+  if (sub === 'view' && a.includes('isDraft')) out(String(!pr.ready));
+  else if (sub === 'view' && a.includes('-q')) out(pr.body);
   else if (sub === 'view')
     out({
       state: pr.state,
