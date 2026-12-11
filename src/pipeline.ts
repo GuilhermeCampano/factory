@@ -11,7 +11,7 @@ import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidenc
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
-import { evidenceRecord, otherShots, shotless } from './evidence.js';
+import { evidenceRecord, faultsBlock, otherShots, weakProofAsk } from './evidence.js';
 import { checkText } from './format.js';
 import { missingFromSpec, readItems } from './deferred.js';
 import {
@@ -379,7 +379,9 @@ async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise
   const started = await devFor(c, o);
   if (!started) return undefined;
   try {
-    const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}`, { capUsd: o.capUsd });
+    const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}${faultsBlock(cfg.evidence?.faults)}`, {
+      capUsd: o.capUsd,
+    });
     if (r && !r.cases?.length)
       return (
         (await runAgent(
@@ -389,18 +391,12 @@ async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise
           { resume: c.sessions.verifier, capUsd: o.capUsd },
         )) || r
       );
-    // A case checked by screenshot that names none is weak proof: asked once to take it (or fail the case).
-    const missing = r ? shotless(r.cases as Parameters<typeof shotless>[0]) : [];
-    if (r && missing.length) {
-      emit(c.number, { kind: 'progress', text: `asked the verifier for the screenshots of ${missing.join(', ')}` });
-      return (
-        (await runAgent(
-          c,
-          'verifier',
-          `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} checked by \`screenshot\` and passed, but ${missing.length === 1 ? 'names' : 'name'} no \`shots\`. Take each screenshot now (the dev stack is still up), add its file name to the case's \`shots\`, and send the whole answer again. A case you cannot show fails, with the reason in \`proof\`.`,
-          { resume: c.sessions.verifier, capUsd: o.capUsd },
-        )) || r
-      );
+    // A passing case without the proof its check needs (a screenshot, the exchange on the wire) is weak: the
+    // Verifier is asked once to add it, or fail the case.
+    const ask = r ? weakProofAsk(r.cases as Parameters<typeof weakProofAsk>[0]) : '';
+    if (r && ask) {
+      emit(c.number, { kind: 'progress', text: 'asked the verifier for the proof some cases lack' });
+      return (await runAgent(c, 'verifier', ask, { resume: c.sessions.verifier, capUsd: o.capUsd })) || r;
     }
     return r;
   } finally {

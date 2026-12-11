@@ -51,8 +51,9 @@ In this order. Optional sections are left out when empty, except where noted.
 
 **QA matrix.** Ids are numbered by category: `H` happy path, `W` who is calling, `F` failed and bad data, `E` edge
 cases, `I` interrupted and doubled, `A` accessibility and locale, `P` performance. Every category has at least one
-row; one that does not apply has one row `- [ ] W1 n/a: <reason>`. The check is one of `unit`, `component`, `e2e`,
-`screenshot`, `a11y`, `manual`.
+row; one that does not apply has one row `- [ ] W1 n/a: <reason>`. The check is one of `unit`, `component`, `api`,
+`e2e`, `screenshot`, `a11y`, `manual`. `api` is a case about a route's answer or a write: the Verifier proves it with a
+real request on the dev stack (or the framework's test client), recorded on the wire.
 
 **Status.** The Planner writes `planned`. The factory sets `building` when the card moves to build, `in-review` to
 review, `verifying` to verify, and `done` at hand-off: the factory's work is done, and whether the PR merged is

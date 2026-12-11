@@ -129,6 +129,11 @@
           "type": "string",
           "pattern": "^https://claude\\.ai/",
           "description": "the Claude artifact that holds the evidence pages, one page per card or feature"
+        },
+        "faults": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "how to make each fake provider fail on the dev stack, one line each (an env var, a header, a request), so the Verifier shows a refusal on the wire"
         }
       }
     },
