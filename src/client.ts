@@ -119,7 +119,14 @@ export function statusLines(board: Json): string[] {
       out.push(`  ${name(c)} (${str(c.column)}): ${needs(c)}`);
       const w = c.waiting as Json | null;
       if (w) {
-        out.push(...questionLines(w).map((l) => `      ${l}`));
+        out.push(
+          ...questionLines(w).flatMap((l) =>
+            l
+              .split('\n')
+              .filter(Boolean)
+              .map((x) => `      ${x}`),
+          ),
+        );
         out.push(`      → factory answer ${str(c.number)} "…"`);
       }
     }
