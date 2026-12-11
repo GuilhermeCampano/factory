@@ -37,7 +37,7 @@ export const ANSWER = {
           id: { type: 'string' },
           kind: { type: 'string', enum: ['happy', 'bad', 'edge'] },
           text: { type: 'string' },
-          check: { type: 'string', enum: ['unit', 'component', 'e2e', 'screenshot', 'a11y', 'manual'] },
+          check: { type: 'string', enum: ['unit', 'component', 'api', 'e2e', 'screenshot', 'a11y', 'manual'] },
           result: { type: 'string', enum: ['pass', 'fail', 'manual'] },
           proof: { type: 'string' },
           shots: { type: 'array', items: { type: 'string' } },
