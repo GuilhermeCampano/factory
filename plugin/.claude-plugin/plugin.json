@@ -1,5 +1,7 @@
 {
   "name": "factory",
   "version": "0.1.0",
-  "description": "The software factory's own skills: plan an issue into a spec, build it, review it, verify it."
+  "description": "The software factory's own skills: plan an idea into an epic, plan, build, review and verify a story, report the board.",
+  "author": { "name": "Guilherme Campano" },
+  "homepage": "https://github.com/GuilhermeCampano/factory"
 }
