@@ -91,6 +91,7 @@ const issues = [
   iss(7, 'PAY-02: Refunds'),
   iss(8, 'PAY-03: Payout schedule'),
   iss(9, 'PAY-04: Split payouts'),
+  iss(11, 'BOOK-04: Wishlist and gifts'),
   iss(
     10,
     'Payouts',
@@ -188,6 +189,12 @@ const cards = {
       cost,
       tokens,
     })),
+  }),
+  // The Planner split it into two smaller stories (#12, #13): done here, the work goes on in the slices.
+  11: card(11, 'Wishlist and gifts', 'BOOK-04', 'split', {
+    cost: 0.4,
+    sliceIssues: [12, 13],
+    doneAt: NOW - 2 * 3600e3,
   }),
   6: card(6, 'Card charge', 'PAY-01', 'done', {
     cost: 5.2,
