@@ -4385,7 +4385,7 @@
         Review: 'The diff against the spec',
         Verify: 'Every case proved',
         Merge: 'Yours to merge',
-        Done: 'Merged',
+        Done: 'Merged or split',
       };
       const NONE = {
         Inbox: 'No open issues',
@@ -4490,7 +4490,13 @@
 
       function cardEl(c) {
         const desk = onDesk(c);
-        const tab = desk ? ['You', 'you'] : c.column === 'Done' ? ['Merged', 'merged'] : null;
+        const tab = desk
+          ? ['You', 'you']
+          : c.stage === 'split'
+            ? ['Split', 'split']
+            : c.column === 'Done'
+              ? ['Merged', 'merged']
+              : null;
         const who = c.working || c.queued ? c.agent : null;
         const note = noteOf(c),
           trail = trailOf(c);
@@ -5100,7 +5106,7 @@
         if (id.startsWith('i')) {
           const d = board.epics?.find((x) => `i${x.number}` === id);
           return d
-            ? `#${d.number} ${d.title}: ${d.stories.filter((x) => x.column === 'Done' || x.closed).length} of ${d.stories.length} stories merged. Open it to see them in order.`
+            ? `#${d.number} ${d.title}: ${d.stories.filter((x) => !x.split && (x.column === 'Done' || x.closed)).length} of ${d.stories.filter((x) => !x.split).length} stories merged. Open it to see them in order.`
             : '';
         }
         if (id.startsWith('a-')) {
@@ -6354,22 +6360,24 @@
           a = board.crew.find((x) => x.name === k);
         const n = c.number;
         const state =
-          c.column === 'Done'
-            ? ['Merged. This session is closed.', 'st-idle']
-            : c.working
-              ? [`Working on #${n}`, 'st-ok']
-              : c.queued
-                ? [`Waiting for the ${A.name}`, 'st-idle']
-                : c.error
-                  ? ['Stopped on an error', 'st-idle']
-                  : c.paused
-                    ? ['Paused', 'st-idle']
-                    : c.waiting
-                      ? ['Waiting on you. It moved on to other cards meanwhile.', 'st-you']
-                      : c.stage
-                        ? ['Idle', 'st-idle']
-                        : ['Not started', 'st-idle'];
-        const canRun = !c.working && !c.waiting && !['merge', 'done'].includes(c.stage);
+          c.stage === 'split'
+            ? [`Split into ${(c.sliceIssues || []).map((d) => `#${d}`).join(', ')}. This session is closed.`, 'st-idle']
+            : c.column === 'Done'
+              ? ['Merged. This session is closed.', 'st-idle']
+              : c.working
+                ? [`Working on #${n}`, 'st-ok']
+                : c.queued
+                  ? [`Waiting for the ${A.name}`, 'st-idle']
+                  : c.error
+                    ? ['Stopped on an error', 'st-idle']
+                    : c.paused
+                      ? ['Paused', 'st-idle']
+                      : c.waiting
+                        ? ['Waiting on you. It moved on to other cards meanwhile.', 'st-you']
+                        : c.stage
+                          ? ['Idle', 'st-idle']
+                          : ['Not started', 'st-idle'];
+        const canRun = !c.working && !c.waiting && !['merge', 'done', 'split'].includes(c.stage);
         const feed = h(
           'div',
           { class: 'stack', id: 'feed', 'aria-label': 'Session', 'aria-live': 'polite' },
@@ -6884,9 +6892,12 @@
       }
 
       // ---------- epics: factory:idea's parent issues, each with its own page: the brief, the diagrams, the mockups and the stories ----------
-      const merged = (x) => x.column === 'Done' || x.closed;
+      // A story split into smaller ones is not merged: its slices carry the work, so it leaves the count.
+      const merged = (x) => !x.split && (x.column === 'Done' || x.closed);
+      const toMerge = (d) => d.stories.filter((x) => !x.split);
       function epicEl(d) {
-        const done = d.stories.filter(merged).length;
+        const done = d.stories.filter(merged).length,
+          total = toMerge(d).length;
         return navRow(
           `i${d.number}`,
           `#/epic/${d.number}`,
@@ -6898,7 +6909,7 @@
               { style: 'display: flex; align-items: baseline; gap: 12px' },
               d.code ? h('span', { class: 'ticket' }, d.code) : null,
               h('strong', { class: 'grow', style: 'font-size: 16px; line-height: 1.25' }, d.title),
-              h('span', { class: 'sub num' }, `${done} of ${d.stories.length} merged`),
+              h('span', { class: 'sub num' }, `${done} of ${total} merged`),
             ),
             h(
               'span',
@@ -6998,10 +7009,11 @@
       }
       // Where the epic stands: a bar, where each story is, and the stories in the order they build. Redrawn on every board update.
       function epicProgress(d) {
-        const done = d.stories.filter(merged).length;
+        const done = d.stories.filter(merged).length,
+          total = toMerge(d).length;
         const where = {};
         for (const x of d.stories) {
-          const k = merged(x) ? 'merged' : x.column === 'Inbox' ? 'not started' : `in ${x.column}`;
+          const k = x.split ? 'split' : merged(x) ? 'merged' : x.column === 'Inbox' ? 'not started' : `in ${x.column}`;
           where[k] = (where[k] || 0) + 1;
         }
         return h(
@@ -7010,12 +7022,12 @@
           h(
             'div',
             { class: 'stack', style: 'gap: 8px' },
-            h('p', {}, h('strong', { style: 'font-size: 20px' }, `${done} of ${d.stories.length}`), ' stories merged'),
+            h('p', {}, h('strong', { style: 'font-size: 20px' }, `${done} of ${total}`), ' stories merged'),
             h(
               'span',
               { class: 'bar', style: 'height: 8px' },
               h('i', {
-                style: `width: ${d.stories.length ? (100 * done) / d.stories.length : 0}%; background: var(--live)`,
+                style: `width: ${total ? (100 * done) / total : 0}%; background: var(--live)`,
               }),
             ),
             h(
@@ -7026,7 +7038,7 @@
                 .join(', '),
             ),
           ),
-          d.stories.length && done === d.stories.length ? retroBlock(d) : null,
+          total && done === total ? retroBlock(d) : null,
           d.design?.length ? designList(d) : null,
           d.features?.length ? featureList(d) : null,
           h(
@@ -7052,7 +7064,11 @@
                         STATION[x.column] && STATION[x.column] !== 'you' ? av(STATION[x.column], 's') : null,
                         h('strong', {}, `#${x.number}`),
                         x.code ? h('span', { class: 'ticket' }, x.code) : null,
-                        h('span', {}, merged(x) ? 'Merged' : x.column === 'Inbox' ? 'Not started' : x.column),
+                        h(
+                          'span',
+                          {},
+                          x.split ? 'Split' : merged(x) ? 'Merged' : x.column === 'Inbox' ? 'Not started' : x.column,
+                        ),
                       ),
                       h('strong', { style: 'font-size: 16px; line-height: 1.25' }, x.title),
                       x.waitsFor.length
@@ -8549,12 +8565,13 @@
       function epicStatus(planned, stories) {
         if (!stories.length || !['ready', 'building', 'done'].includes(planned)) return EPIC_STATUS[planned] || planned;
         const done = stories.filter(merged).length;
-        if (done === stories.length) return EPIC_STATUS.done;
+        if (done === stories.filter((x) => !x.split).length) return EPIC_STATUS.done;
         return stories.some((x) => x.column !== 'Inbox') ? EPIC_STATUS.building : EPIC_STATUS.ready;
       }
       // A story's station, as a chip: merged, waiting on you, or where it is.
       function stationChip(x) {
         const c = board.cards.find((k) => k.number === x.number);
+        if (x.split) return h('span', { class: 'tabc' }, 'Split');
         if (merged(x)) return h('span', { class: 'tabc merged' }, 'Merged');
         if (c && onDesk(c))
           return h('span', { class: 'tabc you' }, c.stage === 'merge' ? 'Merge it' : c.waiting?.title || 'Your turn');

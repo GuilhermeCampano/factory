@@ -174,6 +174,8 @@ export function boardView() {
         return {
           ...x,
           column: card?.column || (x.closed ? 'Closed' : 'Inbox'),
+          // Split by the Planner into smaller stories: done here, but not merged.
+          split: card?.stage === 'split',
           waitsFor: card?.waitsFor || [],
           dependsOn: issues.find((i) => i.number === x.number)?.dependsOn || [],
         };
@@ -204,12 +206,12 @@ export function boardView() {
 }
 
 /** The features whose stories are in this epic, each with how many of its stories are merged. */
-function featuresOf(stories: { number: number; closed: boolean; column: string }[]) {
+function featuresOf(stories: { number: number; closed: boolean; column: string; split: boolean }[]) {
   return features
     .filter((f) => f.stories.some((n) => stories.some((x) => x.number === n)))
     .map((f) => {
       const mine = f.stories.map((n) => stories.find((x) => x.number === n));
-      return { ...f, merged: mine.filter((x) => x && (x.column === 'Done' || x.closed)).length };
+      return { ...f, merged: mine.filter((x) => x && !x.split && (x.column === 'Done' || x.closed)).length };
     });
 }
 
