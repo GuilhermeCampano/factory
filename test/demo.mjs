@@ -129,6 +129,11 @@ const card = (n, title, code, stage, extra = {}) => {
 const cards = {
   3: card(3, 'Checkout flow', 'BOOK-02', 'build', {
     cost: 1.84,
+    // The agents' Claude Code sessions, which the card offers to take over.
+    sessions: {
+      planner: '3f2a9c1e-5b7d-4e8a-9c2f-1d6b0a7e4c93',
+      builder: '8c41e7d2-0f3a-4b9e-a6d1-5e2c7f8b9a04',
+    },
     pr: 14,
     ci: 'pending',
     checks: [{ name: 'check', status: 'pending', url: '' }],

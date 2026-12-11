@@ -18,6 +18,7 @@ import { inFlight, waitLine } from './concurrency.js';
 import { mergeReady } from './cifix.js';
 import { turnDeploys } from './deployer.js';
 import { turnWatch } from './watcher.js';
+import { takeOvers } from './takeover.js';
 
 // ---------- what the page reads ----------
 export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
@@ -236,7 +237,6 @@ export function cardView(n: number) {
     ),
   };
   if (!c) return { ...summary(i), ...about, tasks: [], qa: [], timeline: [] };
-  const session = c.lastAgent && c.sessions[c.lastAgent];
   const spec = parseSpec(readSpec(c));
   return {
     ...summary(i),
@@ -275,6 +275,7 @@ export function cardView(n: number) {
     // What the owner approves: the spec's sections and its impact (the board shows a few of them).
     plan: { sections: spec.sections, impact: spec.impact, impactReason: spec.impactReason },
     diff: c.diff || null,
-    resume: session ? `cd "${c.worktree}" && claude --resume ${session}` : null,
+    // Each agent's session, to take over in Claude Code; blocked while that agent works on the card.
+    takeOver: takeOvers(c, (a) => busy[a].includes(n), fs.existsSync(c.worktree)),
   };
 }

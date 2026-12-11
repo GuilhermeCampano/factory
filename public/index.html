@@ -1181,6 +1181,29 @@
         color: var(--red);
         font-weight: 700;
       }
+      .takeover h3 {
+        font-size: 15px;
+        font-weight: 800;
+      }
+      .takeover .help {
+        margin: 2px 0 10px;
+      }
+      .takeover ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .torow {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: var(--well);
+        padding: 6px 6px 6px 10px;
+        border-radius: 16px;
+      }
+      .torow .mono {
+        font-size: 13px;
+      }
       .code {
         display: flex;
         align-items: center;
@@ -4338,10 +4361,10 @@
       });
       const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
       const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-      async function copyText(text) {
+      async function copyText(text, said = 'Copied.') {
         try {
           await navigator.clipboard.writeText(text);
-          flash('Copied.');
+          flash(said);
         } catch {
           flash('This browser didn’t let the page copy: select the text instead.');
         }
@@ -4396,6 +4419,59 @@
         Merge: 'Nothing to merge',
         Done: 'Nothing merged yet',
       };
+      // Each agent's session on the card, to take over in Claude Code: one copy of `cd <worktree> && claude --resume <id>`.
+      // While that agent works on the card its row waits: two writers on one session would interleave.
+      function takeOverEl(c) {
+        const list = c.takeOver || [];
+        if (!list.length) return null;
+        const why = {
+          running: (A) => `The ${A} is working on it now. Pause the card first, then take it over.`,
+          gone: () => 'Its worktree was removed after the merge, so the session can’t be resumed from it.',
+        };
+        return h(
+          'section',
+          { class: 'takeover', 'aria-labelledby': `to-${c.number}` },
+          h('h3', { id: `to-${c.number}` }, 'Take over in Claude Code'),
+          h(
+            'p',
+            { class: 'help' },
+            'Copies the command that opens the agent’s own session in its worktree. Paste it in a terminal on this machine.',
+          ),
+          h(
+            'ul',
+            { class: 'stack', style: 'gap: 8px' },
+            list.map((t) => {
+              const A = AGENT[t.agent]?.name || t.agent;
+              return h(
+                'li',
+                { class: 'torow', 'data-agent': t.agent },
+                av(t.agent, 's'),
+                h(
+                  'span',
+                  { class: 'grow' },
+                  h('b', {}, A),
+                  ' ',
+                  h('span', { class: 'mono sub', title: t.session }, t.session.slice(0, 8)),
+                  t.blocked ? h('span', { class: 'help', style: 'display: block' }, why[t.blocked](A)) : null,
+                ),
+                h(
+                  'button',
+                  {
+                    class: 'btn two small',
+                    type: 'button',
+                    disabled: !!t.blocked,
+                    title: t.blocked ? null : t.command,
+                    'aria-label': `Copy command to resume the ${A}’s session`,
+                    onclick: () =>
+                      copyText(t.command, `Copied. Paste it in a terminal to take over the ${A}’s session.`),
+                  },
+                  'Copy command',
+                ),
+              );
+            }),
+          ),
+        );
+      }
       const av = (key, size = '') =>
         h('span', { class: `av ${size} ${AGENT[key].k}`, title: AGENT[key].name, 'aria-hidden': 'true' }, AGENT[key].k);
       const chev = () =>
@@ -6480,24 +6556,7 @@
                 )
               : null,
           ),
-          c.resume
-            ? h(
-                'div',
-                { class: 'code' },
-                h('span', { class: 'mono grow cut', title: c.resume }, c.resume),
-                h(
-                  'button',
-                  {
-                    class: 'btn two small',
-                    onclick: async () => {
-                      await navigator.clipboard.writeText(c.resume);
-                      flash('Copied. Paste it in a terminal to take over this session.');
-                    },
-                  },
-                  'Copy command',
-                ),
-              )
-            : null,
+          takeOverEl(c),
           feed,
           c.column === 'Done'
             ? null
