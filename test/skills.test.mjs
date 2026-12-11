@@ -59,3 +59,13 @@ test('a change mid-epic goes through factory:change, which reads factory impact 
   assert.match(read('change'), /Spec changed: D<n>/);
   assert.match(read('change'), /factory:change/);
 });
+
+test('the status report reads the live board first, says when it is not live, and leads with what needs the owner', () => {
+  const s = read('status');
+  assert.match(s, /\/api\/board/);
+  assert.match(s, /gh issue list --label factory/);
+  assert.match(s, /last known state/);
+  assert.match(s, /Needs you/);
+  for (const phase of ['Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done today', 'Inbox, next 3'])
+    assert.ok(s.includes(`**${phase}**`) || s.includes(`\n${phase}\n`), phase);
+});

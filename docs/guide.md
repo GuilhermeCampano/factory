@@ -112,7 +112,7 @@ The factory never merges or deploys.
 
 ## What each agent can use
 
-Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effort, and everything the agent can use. The factory's own skills live in `plugin/skills/`.
+Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effort, and everything the agent can use. The factory's own skills live in `plugin/skills/`. `/factory:status` (`claude --plugin-dir <factory>/plugin`, or any session the factory's plugin is loaded in) reports every card by phase and leads with what needs you; it reads the running board's API, or GitHub and `.factory/state.json` when the board is off, and says so.
 
 | Agent | Tools | Skill | MCP |
 |---|---|---|---|
