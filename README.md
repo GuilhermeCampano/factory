@@ -74,6 +74,10 @@ cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the b
 
 The first run writes a `factory.json` for you to check and commit ([every field, with a minimal and a full example](docs/factory-json.md)); this machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
 
+### From the terminal
+
+The board's page is optional: `factory status`, `factory auto on`, `factory run <n>`, `factory answer <n> "1a"`, `factory say <n> "…"`, `factory stop <n>` and `factory deploy <target> <env>` do from another terminal what its buttons do ([the guide](docs/guide.md#from-the-terminal)).
+
 ### The factory's skills in your own Claude Code
 
 This repo is a Claude Code plugin marketplace (`software-factory`, the plugin in [`plugin/`](plugin)). In a repo that pins the factory, load its skills at the pinned commit:

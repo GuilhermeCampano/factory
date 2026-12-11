@@ -8,6 +8,8 @@
 //        factory format <kind>   prints an artifact's format (docs/format/<kind>.md), for the idea skills
 //        factory ready <slug>   checks an epic is ready for its hand-off (every requirement has a story, ...)
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
+//        factory status | run <n> | stop <n> | answer <n> "…" | say <n> "…" | auto [on|off] | deploy [<target> <env>]
+//                 work with the running factory from the terminal, without the board (\`factory status --help\`)
 //        factory skills [--ref <sha>] [--check]   loads the factory's skills (/factory:idea, /factory:status, ...) in Claude Code here, at the pinned commit
 //        factory settings --move   moves this machine's settings (crew, budgets, cards in flight) from factory.json to factory.local.json
 //        factory retro <slug> [--json]   what an epic's retro reads: its specs, review logs, evidence and deferred work
@@ -110,6 +112,29 @@ if (process.argv[2] === 'ready') {
 if (process.argv[2] === 'migrate') {
   const { migrate } = await import('./migrate.js');
   const r = migrate(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (['status', 'run', 'stop', 'answer', 'say', 'auto', 'deploy'].includes(process.argv[2] ?? '')) {
+  const { clientCli } = await import('./client.js');
+  const readline = await import('node:readline/promises');
+  const ask = process.stdin.isTTY
+    ? async (q: string) => {
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        const a = await rl.question(q);
+        rl.close();
+        return /^y(es)?$/i.test(a.trim());
+      }
+    : null;
+  const r = await clientCli(process.argv[2] ?? '', process.argv.slice(3), process.cwd(), {
+    fetch: (u, i) => fetch(u, i),
+    ask,
+    env: process.env,
+    sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+    print: (l) => console.log(l),
+  });
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
   process.exit(r.code);
