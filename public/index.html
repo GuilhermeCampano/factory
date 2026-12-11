@@ -594,6 +594,10 @@
         font-size: 12px;
         font-weight: 800;
       }
+      /* On the hover preview the count would melt into the pill of the same well colour */
+      .menu a:hover:not([aria-current]) .count {
+        background: var(--card);
+      }
       .menu a[aria-current] .count {
         background: var(--onselsub);
         color: var(--sel);
@@ -958,11 +962,14 @@
         color: var(--onbar);
         font-size: 14px;
       }
+      /* What scrolls is a plain rectangle, clear of the panel's slanted edge: text and full-width bands moving past a
+         diagonal look as if they slide sideways. The slant stays on the panel's edge, which never moves. */
       .sbody {
         flex: 1;
         min-height: 0;
         overflow: auto;
-        padding: 24px 32px 32px 112px;
+        margin-left: 102px;
+        padding: 24px 32px 32px 24px;
         display: flex;
         flex-direction: column;
         gap: 24px;
@@ -994,8 +1001,8 @@
       }
       .turn {
         background: var(--redbg);
-        margin: 0 -32px 0 -112px;
-        padding: 24px 32px 24px 112px;
+        margin: 0 -32px 0 -24px;
+        padding: 24px 32px 24px 24px;
         display: flex;
         flex-direction: column;
         gap: 16px;
@@ -3624,6 +3631,7 @@
           padding: 16px;
         }
         .sbody {
+          margin-left: 0;
           padding: 16px 16px 32px;
         }
         .page {
@@ -4475,7 +4483,7 @@
       const navRow = (id, href, plate, attrs = {}, link = {}) =>
         h(
           'div',
-          { key: id, ...attrs, class: `row${id === cur ? ' on' : ''}` },
+          { key: id, ...attrs, class: `row${id === cur && !curOff ? ' on' : ''}` },
           chev(),
           h('a', { class: 'lift', id: `nav-${id}`, href, ...link }, plate),
         );
@@ -5080,7 +5088,8 @@
       }
 
       // ---------- one cursor, and the help line that says what it is on ----------
-      let cur = null;
+      let cur = null,
+        curOff = false; // a click on empty space put the cursor away; a key, a focus or a click on an item brings it back
       function helpFor(id) {
         if (id.startsWith('t-')) {
           const t = dep?.targets.find((x) => `t-${x.id}` === id);
@@ -5143,11 +5152,11 @@
             (matchMedia('(max-width: 720px)').matches ? null : ids.find((x) => x[0] === 'c')) ||
             ids[0];
         // Views draw the cursor's row on from `cur`; between draws it moves here.
-        const row = id ? $(`nav-${id}`).parentElement : null;
+        const row = id && !curOff ? $(`nav-${id}`).parentElement : null;
         document.querySelectorAll('.row.on').forEach((r) => r !== row && r.classList.remove('on'));
         row?.classList.add('on');
         // On a page, the cursor left on the board says nothing: the page's own line does.
-        const text = id && (!pageKey || $(`nav-${id}`).closest('#page')) ? helpFor(id) : pageHelp();
+        const text = id && !curOff && (!pageKey || $(`nav-${id}`).closest('#page')) ? helpFor(id) : pageHelp();
         if (id === cur && helpNow === text) return;
         cur = id;
         // The help line types itself out when it changes, like a game's description box
@@ -5168,16 +5177,45 @@
       addEventListener(
         'keydown',
         (e) => {
-          if (e.key === 'Tab' || e.key in DIRS) document.documentElement.classList.remove('mouse');
+          if (e.key === 'Tab' || e.key in DIRS) {
+            document.documentElement.classList.remove('mouse');
+            if (curOff && !document.querySelector('dialog[open]')) showCur();
+          }
         },
         true,
       );
+      // A click on nothing (the board's background, a column's empty space, the dim behind a side menu) puts the
+      // cursor away, so a card you clicked does not stay lit. The keyboard gets it back where it was.
+      function hideCur() {
+        if (curOff) return;
+        curOff = true;
+        setCur(cur); // cur keeps the id: the arrows start from it again
+      }
+      function showCur() {
+        curOff = false;
+        setCur(cur);
+      }
+      // A scroll box's tabindex (a station, the side menu's body) makes it no item: its empty space is still nothing.
+      const ITEM =
+        'a, button, input, textarea, select, summary, label, [contenteditable], [role="button"], [role="tab"], .row';
+      document.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target === $('side')) return hideCur(); // the dim behind the side menu
+        if (!e.target.closest?.(ITEM) && !document.querySelector('dialog[open]')) hideCur();
+      });
       document.addEventListener('focusin', (e) => {
-        if (e.target.id?.startsWith('nav-')) setCur(e.target.id.slice(4));
+        if (e.target.id?.startsWith('nav-')) {
+          // Focus put back by code (a side menu closing) leaves a cursor you put away off; Tab or a click brings it.
+          if (!document.documentElement.classList.contains('mouse')) curOff = false;
+          setCur(e.target.id.slice(4));
+        }
       });
       document.addEventListener('click', (e) => {
         const a = e.target.closest?.('a[id^="nav-"]');
-        if (a) setCur(a.id.slice(4));
+        if (a) {
+          curOff = false;
+          setCur(a.id.slice(4));
+        }
       });
 
       // The item an arrow key goes to. ↑↓ stay in line (the same station, list or row of the crew) and stop at its end
@@ -10328,8 +10366,12 @@
           menu = document.querySelector('.menu');
         // The address wins over the page under a side menu: pageKey may still name the page you are leaving.
         const PAGE = /^#\/(settings|epic|activity|deploy)/;
+        // Only a side menu keeps the page under it lit: the board's own address (#/) is the board, even while
+        // pageKey still names the page you just left (render() clears it after renderBoard() paints the nav).
+        const SIDE = /^#\/(card|agent|turn|keys)\b/;
         const k =
-          hsh.match(PAGE)?.[1] || (/^#\/(turn|keys)/.test(hsh) && !pageKey ? 'none' : pageKey?.match(PAGE)?.[1]);
+          hsh.match(PAGE)?.[1] ||
+          (!SIDE.test(hsh) ? undefined : /^#\/(turn|keys)/.test(hsh) && !pageKey ? 'none' : pageKey?.match(PAGE)?.[1]);
         const at = { settings: '', none: '', epic: 'epics', activity: 'activity', deploy: 'deploy' }[k] ?? 'board';
         const on = menu.querySelector(`[data-nav="${at}"]`);
         menu
@@ -10342,6 +10384,8 @@
           );
         if (/^#\/turn/.test(hsh)) $('turn').setAttribute('aria-current', 'page');
         else $('turn').removeAttribute('aria-current');
+        // The hover preview never sits under the page you are on: it would read as a second cursor.
+        if (on?.matches(':hover')) menu.querySelector('.navhov').style.opacity = '0';
         const cur = menu.querySelector('.navcur');
         cur.style.opacity = on ? '1' : '0';
         if (on) {
@@ -10365,6 +10409,9 @@
             hov.style.opacity = '1';
           });
           a.addEventListener('mouseleave', () => {
+            hov.style.opacity = '0';
+          });
+          a.addEventListener('click', () => {
             hov.style.opacity = '0';
           });
         });

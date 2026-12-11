@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ### Fixed
 
+- Board, from Gui's use during the Saolora run: going from Epics back to Board lights Board in the header (Epics stayed lit), and the header's faint hover pill no longer shows under the page you are on. A click on empty space puts the cursor away, so a card you clicked does not stay lit; an arrow key or Tab brings it back where it was. The side menu's body scrolls in a square box clear of its slanted edge, so text and bands no longer seem to slide sideways as you scroll.
 - Found in the first live run on factory-playground, fixed before Saolora runs on the factory:
   - A card no longer starts an agent with a cent of budget left (the run started a Builder with $0.01, its first call cost $1.08 and the card ended on an error). An agent needs a tenth of its cap left, at most $0.50, or the card stops on `budget` saying what was left; Auto takes no new card once the day has less than that.
   - The hand-off runs `factory validate` on the branch (the spec and every factory artifact the branch adds or changes) and sends what it finds to the Builder as a fix round, so a PR is never marked ready with an artifact the repo's validate job rejects. A spec from before v1, on a card resumed across the upgrade, is carried up to v1 there first.
