@@ -166,6 +166,14 @@ if (['status', 'run', 'stop', 'answer', 'say', 'auto', 'deploy'].includes(proces
   process.exit(r.code);
 }
 
+if (process.argv[2] === 'evidence') {
+  const { evidenceCli } = await import('./evidencecli.js');
+  const r = await evidenceCli(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
 if (process.argv[2] === 'skills') {
   const { skillsCli } = await import('./skills.js');
   const r = skillsCli(process.argv.slice(3), process.cwd());
