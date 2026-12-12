@@ -157,10 +157,15 @@ targets and a release watcher.
       {
         "workflow": "e2e-baselines.yml",
         "paths": ["web/src/**"],
-        "timeoutMin": 30
+        "timeoutMin": 30,
+        "run": "scripts/e2e-local.sh --update"
       }
     ],
     "ci": "ci.yml"
+  },
+  "localCi": {
+    "run": "scripts/ci-local.sh --post all",
+    "timeoutMin": 60
   },
   "notify": {
     "boardUrl": "http://my-mac.local:4400"
@@ -353,6 +358,7 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `handoff.workflows[].paths` | list of string | `factory.json` | globs: runs only when the branch touches one (any change when unset) |
 | `handoff.workflows[].inputs` | map | `factory.json` | its workflow_dispatch inputs |
 | `handoff.workflows[].timeoutMin` | number | `factory.json` | minutes to wait for its run before the card stops (default 30) |
+| `handoff.workflows[].run` | string | `factory.json` | the command that does the same job on this machine, run in the card's worktree instead of the workflow while localCi is on; placeholders {sha} {branch} {pr}; what it changes or commits is pushed |
 | `handoff.ci` | string | `factory.json` | The CI workflow (file or id, with workflow_dispatch) the factory starts on the branch when a hand-off workflow committed to a PR that is already marked ready: a commit pushed with GITHUB_TOKEN starts no pull_request run, so the required checks would never run on the new head |
 | `project` | object | `factory.json` | OPS-06: a GitHub Project the board is mirrored to, one way: Status follows the station, text fields are filled from the card ([more](guide.md#a-github-project-that-follows-the-board)) |
 | `project.owner` | string | `factory.json` | the user or organization that owns the Project (required) |
@@ -393,4 +399,7 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `watch.sources[].workspaces` | list of string | `factory.json` | anthropic: workspace ids to count (every workspace when unset) |
 | `watch.sources[].maxUsd` | number | `factory.json` | anthropic: model cost in a window past this many dollars is a problem |
 | `watch.sources[].timeout` | integer | `factory.json` | seconds the source may take (default 60) |
+| `localCi` | object | `factory.json` | Local CI, for when GitHub Actions can't run: the factory runs this command on its own machine for each handed-over PR's head and counts only commit statuses toward requiredChecks. The command posts one commit status per required check; one it leaves unreported is marked an error |
+| `localCi.run` | string | `factory.json` | the command, run in a clean detached checkout of the head; placeholders {sha} {branch} {pr}, also in FACTORY_SHA, FACTORY_BRANCH, FACTORY_PR (required) |
+| `localCi.timeoutMin` | number | `factory.json` | minutes before the run is stopped and its unreported checks become errors (default 60) |
 | `requiredChecks` | list of string | `factory.json` | check names that must pass on a handed-over PR; a failing one sends it back to the Builder (default: every check) |

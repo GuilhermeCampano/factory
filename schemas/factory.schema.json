@@ -581,6 +581,11 @@
                 "type": "number",
                 "exclusiveMinimum": 0,
                 "description": "minutes to wait for its run before the card stops (default 30)"
+              },
+              "run": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the command that does the same job on this machine, run in the card's worktree instead of the workflow while localCi is on; placeholders {sha} {branch} {pr}; what it changes or commits is pushed"
               }
             }
           },
@@ -848,6 +853,24 @@
           "description": "what each window reads: a command of your own, or a built-in reader (posthog, aws, anthropic)"
         }
       }
+    },
+    "localCi": {
+      "type": "object",
+      "required": ["run"],
+      "additionalProperties": false,
+      "properties": {
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the command, run in a clean detached checkout of the head; placeholders {sha} {branch} {pr}, also in FACTORY_SHA, FACTORY_BRANCH, FACTORY_PR"
+        },
+        "timeoutMin": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "minutes before the run is stopped and its unreported checks become errors (default 60)"
+        }
+      },
+      "description": "Local CI, for when GitHub Actions can't run: the factory runs this command on its own machine for each handed-over PR's head and counts only commit statuses toward requiredChecks. The command posts one commit status per required check; one it leaves unreported is marked an error"
     },
     "requiredChecks": {
       "type": "array",

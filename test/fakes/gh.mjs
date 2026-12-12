@@ -295,6 +295,27 @@ else if (cmd === 'issue' && (sub === 'close' || sub === 'reopen')) {
     save();
     out({ id: r.id, status, conclusion, created_at: r.created_at, html_url: r.html_url });
   }
+} else if (
+  cmd === 'api' &&
+  /^repos\/[^/]+\/[^/]+\/statuses\/[0-9a-f]+$/.test(a.find((x) => x.includes('/statuses/')) ?? '')
+) {
+  // Local CI posts a commit status: kept by SHA, newest first like the API, and shown in the rollup of each PR on it.
+  const sha = a.find((x) => x.includes('/statuses/')).split('/statuses/')[1];
+  const v = (k) => a.find((x) => x.startsWith(`${k}=`))?.slice(k.length + 1);
+  const status = { context: v('context'), state: v('state'), description: v('description') ?? '' };
+  ((s.statuses ??= {})[sha] ??= []).unshift(status);
+  for (const pr of Object.values(s.prs))
+    if (pr.head === sha)
+      (pr.checks ??= []).push({
+        context: status.context,
+        state: status.state.toUpperCase(),
+        targetUrl: '',
+        createdAt: new Date().toISOString(),
+      });
+  save();
+  out(status);
+} else if (cmd === 'api' && /\/commits\/[0-9a-f]+\/statuses/.test(sub)) {
+  out((s.statuses ?? {})[sub.split('/commits/')[1].split('/')[0]] ?? []);
 } else {
   process.stderr.write(`fake gh: no answer for ${a.join(' ')}\n`);
   process.exit(1);
