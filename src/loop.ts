@@ -3,6 +3,8 @@ import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
 import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout } from './pipeline.js';
 import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from './cifix.js';
+import { needsRun } from './localci.js';
+import { queueLocalCi } from './localcirun.js';
 import { handoffPush } from './notify.js';
 import { push } from './push.js';
 import { answerStop } from './stops.js';
@@ -198,14 +200,28 @@ export async function tick(): Promise<void> {
           url: k.detailsUrl || k.targetUrl || '',
         }));
         // Passing only on proof: the latest commit's checks all green, the required ones among them (src/cifix.ts).
-        c.ci = ciState(pr.checks, cfg.requiredChecks);
+        // With local CI on, only commit statuses count: Actions marks a job it refused (billing) as skipped.
+        const local = !!cfg.localCi;
+        c.ci = ciState(pr.checks, cfg.requiredChecks, local);
+        if (
+          needsRun({
+            on: local,
+            open: pr.state === 'OPEN',
+            stage: c.stage,
+            head: pr.head,
+            checks: pr.checks,
+            required: cfg.requiredChecks,
+            ran: state.localCi ?? {},
+          })
+        )
+          queueLocalCi({ card: c.number, pr: c.pr ?? 0, sha: pr.head ?? '', branch: c.branch });
         c.conflicting = pr.mergeable === 'CONFLICTING';
         // The phone hears "ready to merge" once CI is green on the handed-over PR, not at hand-off (sent once a round).
         if (c.stage === 'merge' && pr.state === 'OPEN' && mergeReady(c.ci, pr.mergeable))
           void push(handoffPush(c, c.pr ?? 0, `https://github.com/${cfg.repo}/pull/${String(c.pr)}`, c.fixRounds));
         // Handed over but red or conflicting: back to the Builder, once per head (src/cifix.ts). Only while Auto is on,
         // as for any other agent work the owner didn't start.
-        const problems = ciProblems(pr, cfg.requiredChecks, cfg.base);
+        const problems = ciProblems(pr, cfg.requiredChecks, cfg.base, local);
         if (
           auto &&
           pr.state === 'OPEN' &&

@@ -1,7 +1,11 @@
 // Hand-off workflows: GitHub Actions workflows the factory runs on a card's branch before it hands the PR over, such as
 // Saolora's "Refresh e2e baselines" when the web app changed (`handoff.workflows` in factory.json). The factory
 // dispatches each one that applies, waits for its run, stops the card if it fails, and names the files it committed.
-import { cfg, sh } from './config.js';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DATA, cfg, sh } from './config.js';
+import { expand } from './localci.js';
 import { gh } from './github.js';
 import type { HandoffWorkflow, WorkflowResult } from './handoffs.js';
 import { emit } from './state.js';
@@ -26,6 +30,7 @@ async function remoteHead(c: Card): Promise<string> {
 
 /** Dispatches the workflow on the card's branch and waits for its run to finish. */
 export async function runWorkflow(c: Card, w: HandoffWorkflow): Promise<WorkflowResult> {
+  if (cfg.localCi && w.run) return runLocally(c, w, w.run);
   const base = `repos/${cfg.repo}/actions/workflows/${encodeURIComponent(w.workflow)}`;
   const before = await remoteHead(c);
   const list = `${base}/runs?branch=${encodeURIComponent(c.branch)}&event=workflow_dispatch&per_page=10`;
@@ -69,4 +74,59 @@ export async function runWorkflow(c: Card, w: HandoffWorkflow): Promise<Workflow
     text: `hand-off workflow ${w.workflow}: ${run.conclusion ?? 'done'}${files.length ? `, changed ${files.join(', ')}` : ''}`,
   });
   return { workflow: w.workflow, url: run.html_url, conclusion: run.conclusion ?? '', files };
+}
+
+/**
+ * The hand-off's local twin (`run`, while `localCi` is on): runs the command in the card's worktree, commits what it
+ * left changed (a command may commit by itself too), pushes the branch, and names the files that changed.
+ */
+async function runLocally(c: Card, w: HandoffWorkflow, run: string): Promise<WorkflowResult> {
+  const before = await sh('git', ['rev-parse', 'HEAD'], c.worktree);
+  const log = path.join(DATA, 'log', `handoff-${String(c.number)}.log`);
+  const cmd = expand(run, { sha: before, branch: c.branch, pr: c.pr ?? 0 });
+  fs.writeFileSync(log, `$ ${cmd}\n`);
+  emit(c.number, { kind: 'progress', text: `hand-off ${w.workflow}: running \`${run}\` on this machine` });
+  const code = await new Promise<number | null>((ok) => {
+    const child = spawn('sh', ['-c', cmd], {
+      cwd: c.worktree,
+      detached: true,
+      env: { ...process.env, FACTORY_SHA: before, FACTORY_BRANCH: c.branch, FACTORY_PR: String(c.pr ?? 0) },
+    });
+    const timer = setTimeout(
+      () => {
+        try {
+          if (child.pid) process.kill(-child.pid, 'SIGTERM');
+        } catch {
+          /* already gone */
+        }
+      },
+      (w.timeoutMin ?? 30) * 60_000,
+    );
+    const write = (b: Buffer) => fs.appendFileSync(log, b);
+    child.stdout.on('data', write);
+    child.stderr.on('data', write);
+    child.on('error', () => (clearTimeout(timer), ok(null)));
+    child.on('close', (n) => (clearTimeout(timer), ok(n)));
+  });
+  if (code !== 0) {
+    const tail = fs.readFileSync(log, 'utf8').trim().split('\n').slice(-3).join(' / ');
+    const conclusion = code == null ? 'stopped' : `failure (exit ${String(code)}): ${tail}`;
+    emit(c.number, { kind: 'progress', text: `hand-off ${w.workflow}: ${conclusion}` });
+    return { workflow: w.workflow, url: '', conclusion, files: [] };
+  }
+  if ((await sh('git', ['status', '--porcelain'], c.worktree)).trim()) {
+    await sh('git', ['add', '-A'], c.worktree);
+    await sh('git', ['commit', '-q', '-m', `task: ${w.workflow} (run on this machine)`], c.worktree);
+  }
+  const after = await sh('git', ['rev-parse', 'HEAD'], c.worktree);
+  let files: string[] = [];
+  if (after !== before) {
+    files = (await sh('git', ['diff', '--name-only', before, after], c.worktree)).split('\n').filter(Boolean);
+    await sh('git', ['push', '-q', 'origin', `HEAD:refs/heads/${c.branch}`], c.worktree);
+  }
+  emit(c.number, {
+    kind: 'progress',
+    text: `hand-off ${w.workflow}: success on this machine${files.length ? `, changed ${files.join(', ')}` : ''}`,
+  });
+  return { workflow: w.workflow, url: '', conclusion: 'success', files };
 }

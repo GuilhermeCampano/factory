@@ -988,7 +988,8 @@ async function howCiStarts(c: Card, ran: WorkflowResult[]) {
   reloadHandoff();
   const ci = cfg.handoff?.ci;
   const committed = ran.some((r) => r.files.length);
-  if (!committed) return 'none';
+  // Local CI runs on every handed-over head by itself (src/localci.ts): nothing to start on GitHub.
+  if (!committed || cfg.localCi) return 'none';
   const draft =
     (
       await gh('pr', 'view', String(c.pr), ...repo, '--json', 'isDraft', '-q', '.isDraft').catch(() => 'false')

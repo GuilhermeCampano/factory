@@ -6,6 +6,8 @@ import type { DevServer } from './devstack.js';
 import type { HandoffWorkflow, WorkflowResult } from './handoffs.js';
 import type { Deploy, DeployConfig } from './deploy.js';
 import type { Watch } from './watch.js';
+import type { LocalCi } from './localci.js';
+import type { LocalCiRun } from './localcirun.js';
 export interface LineStop {
   at: number;
   watchId: string;
@@ -37,6 +39,8 @@ export interface Config {
   watch?: unknown;
   /** What runs on the branch before the PR is handed over (src/workflows.ts). */
   handoff?: { workflows?: HandoffWorkflow[]; ci?: string };
+  /** Local CI (src/localci.ts): the factory runs this command for each handed-over PR's head instead of waiting on Actions. */
+  localCi?: LocalCi;
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;
@@ -299,6 +303,8 @@ export interface State {
   lineStop?: LineStop | null;
   /** Inbox issues triage has rated (or tried to): Auto triages only issues not in this list. */
   triaged?: number[];
+  /** Local CI runs by head SHA (src/localcirun.ts), so a head runs once. */
+  localCi?: Record<string, LocalCiRun>;
 }
 export interface Shipped {
   target: string;

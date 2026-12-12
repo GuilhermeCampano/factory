@@ -103,10 +103,15 @@
       {
         "workflow": "e2e-baselines.yml",
         "paths": ["web/src/**"],
-        "timeoutMin": 30
+        "timeoutMin": 30,
+        "run": "scripts/e2e-local.sh --update"
       }
     ],
     "ci": "ci.yml"
+  },
+  "localCi": {
+    "run": "scripts/ci-local.sh --post all",
+    "timeoutMin": 60
   },
   "notify": {
     "boardUrl": "http://my-mac.local:4400"

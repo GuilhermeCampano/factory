@@ -1,6 +1,7 @@
 // The CI fix loop: once a card's PR is handed over, a failing required check or a conflict with the base sends it back
 // to the Builder for a fix round (counted toward `maxFixRounds`), and the Reviewer then reviews only the new commits.
 // Pure: the loop gives it the PR as the snapshot read it.
+import { isStatus } from './localci.js';
 import type { GhCheck, GhPr } from './snapshot.js';
 
 const FAILED = ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'];
@@ -29,8 +30,12 @@ export function latestChecks(checks: GhCheck[]): GhCheck[] {
  * check, every one finished green, and each required check among them. No checks yet, a required check that has not
  * reported, or one still running is pending; any failure is failing. With `required` set, only those checks count.
  */
-export function ciState(checks: GhCheck[], required: string[] | undefined): 'failing' | 'passing' | 'pending' {
-  const named = latestChecks(checks).map((k) => ({
+export function ciState(
+  checks: GhCheck[],
+  required: string[] | undefined,
+  statusesOnly = false,
+): 'failing' | 'passing' | 'pending' {
+  const named = latestChecks(statusesOnly ? checks.filter(isStatus) : checks).map((k) => ({
     name: nameOf(k),
     status: (k.conclusion || k.state || '').toUpperCase(),
   }));
@@ -46,9 +51,9 @@ export const mergeReady = (ci: string | undefined, mergeable: string | undefined
   ci === 'passing' && mergeable !== 'CONFLICTING';
 
 /** What the Builder has to fix on this PR: each failing required check, and a conflict with the base. */
-export function ciProblems(pr: GhPr, required: string[] | undefined, base: string): string[] {
+export function ciProblems(pr: GhPr, required: string[] | undefined, base: string, statusesOnly = false): string[] {
   const out: string[] = [];
-  for (const k of latestChecks(pr.checks)) {
+  for (const k of latestChecks(statusesOnly ? pr.checks.filter(isStatus) : pr.checks)) {
     const name = nameOf(k);
     const status = (k.conclusion || k.state || '').toUpperCase();
     if (!FAILED.includes(status)) continue;

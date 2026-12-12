@@ -11,6 +11,11 @@ export interface HandoffWorkflow {
   inputs?: Record<string, string>;
   /** How long to wait for the run, in minutes (default 30). */
   timeoutMin?: number;
+  /**
+   * The command that does the same job on this machine, run instead of the workflow while `localCi` is on (GitHub
+   * Actions unavailable): in the card's worktree, placeholders {sha} {branch} {pr}. What it changes or commits is pushed.
+   */
+  run?: string;
 }
 export interface WorkflowResult {
   workflow: string;
