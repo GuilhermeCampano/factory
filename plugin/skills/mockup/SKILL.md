@@ -24,11 +24,24 @@ title, an empty list, an error with its fix.
 
 ## Where they go
 
-One page the owner can open: an artifact page when you can publish one, otherwise HTML files under
-`docs/epics/<slug>/mockups/` with an `index.html` that shows them all. Label every frame `<Screen> · <state> ·
-<width>` (the screen and state exactly as EXPERIENCE names them, the width 390 or 1280), in its caption or a
-`data-frame` attribute. Title the layouts `Option A`, `Option B` (and `Option C`), mark one `Recommended`, and title
-the board `Art direction`.
+Rendered frames never go into git: every clone downloads every image the repo ever held, even after it is deleted
+(ADR 0008). The text stays in the repo, the pictures live outside it.
+
+- **The page the owner opens** is an artifact page: publish it from this session and link it from the epic's Mockups
+  row (`[<Code> mockups](https://claude.ai/...)`). Only when you cannot publish one, write the page as HTML under
+  `docs/epics/<slug>/mockups/index.html` with every frame drawn in HTML and CSS, never as an `<img>` of a screenshot.
+- **The frames agents look at.** Headless agents cannot open a claude.ai artifact, so render each frame (Playwright,
+  at its width) into `.factory/design/<slug>/`, which git ignores, named `<screen>-<state>-<width>.png` in lower-case
+  kebab-case, with the page's HTML as `index.html` beside them. With `media.store: "s3"` in factory.json, run
+  `factory design push <slug>` so every worktree and machine gets them; without it they stay on this machine, and the
+  factory copies them into each card's worktree.
+- **The words agents build from** go into DESIGN and EXPERIENCE as the UX step writes them: each screen's layout,
+  components, states and exact copy. A frame shows them, it never replaces them: a builder that cannot see the
+  picture still builds the screen from the text.
+
+Label every frame `<Screen> · <state> · <width>` (the screen and state exactly as EXPERIENCE names them, the width 390
+or 1280), in its caption or a `data-frame` attribute. Title the layouts `Option A`, `Option B` (and `Option C`), mark
+one `Recommended`, and title the board `Art direction`.
 
 ## Check it
 
@@ -41,11 +54,12 @@ factory mockups <slug> --base <base branch>
 For an artifact page, save its HTML to a file outside the repo first and add `--page <file>`. It reads the epic's
 screens and their `States` tables from EXPERIENCE and names every frame that is missing (a state whose row says
 `n/a` needs none), a missing option, recommendation or art-direction board, a missing link from the epic, and any file
-changed outside `docs/` since the base branch. Draw what it names, revert app code, and run it again until it exits 0.
+changed outside `docs/` since the base branch, and any image under `docs/epics/<slug>/`. Draw what it names, revert app code, and run it again until it exits 0.
 It prints the outcome line for the epic.
 
 ## Hand-over
 
-Add a `Mockup:` line to each screen in EXPERIENCE linking its frames, and write the outcome `factory mockups` printed
+Add a `Mockup:` line to each screen in EXPERIENCE linking its frames on the page and naming the rendered ones
+(`.factory/design/<slug>/<screen>-<state>-1280.png`), and write the outcome `factory mockups` printed
 (`<n> screens, <n> states each, phone and desktop`) on the epic's Mockups row. When the owner picks another option
 than the UX step's, record it as `D<n>` and mark UX stale.

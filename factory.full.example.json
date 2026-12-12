@@ -77,6 +77,11 @@
   "experience": "docs/product/EXPERIENCE.md",
   "architecture": "docs/product/architecture.md",
   "designReferences": ["docs/design/", "http://localhost:{port:web}/design-system"],
+  "media": {
+    "maxKb": 100,
+    "allow": ["web/e2e/**/*-snapshots/**", "web/public/**"],
+    "store": "none"
+  },
   "persistentFacts": ["Never run a deploy or a paid live check: those are the owner's click."],
   "review": {
     "off": [],

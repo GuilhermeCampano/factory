@@ -11,5 +11,6 @@ Each file records one decision that shapes the factory: the context, what was de
 | [0005](0005-artifact-publishing.md) | Evidence reaches a Claude artifact through the owner's interactive session | Proposed, 2026-12-10 |
 | [0006](0006-preact-board.md) | The board's views are Preact components, with no build step | Proposed, 2026-12-10 |
 | [0007](0007-s3-evidence.md) | Evidence reports can go to an S3 bucket, uploaded by the factory with the AWS CLI | Proposed, 2026-12-12 |
+| [0008](0008-images-out-of-git.md) | Rendered mockups and screenshots stay out of git | Proposed, 2026-12-12 |
 
 New records take the next number and this layout: Status, Context, Decision, Consequences, and the options considered.

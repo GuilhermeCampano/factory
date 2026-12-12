@@ -41,7 +41,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 | Forge | `docs/epics/<slug>/forge.md`: four voices question the idea; you choose go, smaller or drop |
 | PRD | the product PRD (`prd` in factory.json), updated in place with the epic's numbered requirements |
 | UX | DESIGN.md and EXPERIENCE.md, after you pick one of two or three options covering every state |
-| Mockups | one page with every screen in every state, phone and desktop, two or three layouts and an art-direction board; `factory mockups <slug>` checks no frame is missing and no app code changed |
+| Mockups | one page with every screen in every state, phone and desktop, two or three layouts and an art-direction board; `factory mockups <slug>` checks no frame is missing, no app code changed and no image went into `docs/`; the page is a Claude artifact and the rendered frames sit in `.factory/design/<slug>/`, out of git ([ADR 0008](decisions/0008-images-out-of-git.md)) |
 | Architecture | the architecture doc, a numbered record per structural decision, each one yours |
 | Stories | the epic's stories, each naming its layer and the requirements it serves |
 | Hand-off | after `factory ready <slug>` passes: the PR, then an **epic** issue with one sub-issue per story |

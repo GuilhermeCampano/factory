@@ -131,6 +131,11 @@ targets and a release watcher.
   "experience": "docs/product/EXPERIENCE.md",
   "architecture": "docs/product/architecture.md",
   "designReferences": ["docs/design/", "http://localhost:{port:web}/design-system"],
+  "media": {
+    "maxKb": 100,
+    "allow": ["web/e2e/**/*-snapshots/**", "web/public/**"],
+    "store": "none"
+  },
   "persistentFacts": ["Never run a deploy or a paid live check: those are the owner's click."],
   "review": {
     "off": [],
@@ -316,6 +321,10 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `experience` | string | `factory.json` | how the product behaves, updated by the UX step (path from the repo root) ([more](format/README.md)) |
 | `architecture` | string | `factory.json` | the architecture decisions, updated by the architecture step (path from the repo root) ([more](format/README.md)) |
 | `designReferences` | list of string | `factory.json` | design references the UX and mockup steps build from: paths or links, such as a design-system route or a mockup page |
+| `media` | object | `factory.json` | images stay out of git (ADR 0008): the factory's docs never hold one, and `factory validate` refuses large ones elsewhere; mockups live on an artifact page and in the media store |
+| `media.maxKb` | integer | `factory.json` | the largest image (png, jpg, gif, webp, video) a commit may add outside `allow`, in KB (default 100); `factory validate` names every one over it |
+| `media.allow` | list of string | `factory.json` | globs where images of any size may be committed, such as screenshot baselines and app icons; never the factory's own docs, which stay text |
+| `media.store` | "none" \| "s3" | `factory.json` | where rendered mockups and design boards go so headless agents can see them: none (only `.factory/design/` on this machine, default) or s3 (the evidence bucket, `evidence.s3`, under `&lt;prefix>/design/&lt;slug>/`, brought into every new worktree) |
 | `context` | list of objects | `factory.json` | what the Planner reads as the repo's truth, highest precedence first: when two disagree, the earlier wins. Unset: CLAUDE.md, AGENTS.md, then the PRD, EXPERIENCE, DESIGN and architecture docs ([more](guide.md#factoryjson)) |
 | `context[].path` | string | `factory.json` | from the repo root; a folder ends in / (required) |
 | `context[].for` | string | `factory.json` | what it is the truth for, in a few words |

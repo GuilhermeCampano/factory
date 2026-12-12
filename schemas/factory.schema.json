@@ -468,6 +468,30 @@
       },
       "description": "design references the UX and mockup steps build from: paths or links, such as a design-system route or a mockup page"
     },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxKb": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "the largest image (png, jpg, gif, webp, video) a commit may add outside `allow`, in KB (default 100); `factory validate` names every one over it"
+        },
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "globs where images of any size may be committed, such as screenshot baselines and app icons; never the factory's own docs, which stay text"
+        },
+        "store": {
+          "enum": ["none", "s3"],
+          "description": "where rendered mockups and design boards go so headless agents can see them: none (only `.factory/design/` on this machine, default) or s3 (the evidence bucket, `evidence.s3`, under `<prefix>/design/<slug>/`, brought into every new worktree)"
+        }
+      },
+      "description": "images stay out of git (ADR 0008): the factory's docs never hold one, and `factory validate` refuses large ones elsewhere; mockups live on an artifact page and in the media store"
+    },
     "context": {
       "type": "array",
       "description": "what the Planner reads as the repo's truth, highest precedence first: when two disagree, the earlier wins. Unset: CLAUDE.md, AGENTS.md, then the PRD, EXPERIENCE, DESIGN and architecture docs",

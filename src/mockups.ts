@@ -1,14 +1,15 @@
 // `factory mockups <slug>`: the mockup step's checker. Every screen EXPERIENCE gives the epic is drawn in every state
 // its States table lists (a state whose row says `n/a` is left out) at phone (390) and desktop (1280) widths; the page
 // offers two or three layouts with a recommended one and an art-direction board; the epic links the page; and, with
-// `--base <ref>`, nothing outside docs/ changed. Frames are found by their labels, `<Screen> · <state> · <width>`, in
-// the page's text or a `data-frame` attribute. Pure over the files it is given, except `--base`, which asks git.
+// `--base <ref>`, nothing outside docs/ changed; and no rendered image sits in the epic's folder (ADR 0008). Frames
+// are found by their labels, `<Screen> · <state> · <width>`, in the page's text or a `data-frame` attribute. Pure over the files it is given, except `--base`, which asks git.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sectionsOf, stepsOf, uxView } from './epicdoc.js';
 import { readFrontmatter } from './format.js';
 import { productPaths } from './validate.js';
+import { DESIGN_DIR, MEDIA } from './media.js';
 
 export const WIDTHS = [390, 1280] as const;
 
@@ -70,6 +71,24 @@ function appCode(root: string, base: string): string[] {
     .map((f) => `app code changed: ${f} (the mockup step changes nothing outside docs/)`);
 }
 
+/** Rendered images under the epic's folder: the page links frames kept outside git (ADR 0008). */
+function imagesIn(root: string, rel: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (MEDIA.test(e.name))
+        out.push(
+          `image in the repo: ${path.relative(root, p)} (move it to ${DESIGN_DIR}/ and \`factory design push\`, ADR 0008)`,
+        );
+    }
+  };
+  walk(path.join(root, rel));
+  return out.sort();
+}
+
 export function checkMockups(
   root: string,
   slug: string,
@@ -104,6 +123,7 @@ export function checkMockups(
   );
   if (!row?.href) gaps.push("the epic's Mockups row does not link the page");
   if (opts.base) gaps.push(...appCode(root, opts.base));
+  gaps.push(...imagesIn(root, `docs/epics/${slug}`));
   return { slug, page, screens, frames: frames.size, gaps };
 }
 
