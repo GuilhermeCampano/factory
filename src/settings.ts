@@ -177,13 +177,16 @@ export function configProblems(file: unknown): string[] {
   if (validate(file)) return own;
   return [
     ...own,
-    ...(validate.errors ?? []).map(
-      (e) =>
-        `factory.json${e.instancePath ? ` ${e.instancePath.slice(1).replace(/\//g, '.')}` : ''}: ${
-          e.keyword === 'additionalProperties'
-            ? `unknown field “${(e.params as { additionalProperty: string }).additionalProperty}”`
-            : e.message
-        }`,
-    ),
+    // An `if`/`then` error only repeats the `required` one under it.
+    ...(validate.errors ?? [])
+      .filter((e) => e.keyword !== 'if')
+      .map(
+        (e) =>
+          `factory.json${e.instancePath ? ` ${e.instancePath.slice(1).replace(/\//g, '.')}` : ''}: ${
+            e.keyword === 'additionalProperties'
+              ? `unknown field “${(e.params as { additionalProperty: string }).additionalProperty}”`
+              : e.message
+          }`,
+      ),
   ];
 }

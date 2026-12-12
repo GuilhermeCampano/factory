@@ -61,7 +61,13 @@ export interface Config {
   /** A live run (EVD-05): the journey against real providers, started only by the owner, within `maxUsd`. */
   live?: { devServer: DevServer; maxUsd: number; env?: string[] };
   /** Where evidence goes besides evidence.json (src/publish.ts): `board` (default), `pr`. */
-  evidence?: { publish?: string[]; artifact?: string; faults?: string[] };
+  evidence?: {
+    publish?: string[];
+    artifact?: string;
+    faults?: string[];
+    /** The `s3` publisher's bucket and link (ADR 0007). */
+    s3?: { bucket: string; baseUrl: string; prefix?: string; profile?: string; region?: string };
+  };
   /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
   review?: { off?: string[]; add?: { name: string; file: string }[] };
   /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */
@@ -241,6 +247,8 @@ export interface Card {
   reviewFrom?: string;
   /** The evidence page's link in the evidence artifact, once the owner published it (EVD-03). */
   evidenceUrl?: string;
+  /** The newest uploaded run of the evidence report, with the `s3` publisher (ADR 0007). */
+  evidenceReport?: string;
   /** Where the card shipped (OPS-03): one entry per environment a deploy reached, the target's last one marked `last`. */
   shipped?: Shipped[];
   /** Set on a feature's journey card only. */

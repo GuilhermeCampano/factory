@@ -127,9 +127,42 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "enum": ["board", "pr", "artifact"]
+            "enum": ["board", "pr", "artifact", "s3"]
           },
-          "description": "where a card's evidence goes: board (the page on the factory board, default), pr (a case table in the PR, no images) and artifact (the owner publishes the page to `artifact` from their own Claude Code session, ADR 0005)"
+          "description": "where a card's evidence goes: board (the page on the factory board, default), pr (a case table in the PR, no images), artifact (the owner publishes the page to `artifact` from their own Claude Code session, ADR 0005) and s3 (each verify run is uploaded to `s3` and the PR links the report, ADR 0007)"
+        },
+        "s3": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket", "baseUrl"],
+          "properties": {
+            "bucket": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+              "description": "the S3 bucket the reports go to; the factory runs `aws s3 cp` into it, so this machine needs the AWS CLI"
+            },
+            "baseUrl": {
+              "type": "string",
+              "pattern": "^https://",
+              "description": "the https address that serves the bucket (a CDN with a login in front of it); a report's link is this, the prefix, the card and the run"
+            },
+            "prefix": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+              "description": "the folder in the bucket for this repo's reports, such as `saolora`: reports go to `<prefix>/<card>/<run>/`, and `<prefix>/<card>/` always opens the newest run"
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "the AWS CLI profile that uploads, one that may only write under the prefix; without it the CLI's usual credentials (AWS_PROFILE, the default profile)"
+            },
+            "region": {
+              "type": "string",
+              "pattern": "^[a-z]{2}(-[a-z]+)+-\\d$",
+              "description": "the bucket's AWS region, when the profile does not set it"
+            }
+          },
+          "description": "where the `s3` publisher uploads each verify run's report, page, record and screenshots (ADR 0007)"
         },
         "artifact": {
           "type": "string",
@@ -145,6 +178,11 @@
           "description": "how to make each fake provider fail on the dev stack, one line each (an env var, a header, a request), so the Verifier shows a refusal on the wire"
         }
       },
+      "if": {
+        "required": ["publish"],
+        "properties": { "publish": { "type": "array", "contains": { "const": "s3" } } }
+      },
+      "then": { "required": ["s3"] },
       "description": "where each card’s evidence (the Verifier’s cases, screenshots and wire) is published"
     },
     "notify": {
