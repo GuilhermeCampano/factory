@@ -172,3 +172,13 @@ test('the CLI, an artifact page saved elsewhere, and app code changed since the 
   assert.equal(r.status, 1);
   assert.match(r.stderr, /app code changed: index\.html/);
 });
+
+test('a rendered image in the epic folder is a gap: frames live outside git (ADR 0008)', () => {
+  const root = repo();
+  assert.deepEqual(checkMockups(root, 'pay').gaps, []);
+  fs.writeFileSync(path.join(root, 'docs/epics/pay/mockups/payouts-empty-390.png'), 'png');
+  fs.writeFileSync(path.join(root, 'docs/epics/pay/mockups/frame.svg'), '<svg/>');
+  const gaps = checkMockups(root, 'pay').gaps;
+  assert.equal(gaps.length, 1);
+  assert.match(gaps[0], /image in the repo: docs\/epics\/pay\/mockups\/payouts-empty-390\.png .*factory design push/);
+});
