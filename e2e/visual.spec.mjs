@@ -53,6 +53,11 @@ for (const [name, hash, open] of PAGES)
     if (open) await open(page);
     await page.evaluate('document.fonts.ready');
     await page.waitForTimeout(500); // side panels slide in, Mermaid draws
+    // A masked time still takes its width, so "07:30" and "18:02", or "9 Dec" and "10 Dec", moved the text after it
+    // and the screenshot changed with the hour of the run. Every one gets the same stand-in before the shot.
+    await page.locator(MOVING.join(',')).evaluateAll((els) => {
+      for (const el of els) el.textContent = '00:00';
+    });
     await expect(page).toHaveScreenshot(`${name}.png`, {
       animations: 'disabled',
       caret: 'hide',
