@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exec } from './config.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { otherShots } from './evidence.js';
 import { awsArgs, pointerPage, runId, s3Folders, s3Uploads, s3Url, type S3Target } from './publish.js';
 import { errText } from './types.js';
@@ -11,6 +12,8 @@ import { errText } from './types.js';
 /** The AWS CLI to run: `aws` on the PATH, or FACTORY_AWS_CLI (tests point it at a fake). */
 const awsCli = () => process.env.FACTORY_AWS_CLI || 'aws';
 const PER_FILE_MS = 120_000;
+// Its own exec, not config.ts's: `factory evidence` runs this without loading the board's config.
+const exec = promisify(execFile);
 
 /** factory.json `evidence.s3` when it is usable, or why not. */
 export function s3Target(raw: unknown): S3Target | string {

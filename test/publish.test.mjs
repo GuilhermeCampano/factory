@@ -317,3 +317,99 @@ test('s3: a failed upload does not hold the card, and the PR says so', async (t)
   const log = await f.api('GET', '/api/activity');
   assert.ok(JSON.stringify(log).includes('AccessDenied'), 'the reason is on the board');
 });
+
+test('s3: the report link replaces an older one or the failure line, else opens the Evidence section', async () => {
+  const { withReportLink } = await import('../dist/publish.js');
+  assert.equal(withReportLink('Body.', 'https://x/1/'), 'Body.\n\n## Evidence\n\n**Evidence report:** https://x/1/\n');
+  assert.equal(
+    withReportLink('Body.\n\n## Evidence\n\nH1 passed.', 'https://x/1/'),
+    'Body.\n\n## Evidence\n\n**Evidence report:** https://x/1/\n\nH1 passed.',
+  );
+  const old = 'B\n\n## Evidence\n\nH1.\n\n**Evidence report:** https://x/old/\n\nmore';
+  assert.equal(withReportLink(old, 'https://x/new/'), old.replace('https://x/old/', 'https://x/new/'));
+  assert.equal(
+    withReportLink('## Evidence\n\nThe evidence report could not be uploaded (why).', 'https://x/2/'),
+    '## Evidence\n\n**Evidence report:** https://x/2/',
+  );
+});
+
+test('s3: `factory evidence publish` uploads earlier evidence and links it in each PR', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-evcli-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const repo = path.join(tmp, 'repo'),
+    bin = path.join(tmp, 'bin'),
+    ghDir = path.join(tmp, 'gh'),
+    bucket = path.join(tmp, 'aws');
+  for (const d of [
+    bin,
+    ghDir,
+    bucket,
+    path.join(repo, '.factory', 'evidence', '3'),
+    path.join(repo, '.factory', 'evidence', '4'),
+  ])
+    fs.mkdirSync(d, { recursive: true });
+  fs.symlinkSync(path.join(import.meta.dirname, 'fakes', 'gh.mjs'), path.join(bin, 'gh'));
+  fs.writeFileSync(
+    path.join(ghDir, 'state.json'),
+    JSON.stringify({
+      repo: 'me/app',
+      issues: [],
+      prs: { 7: { state: 'MERGED', body: 'Body.\n\n## Evidence\n\nH1 passed.' } },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(repo, 'factory.json'),
+    JSON.stringify({
+      repo: 'me/app',
+      evidence: { publish: ['board'], s3: { bucket: 'ev', baseUrl: 'https://ev.example.com', prefix: 'app' } },
+    }),
+  );
+  const at = '2026-12-10T09:08:07.000Z';
+  fs.writeFileSync(
+    path.join(repo, '.factory/evidence/3/evidence.json'),
+    JSON.stringify({ number: 3, pr: 7, at, cases: [] }),
+  );
+  fs.writeFileSync(path.join(repo, '.factory/evidence/3/index.html'), '<p>page</p>');
+  fs.writeFileSync(path.join(repo, '.factory/evidence/4/evidence.json'), JSON.stringify({ number: 4, pr: null, at }));
+  const run = (...args) => {
+    try {
+      return {
+        code: 0,
+        out: execFileSync(
+          process.execPath,
+          [path.join(import.meta.dirname, '../dist/server.js'), 'evidence', ...args],
+          {
+            cwd: repo,
+            env: {
+              ...process.env,
+              PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+              FAKE_GH: ghDir,
+              FAKE_AWS: bucket,
+              FACTORY_AWS_CLI: path.join(import.meta.dirname, 'fakes', 'aws.mjs'),
+            },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        ).toString(),
+      };
+    } catch (e) {
+      return { code: e.status, out: String(e.stdout), err: String(e.stderr) };
+    }
+  };
+  const dry = run('publish', '3', '--dry-run');
+  assert.match(
+    dry.out,
+    /#3: would upload to https:\/\/ev\.example\.com\/app\/3\/20261210T090807Z\/ and link it in PR #7/,
+  );
+  assert.ok(!fs.existsSync(path.join(bucket, 'calls.jsonl')), 'a dry run uploads nothing');
+  const all = run('publish');
+  assert.equal(all.code, 1, 'card 4 has no page');
+  assert.match(all.err, /#4: no evidence\.json and index\.html/);
+  assert.equal(fs.readFileSync(path.join(bucket, 'ev/app/3/20261210T090807Z/index.html'), 'utf8'), '<p>page</p>');
+  const body = JSON.parse(fs.readFileSync(path.join(ghDir, 'state.json'), 'utf8')).prs['7'].body;
+  assert.equal(
+    body,
+    'Body.\n\n## Evidence\n\n**Evidence report:** https://ev.example.com/app/3/20261210T090807Z/\n\nH1 passed.',
+  );
+  assert.equal(run('publish', 'x').code, 2);
+});

@@ -252,3 +252,22 @@ export function awsArgs(t: S3Target, local: string, u: Upload): string[] {
     ...(t.region ? ['--region', t.region] : []),
   ];
 }
+
+/**
+ * Puts the report's link in a PR body's Evidence section: in place of an earlier link or the "could not be uploaded"
+ * line, else first in the section, else in a new section at the end (`factory evidence publish` on older PRs).
+ */
+export function withReportLink(body: string, url: string): string {
+  const line = `${REPORT_LINE} ${url}`;
+  const lines = body.split('\n');
+  const i = lines.findIndex(
+    (l) => l.startsWith(REPORT_LINE) || l.startsWith('The evidence report could not be uploaded'),
+  );
+  if (i >= 0) {
+    lines[i] = line;
+    return lines.join('\n');
+  }
+  return /\n## Evidence\n/.test(`\n${body}`)
+    ? `\n${body}`.replace(/\n## Evidence\n\n?/, `\n## Evidence\n\n${line}\n\n`).slice(1)
+    : `${body.trimEnd()}\n\n## Evidence\n\n${line}\n`;
+}
