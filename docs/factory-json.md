@@ -137,7 +137,14 @@ targets and a release watcher.
     "add": []
   },
   "evidence": {
-    "publish": ["board", "pr"],
+    "publish": ["board", "pr", "s3"],
+    "s3": {
+      "bucket": "my-app-evidence",
+      "baseUrl": "https://evidence.example.com",
+      "prefix": "my-app",
+      "profile": "my-app-evidence",
+      "region": "eu-west-1"
+    },
     "faults": ["api: APP_FAKE_FAIL=translate makes the fake translation provider answer 503"]
   },
   "handoff": {
@@ -250,7 +257,13 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `dailyBudgetUsd` | number or null | `factory.local.json` | Auto stops taking cards, and running agents stop, past this many dollars a day (UTC); null for no cap |
 | `cardBudgetUsd` | number or null | `factory.local.json` | the most one card may spend, all its agents together; null for no cap |
 | `evidence` | object | `factory.json` | where each card’s evidence (the Verifier’s cases, screenshots and wire) is published |
-| `evidence.publish` | list of "board" \| "pr" \| "artifact" | `factory.json` | where a card's evidence goes: board (the page on the factory board, default), pr (a case table in the PR, no images) and artifact (the owner publishes the page to `artifact` from their own Claude Code session, ADR 0005) |
+| `evidence.publish` | list of "board" \| "pr" \| "artifact" \| "s3" | `factory.json` | where a card's evidence goes: board (the page on the factory board, default), pr (a case table in the PR, no images), artifact (the owner publishes the page to `artifact` from their own Claude Code session, ADR 0005) and s3 (each verify run is uploaded to `s3` and the PR links the report, ADR 0007) |
+| `evidence.s3` | object | `factory.json` | where the `s3` publisher uploads each verify run's report, page, record and screenshots (ADR 0007) |
+| `evidence.s3.bucket` | string | `factory.json` | the S3 bucket the reports go to; the factory runs `aws s3 cp` into it, so this machine needs the AWS CLI (required) |
+| `evidence.s3.baseUrl` | string | `factory.json` | the https address that serves the bucket (a CDN with a login in front of it); a report's link is this, the prefix, the card and the run (required) |
+| `evidence.s3.prefix` | string | `factory.json` | the folder in the bucket for this repo's reports, such as `saolora`: reports go to `&lt;prefix>/&lt;card>/&lt;run>/`, and `&lt;prefix>/&lt;card>/` always opens the newest run |
+| `evidence.s3.profile` | string | `factory.json` | the AWS CLI profile that uploads, one that may only write under the prefix; without it the CLI's usual credentials (AWS_PROFILE, the default profile) |
+| `evidence.s3.region` | string | `factory.json` | the bucket's AWS region, when the profile does not set it |
 | `evidence.artifact` | string | `factory.json` | the Claude artifact that holds the evidence pages, one page per card or feature |
 | `evidence.faults` | list of string | `factory.json` | how to make each fake provider fail on the dev stack, one line each (an env var, a header, a request), so the Verifier shows a refusal on the wire |
 | `notify` | object | `factory.json` | phone pushes (OPS-01): one ntfy message per stop and hand-off |

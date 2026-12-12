@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { caseTable, evidenceSection, HIGHLIGHTER, publishersOf, staticPage } from '../dist/publish.js';
@@ -177,4 +178,142 @@ test('a Saolora-style card: the hand-off asks the owner to publish, and the link
   const after = await f.card();
   assert.equal(after.evidenceUrl, `${artifact}#issue-1`);
   assert.equal(after.publishCommand, null, 'published: nothing left to do');
+});
+
+// ---------- the `s3` publisher (ADR 0007) ----------
+
+test('s3: a run is named from the record’s time; keys, links and the pointer page', async () => {
+  const { runId, s3Folders, s3Url, s3Uploads, pointerPage, awsArgs, IMMUTABLE, NO_CACHE } =
+    await import('../dist/publish.js');
+  assert.equal(runId('2026-12-12T12:30:05.123Z'), '20261212T123005Z');
+  assert.equal(runId('nope', new Date('2026-01-02T03:04:05Z')), '20260102T030405Z');
+  assert.deepEqual(s3Folders({ prefix: '/saolora/' }, 510, 'R'), { card: 'saolora/510/', run: 'saolora/510/R/' });
+  assert.deepEqual(s3Folders({}, 7, 'R'), { card: '7/', run: '7/R/' });
+  assert.equal(s3Url({ baseUrl: 'https://d1.cloudfront.net/' }, 'a b/7/'), 'https://d1.cloudfront.net/a%20b/7/');
+  const t = { bucket: 'b', baseUrl: 'https://x', prefix: 'p', profile: 'ev', region: 'eu-west-1' };
+  const ups = s3Uploads(
+    t,
+    3,
+    'R',
+    ['index.html', 'a.png', 'evidence.json', 'a.png', '../x.png', 'sub/y.png', '.hidden.png', 'trace.zip'],
+    '/tmp/ptr/index.html',
+  );
+  assert.deepEqual(
+    ups.map((u) => [u.key, u.contentType, u.cacheControl]),
+    [
+      ['p/3/R/a.png', 'image/png', IMMUTABLE],
+      ['p/3/R/evidence.json', 'application/json', IMMUTABLE],
+      ['p/3/R/index.html', 'text/html; charset=utf-8', IMMUTABLE],
+      ['p/3/index.html', 'text/html; charset=utf-8', NO_CACHE],
+    ],
+    'plain names of known types only, the page after its pictures, the pointer last',
+  );
+  assert.deepEqual(awsArgs(t, '/e/a.png', ups[0]), [
+    's3',
+    'cp',
+    '/e/a.png',
+    's3://b/p/3/R/a.png',
+    '--content-type',
+    'image/png',
+    '--cache-control',
+    IMMUTABLE,
+    '--only-show-errors',
+    '--profile',
+    'ev',
+    '--region',
+    'eu-west-1',
+  ]);
+  assert.doesNotMatch(awsArgs({ bucket: 'b', baseUrl: 'https://x' }, 'f', ups[0]).join(' '), /--profile|--region/);
+  const ptr = pointerPage(3, '20261212T123005Z');
+  assert.match(ptr, /<meta http-equiv="refresh" content="0; url=\.\/20261212T123005Z\/">/);
+  assert.match(ptr, /<a href="\.\/20261212T123005Z\/">run 20261212T123005Z<\/a>/);
+});
+
+test('s3: the Evidence section links the report, or says it could not be uploaded', () => {
+  const linked = evidenceSection(record, 'H1 passed.', ['s3', 'pr'], 'l', undefined, 'https://x/p/3/R/');
+  assert.match(linked, /^## Evidence\n\nH1 passed\.\n\n\*\*Evidence report:\*\* https:\/\/x\/p\/3\/R\/\n\n\*\*1 \/ 2/);
+  assert.match(evidenceSection(record, 'x', ['s3'], 'l'), /could not be uploaded/);
+  assert.doesNotMatch(evidenceSection(record, 'x', ['pr'], 'l', undefined, 'https://x/'), /Evidence report/);
+});
+
+const s3Run = async (t, { fail = false, config } = {}) => {
+  const bucket = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-aws-'));
+  t.after(() => fs.rmSync(bucket, { recursive: true, force: true }));
+  const shot = path.join(import.meta.dirname, 'fakes', 'shots');
+  const pic = fs.readdirSync(shot).find((f) => f.endsWith('.png'));
+  const pass = {
+    status: 'pass',
+    summary: 'Passed.',
+    evidence: 'H1 passed.',
+    cases: [
+      { id: 'H1', kind: 'happy', text: 'sorted', check: 'screenshot', result: 'pass', proof: 'look', shots: [pic] },
+    ],
+  };
+  const f = await factory(
+    {
+      planner: [{ status: 'ready', summary: 'Sort.', impact: 'low' }],
+      builder: [{ status: 'built', summary: 'Built.', pr: 7 }],
+      reviewer: [{ status: 'clean', summary: 'Clean.' }],
+      verifier: [pass],
+    },
+    {
+      config: config ?? {
+        evidence: {
+          publish: ['board', 's3'],
+          s3: { bucket: 'ev-bucket', baseUrl: 'https://ev.example.com/', prefix: 'app', profile: 'ev' },
+        },
+      },
+      env: {
+        FACTORY_AWS_CLI: path.join(import.meta.dirname, 'fakes', 'aws.mjs'),
+        FAKE_AWS: bucket,
+        ...(fail ? { FAKE_AWS_FAIL: '1' } : {}),
+      },
+    },
+  );
+  t.after(f.close);
+  // The scripted Verifier saves its screenshot where the real one's Playwright would.
+  fs.mkdirSync(path.join(f.proj, '.factory', 'evidence', '1'), { recursive: true });
+  fs.copyFileSync(path.join(shot, pic), path.join(f.proj, '.factory', 'evidence', '1', pic));
+  await f.run();
+  const c = await f.until('merge');
+  const calls = fs.existsSync(path.join(bucket, 'calls.jsonl'))
+    ? fs
+        .readFileSync(path.join(bucket, 'calls.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
+  return { f, c, bucket, calls, pic };
+};
+
+test('s3: a verified card uploads its page, record and screenshots, and the PR links the report', async (t) => {
+  const { f, c, bucket, calls, pic } = await s3Run(t);
+  const run = fs.readdirSync(path.join(bucket, 'ev-bucket', 'app', '1')).find((d) => /^\d{8}T\d{6}Z$/.test(d));
+  assert.ok(run, 'a run folder');
+  assert.deepEqual(
+    fs.readdirSync(path.join(bucket, 'ev-bucket', 'app', '1', run)).sort(),
+    [pic, 'evidence.json', 'index.html'].sort(),
+  );
+  const page = fs.readFileSync(path.join(bucket, 'ev-bucket', 'app', '1', run, 'index.html'), 'utf8');
+  assert.match(page, /window\.__EVIDENCE__ = \{"format":"factory\/evidence@1","number":1/);
+  assert.match(
+    fs.readFileSync(path.join(bucket, 'ev-bucket', 'app', '1', 'index.html'), 'utf8'),
+    new RegExp(`url=\\./${run}/`),
+  );
+  assert.ok(calls.every((a) => a.includes('--profile') && a[a.indexOf('--profile') + 1] === 'ev'));
+  assert.match(calls.at(-1)[3], /^s3:\/\/ev-bucket\/app\/1\/index\.html$/, 'the pointer goes last');
+  const url = `https://ev.example.com/app/1/${run}/`;
+  assert.equal(c.evidenceReport, url);
+  assert.ok(f.ghState().prs['7'].body.includes(`**Evidence report:** ${url}`));
+  assert.ok(f.comments().some((b) => b.includes('ready for you') && b.includes(`Evidence report: ${url}`)));
+});
+
+test('s3: a failed upload does not hold the card, and the PR says so', async (t) => {
+  const { f, c, calls } = await s3Run(t, { fail: true });
+  assert.equal(calls.length, 1, 'stops at the first failure');
+  assert.equal(c.evidenceReport, null);
+  assert.match(f.ghState().prs['7'].body, /The evidence report could not be uploaded/);
+  const log = await f.api('GET', '/api/activity');
+  assert.ok(JSON.stringify(log).includes('AccessDenied'), 'the reason is on the board');
 });

@@ -253,6 +253,7 @@ export function cardView(n: number) {
     // EVD-03: the command that publishes the page to the evidence artifact, until the owner gives its link back.
     publishCommand: publishCommandFor(c),
     evidenceUrl: c.evidenceUrl ?? null,
+    evidenceReport: c.evidenceReport ?? null,
     journey: c.journey ?? null,
     // EVD-05: whether the owner can start a live run now, and why not; the cap; the last one.
     live: c.journey

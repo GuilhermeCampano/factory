@@ -8,6 +8,7 @@ import { HERE, ROOT, cfg, reloadHandoff, sh } from './config.js';
 import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
 import { evidenceSection, HIGHLIGHTER, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
+import { publishRun, s3Target } from './s3publish.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
@@ -318,6 +319,25 @@ function writeStaticPage(c: Card, record: Record<string, unknown>, dir = evidenc
   } catch (e) {
     emit(c.number, { kind: 'progress', text: `could not write the static evidence page: ${errText(e)}` });
   }
+}
+// With the `s3` publisher: uploads this run's evidence and keeps the report's link for the PR. A failed upload clears
+// an earlier run's link, so the PR never points at older evidence than the board shows; the card goes on either way.
+async function publishReport(c: Card, proof: Record<string, unknown>) {
+  if (!publishersOf(cfg.evidence?.publish).includes('s3')) return;
+  const target = s3Target(cfg.evidence?.s3);
+  const r =
+    typeof target === 'string'
+      ? ({ ok: false, why: target } as const)
+      : await publishRun(target, c.number, evidenceDir(c.number), proof);
+  if (r.ok) {
+    c.evidenceReport = r.url;
+    record('factory', `Uploaded the evidence report (${plural(r.files, 'file')}): ${r.url}`, { card: c.number });
+  } else {
+    delete c.evidenceReport;
+    record('factory', `Could not upload the evidence report: ${r.why}`, { card: c.number, kind: 'error' });
+    emit(c.number, { kind: 'progress', text: `could not upload the evidence report: ${r.why}` });
+  }
+  save();
 }
 // The Builder refused the spec: back to the Planner with why, or to the owner once it has happened MAX_RESPECS times.
 async function sendBack(c: Card, why: string, findings: { text: string; where?: string }[] = []) {
@@ -751,6 +771,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const proof = evidenceRecord(c, r, specPath(c));
     fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(proof, null, 2));
     writeStaticPage(c, proof);
+    await publishReport(c, proof);
     if (r.status !== 'pass') {
       const failing = numbered(
         (r.items || []).map((text) => ({ bucket: 'blocker', text })),
@@ -803,6 +824,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const proof = journeyRecord(c, r);
     fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(proof, null, 2));
     writeStaticPage(c, proof);
+    await publishReport(c, proof);
     const failed = failingOf((r.cases ?? []) as JourneyCase[]);
     if (r.status === 'pass' || !failed.length) {
       c.evidence = r.evidence;
@@ -812,6 +834,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         publishersOf(cfg.evidence?.publish),
         `\`/evidence?n=${String(c.number)}\``,
         c.evidenceUrl,
+        c.evidenceReport,
       );
       await commentOnce(
         c.number,
@@ -905,6 +928,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       publishersOf(cfg.evidence?.publish),
       `\`/evidence?n=${c.number}\``,
       c.evidenceUrl,
+      c.evidenceReport,
     );
     const publish = publishLine(c);
     await gh(
@@ -920,7 +944,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     await commentOnce(
       c.number,
       `ready:${pr}:${String(c.fixRounds)}`,
-      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}${publish}`,
+      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${c.evidenceReport ? `\n\nEvidence report: ${c.evidenceReport}` : ''}${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}${publish}`,
     );
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
     move(c, 'merge');

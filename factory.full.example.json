@@ -83,7 +83,14 @@
     "add": []
   },
   "evidence": {
-    "publish": ["board", "pr"],
+    "publish": ["board", "pr", "s3"],
+    "s3": {
+      "bucket": "my-app-evidence",
+      "baseUrl": "https://evidence.example.com",
+      "prefix": "my-app",
+      "profile": "my-app-evidence",
+      "region": "eu-west-1"
+    },
     "faults": ["api: APP_FAKE_FAIL=translate makes the fake translation provider answer 503"]
   },
   "handoff": {
