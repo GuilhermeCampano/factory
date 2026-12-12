@@ -8,10 +8,11 @@ import { checkText, readFrontmatter, type Kind, type Problem } from './format.js
 import { configProblems } from './settings.js';
 import { LOCAL_FILE, localKeysWarning, localProblems } from './localconfig.js';
 import { SETTINGS_FILE, skillsNote, skillsProblem } from './skills.js';
+import { factoryFolders, mediaProblems, type MediaConfig } from './media.js';
 
 export interface Result {
   file: string; // relative to the repo
-  kind: Kind | 'config' | 'skills' | null;
+  kind: Kind | 'config' | 'skills' | 'media' | null;
   problems: Problem[];
 }
 
@@ -165,7 +166,8 @@ const USAGE = `Usage: factory validate [--json] [--skip-old] [path ...]
 Checks factory artifacts (specs, epics, product docs, evidence) against their formats, and factory.json
 against schemas/factory.schema.json.
 With no path: factory.json, every artifact where the formats put them in this repo, and ${SETTINGS_FILE}: the
-factory's skills it loads must be the commit .factory-version pins (\`factory skills\` sets it). A folder takes its .md and
+factory's skills it loads must be the commit .factory-version pins (\`factory skills\` sets it), and no committed image
+in the factory's docs or, with \`media\` in factory.json, over media.maxKb outside media.allow (ADR 0008). A folder takes its .md and
 evidence.json files; factory.json is checked when it is named.
 
   --json      print the results as JSON
@@ -206,6 +208,8 @@ export function validate(
     ),
     // The factory's skills in Claude Code load the pinned commit, so a pin bump carries them along.
     ...(args.length || !fs.existsSync(path.join(root, SETTINGS_FILE)) ? [] : [skillsResult(root)]),
+    // Images in git (ADR 0008): only on a whole-repo run, which is what CI does.
+    ...(args.length ? [] : mediaResults(root)),
   ];
   const bad = results.filter((r) => r.problems.length);
   const count = bad.reduce((n, r) => n + r.problems.length, 0);
@@ -230,6 +234,32 @@ export function validate(
       : 'factory validate: no artifacts found',
   ];
   return { out, err, code: count ? 1 : 0 };
+}
+
+/** The tracked files with their sizes; outside a git checkout, none. */
+function trackedFiles(root: string): { file: string; bytes: number }[] {
+  const r = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+  if (r.status !== 0) return [];
+  return r.stdout
+    .split('\0')
+    .filter(Boolean)
+    .flatMap((file) => {
+      try {
+        return [{ file, bytes: fs.statSync(path.join(root, file)).size }];
+      } catch {
+        return []; // deleted in the working tree, not yet committed
+      }
+    });
+}
+
+/** Committed images against `media` (src/media.ts): one result per file that breaks a rule. */
+export function mediaResults(root: string): Result[] {
+  const media = (readJsonQuiet(path.join(root, 'factory.json')) as { media?: MediaConfig }).media;
+  return mediaProblems(trackedFiles(root), media, factoryFolders(productPaths(root))).map((p) => ({
+    file: p.file,
+    kind: 'media',
+    problems: [{ line: 1, rule: p.rule, message: p.message }],
+  }));
 }
 
 function skillsResult(root: string): Result {

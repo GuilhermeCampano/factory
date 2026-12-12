@@ -28,6 +28,7 @@ import {
 
 import { tick } from './loop.js';
 import { contextBlock, defaultSources } from './context.js';
+import { copyDesign, DESIGN_DIR, pullDesign } from './media.js';
 import { codesFor } from './slices.js';
 import { parseSpec } from './spec.js';
 import { backToPlanning } from './design.js';
@@ -91,7 +92,25 @@ export function ensureWorktree(c: Card) {
       ...(exists ? [c.worktree, c.branch] : ['-b', c.branch, c.worktree, `origin/${cfg.base}`]),
     ]);
     for (const s of checksOf(cfg.setup)) if (!s.paths.length) await sh('sh', ['-c', s.run], c.worktree);
+    await designFrames(c);
   });
+}
+
+/**
+ * The rendered mockups and design boards the card's agents look at (ADR 0008): out of git, so the main checkout's
+ * `.factory/design/` is copied in, brought down from the bucket first with `media.store: "s3"`. A failure is logged
+ * and the card goes on: the design docs still carry the text to build from.
+ */
+async function designFrames(c: Card) {
+  if (cfg.media?.store === 's3' && cfg.evidence?.s3) {
+    const r = await pullDesign(cfg.evidence.s3, path.join(ROOT, DESIGN_DIR));
+    if (!r.ok) emit(c.number, { kind: 'progress', text: `design frames not brought down from the bucket: ${r.why}` });
+  }
+  try {
+    copyDesign(ROOT, c.worktree);
+  } catch (e) {
+    emit(c.number, { kind: 'progress', text: `design frames not copied into the worktree: ${errText(e)}` });
+  }
 }
 
 /** A journey card's worktree: the base branch as it stands now, detached, fetched again before each run. */
@@ -264,6 +283,11 @@ export async function handoffProblems(c: Card): Promise<string[]> {
   return [...(spec ? spec.split('\n') : []), ...found];
 }
 
+// Rendered frames are not in git (ADR 0008), so the Planner is told where they are and names the ones a task needs.
+const designLine =
+  `Rendered mockups and design boards (images git does not hold) are in \`${DESIGN_DIR}/<epic slug>/\`: open the ones ` +
+  'the epic, DESIGN or EXPERIENCE link for this story, and name each one a task builds from in the spec, by that path.';
+
 // The repo's truth for the Planner, from `context` in factory.json, as it stands in the card's worktree.
 function sourcesFor(c: Card): string {
   const product = { prd: cfg.prd, design: cfg.design, experience: cfg.experience, architecture: cfg.architecture };
@@ -271,7 +295,11 @@ function sourcesFor(c: Card): string {
     cfg.context ??
     defaultSources(Object.fromEntries(Object.entries(product).filter(([, v]) => v)) as Record<string, string>);
   const block = contextBlock(sources, (p) => fs.existsSync(path.join(c.worktree, p)));
-  return block ? `\n\n${block}` : '';
+  const frames = fs.existsSync(path.join(c.worktree, DESIGN_DIR)) ? designLine : '';
+  return [block, frames]
+    .filter(Boolean)
+    .map((b) => `\n\n${b}`)
+    .join('');
 }
 
 // With the `artifact` publisher and no page yet: the command the owner runs to publish it (ADR 0005).

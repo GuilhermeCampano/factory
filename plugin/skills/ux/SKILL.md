@@ -21,6 +21,7 @@ DESIGN.md gets the frontmatter and the missing sections, never a rewrite of what
 3. **Options.** Make two or three options that differ in a way that matters (one list against cards, a page against a
    sheet), each covering every state. Say the trade-off of each in a line and recommend one. If you can draw them,
    use the mockup skill's rough mode; otherwise describe them in words. Run the review lenses on the options.
+   Never commit a rendered image: the options go on an artifact page, frames in `.factory/design/<slug>/` (ADR 0008).
 4. **The owner's choice.** Layout and behaviour are decisions: ask. Record the choice as `D<n>`.
 5. **Write it down.** The look into DESIGN (tokens, components, the screen's layout, its rules as `UX-<n>` with the
    epic's code), the behaviour into EXPERIENCE (journeys with who acts, each screen's `States` table, copy, feedback,

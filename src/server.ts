@@ -18,6 +18,7 @@
 //        factory actions [--json]   the action items every retro left, with their issues
 //        factory mockups <slug> [--page <file>] [--base <ref>]   checks every screen is drawn in every state, both widths
 //        factory impact <slug> [--json]   what a change to an epic in flight can touch: docs, specs, stories by standing
+//        factory design push <slug> [folder] | pull [slug]   rendered mockups in the media store, never in git (ADR 0008)
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -113,6 +114,14 @@ if (process.argv[2] === 'impact') {
 if (process.argv[2] === 'mockups') {
   const { mockupsCli } = await import('./mockups.js');
   const r = mockupsCli(process.argv.slice(3), process.cwd());
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (process.argv[2] === 'design') {
+  const { designCli } = await import('./media.js');
+  const r = await designCli(process.argv.slice(3), process.cwd());
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
   process.exit(r.code);

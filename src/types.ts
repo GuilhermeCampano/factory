@@ -68,6 +68,8 @@ export interface Config {
     /** The `s3` publisher's bucket and link (ADR 0007). */
     s3?: { bucket: string; baseUrl: string; prefix?: string; profile?: string; region?: string };
   };
+  /** Images in git and where design frames live (ADR 0008, src/media.ts). */
+  media?: { maxKb?: number; allow?: string[]; store?: 'none' | 's3' };
   /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
   review?: { off?: string[]; add?: { name: string; file: string }[] };
   /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */
