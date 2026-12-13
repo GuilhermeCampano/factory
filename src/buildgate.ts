@@ -56,3 +56,33 @@ export const closesIssue = (body: string, n: number) =>
 /** The PR body with `Closes #<n>` added when the Builder left it out: without it, merging leaves the issue open. */
 export const withCloses = (body: string, n: number) =>
   closesIssue(body, n) ? body : `${body.trimEnd()}\n\nCloses #${String(n)}`;
+
+// The QA matrix gate: every unit or component row is a test named after the row's id (the build skill's rule). The
+// Verifier used to be the first to hold the Builder to it, after review, and each missing test cost a fix round.
+/** The QA rows a build must prove with a test of its own. */
+export interface QaRow {
+  id: string;
+  text: string;
+  check: string;
+}
+const TESTED_BY_BUILDER = /\b(unit|component)\b/i;
+/** Whether a path is a test file, by the common layouts: `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.go`, test folders. */
+export const isTestFile = (p: string) =>
+  /(^|\/)(tests?|__tests__)\//.test(p) ||
+  /\.(test|spec)\.[cm]?[jt]sx?$/.test(p) ||
+  /(^|\/)test_[^/]+\.py$/.test(p) ||
+  /_test\.(py|go)$/.test(p);
+/** Whether the branch changed anything but docs and Markdown: a build that wrote code owes the matrix its tests. */
+export const changesCode = (files: string[]) => files.some((f) => !f.startsWith('docs/') && !/\.mdx?$/.test(f));
+/** The unit and component rows no test names, given the test files the branch changed and their text. */
+export function untestedRows(qa: QaRow[], tests: { path: string; text: string }[]): QaRow[] {
+  const named = (id: string) => {
+    const quoted = new RegExp(`['"\`]\\s*${id}\\b`);
+    const pytest = new RegExp(`\\btest_${id.toLowerCase()}_`);
+    return tests.some((t) => quoted.test(t.text) || pytest.test(t.text));
+  };
+  return qa.filter((r) => r.id && TESTED_BY_BUILDER.test(r.check) && !named(r.id));
+}
+/** What the Builder is told when rows lack their tests: once, in its own session, before review. */
+export const untestedAsk = (rows: QaRow[]) =>
+  `Job: fix. Before review: these QA matrix rows are checked by a unit or component test, and no test file your branch changes names them. Write each test, named after its row id (for example \`${rows[0]?.id ?? 'H1'} ...\`), run the verify commands, commit and push, then answer again as \`built\`. If a row cannot be a test of that kind, say why in \`summary\`; do not change the spec.\n\n${rows.map((r) => `- ${r.id} ${r.text} (check: ${r.check})`).join('\n')}`;

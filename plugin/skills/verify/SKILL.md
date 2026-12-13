@@ -29,6 +29,8 @@ Each row's check says what counts as proof:
 | `a11y` | A scan or a keyboard pass in the browser: focus order, names, contrast. Give the result. |
 | `manual` | Write down what the owner should check. It never fails the run. |
 
+A row you cannot prove in this run because it needs something the run lacks (the CI container, a baseline refresh the hand-off does, a locale or device the dev stack cannot show, a layout measurement) is not a build failure: record it as `manual` with what to check and who, and say so in the case. Send back to the Builder only what the Builder can fix: code, or a missing `unit` or `component` test.
+
 Run every verify command once. A failing command is a failing case of its own.
 
 When a case rests on CI, read the head commit's checks and take only the newest run of each check. A run cancelled

@@ -45,11 +45,15 @@ import { kindFromPath, productPaths, validateFiles } from './validate.js';
 import { readFrontmatter } from './format.js';
 import {
   MAX_RESPECS,
+  changesCode,
+  isTestFile,
   respecNote,
   rulesPrompt,
   rulesSection,
   sizeProblem,
   unaddressed,
+  untestedAsk,
+  untestedRows,
   withCloses,
   withRules,
   type RuleNote,
@@ -138,6 +142,44 @@ const stackEnv = () =>
 export async function changedFiles(c: Card): Promise<string[]> {
   const out = await sh('git', ['diff', '--name-only', `origin/${cfg.base}...HEAD`], c.worktree).catch(() => '');
   return out.split('\n').filter(Boolean);
+}
+
+/** The spec's unit and component QA rows that no test file the branch changes names (src/buildgate.ts). */
+async function untestedFor(c: Card) {
+  const file = path.join(c.worktree, specPath(c));
+  if (!fs.existsSync(file)) return [];
+  const files = await changedFiles(c);
+  if (!changesCode(files)) return [];
+  const tests = files
+    .filter(isTestFile)
+    .map((p) => path.join(c.worktree, p))
+    .filter((f) => fs.existsSync(f))
+    .map((f) => ({ path: f, text: fs.readFileSync(f, 'utf8') }));
+  return untestedRows(parseSpec(fs.readFileSync(file, 'utf8')).qa, tests);
+}
+/**
+ * The Builder is asked once, in its own session, for the QA tests it did not write, before review spends a round on
+ * them. Rows still untested after that go on to review and are said in the activity. False when the session ended.
+ */
+async function qaTestsWritten(c: Card): Promise<boolean> {
+  const missing = await untestedFor(c);
+  if (!missing.length) return true;
+  emit(c.number, { kind: 'progress', text: `asked the builder for ${plural(missing.length, 'missing QA test')}` });
+  const again = await runAgent(c, 'builder', `${ctx(c)} PR #${String(c.pr ?? '')}. ${untestedAsk(missing)}`, {
+    resume: c.sessions.builder,
+  });
+  if (!again) return false;
+  if (again.pr) c.pr = again.pr;
+  const still = await untestedFor(c);
+  if (still.length)
+    record(
+      'builder',
+      `Left ${plural(still.length, 'QA row')} without a named test: ${still.map((r) => r.id).join(', ')}.`,
+      {
+        card: c.number,
+      },
+    );
+  return true;
 }
 
 /** The paths the spec's code map names: what the change will touch, before it is built. */
@@ -742,6 +784,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       openRound(c, reviewersOf(r), numbered(r.findings));
       await closeRound(c, 'the Builder patched its own findings before opening the PR');
     }
+    if (!(await qaTestsWritten(c))) return;
     await reportRules(c, r.rules);
     move(c, 'review');
   },

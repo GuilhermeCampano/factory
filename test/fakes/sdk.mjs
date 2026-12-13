@@ -101,7 +101,8 @@ function writeSpec(prompt, answer, cwd) {
           ]
         : []),
       '## QA matrix',
-      '- [ ] H1 it works → it works (check: unit)',
+      // e2e by default: a `unit` or `component` row makes the build gate ask for its test (`qaCheck: 'unit'`).
+      `- [ ] H1 it works → it works (check: ${answer.qaCheck || 'e2e'})`,
       '',
     ].join('\n'),
   );
