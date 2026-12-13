@@ -103,6 +103,8 @@ A blocker names its file and line, what goes wrong, and the fix.
 
 A gap in the tests alone, where the code does what the spec says but a test wouldn't catch it breaking, is a **nit**, never a blocker. The Verifier judges whether each QA row's test really proves it. A gap blocks only when the code is wrong too.
 
+One exception: a QA matrix row whose check is `unit` or `component` and that no test names by its id is a **blocker** ("no test for E2"). The build owes that test, and the Verifier fails the row without it, so finding it now saves a verify round. Whether an existing test is strong enough stays the Verifier's call.
+
 ## 5. Post
 
 - Post each nit as its own PR comment starting with `Factory · review nit ·`: `gh pr comment <pr> --body …`.

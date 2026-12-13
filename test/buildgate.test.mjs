@@ -121,3 +121,87 @@ test('a PR body gets `Closes #n` unless it already names the issue with a closin
   assert.equal(withCloses('Body.\n', 12), 'Body.\n\nCloses #12');
   assert.equal(withCloses('Body. closes #12', 12), 'Body. closes #12');
 });
+
+// The QA matrix gate: a unit or component row without a test named after its id sends the Builder back once, in its
+// own session, before review.
+const { isTestFile, changesCode, untestedRows, untestedAsk } = await import('../dist/buildgate.js');
+test('the rows no changed test names, which files are tests, and which branches owe tests', () => {
+  const qa = [
+    { id: 'H1', text: 'shows it', check: 'component' },
+    { id: 'H2', text: 'boundaries', check: 'unit' },
+    { id: 'H3', text: 'pinned heading', check: 'e2e' },
+    { id: 'H4', text: 'the mark', check: 'screenshot' },
+    { id: 'E2', text: 'one word', check: 'component' },
+    { id: 'P1', text: 'api limit', check: 'unit' },
+  ];
+  const tests = [
+    { path: 'src/test/a.test.tsx', text: "it('H1 shows it', () => {})\ntest(`H2 boundaries`, () => {})" },
+    { path: 'tests/test_api.py', text: 'def test_p1_api_limit():\n    pass' },
+  ];
+  assert.deepEqual(
+    untestedRows(qa, tests).map((r) => r.id),
+    ['E2'],
+    'e2e and screenshot rows are not the Builder’s; H1 is not H12; pytest names count',
+  );
+  assert.deepEqual(
+    untestedRows([{ id: 'H1', text: 'x', check: 'unit' }], [{ path: 'a.test.ts', text: "it('H12 x')" }]).length,
+    1,
+  );
+  for (const p of ['src/test/a.test.tsx', 'apps/web/e2e/x.spec.ts', 'tests/test_a.py', 'pkg/a_test.go', 'test/x.mjs'])
+    assert.ok(isTestFile(p), p);
+  for (const p of ['src/a.ts', 'src/testing.ts', 'docs/test.md']) assert.ok(!isTestFile(p), p);
+  assert.equal(changesCode(['docs/specs/a.md', 'README.md']), false);
+  assert.equal(changesCode(['docs/specs/a.md', 'src/a.ts']), true);
+  assert.match(untestedAsk([qa[4]]), /- E2 one word \(check: component\)/);
+});
+
+test('a build that wrote code without its QA tests is asked once for them before review', async (t) => {
+  const code = "mkdir -p src && echo 'export const a = 1' > src/a.js && git add -A && git commit -qm code --no-verify";
+  const tests =
+    'mkdir -p test && echo "test(\'H1 it works\', () => {})" > test/a.test.mjs && git add -A && git commit -qm tests --no-verify';
+  const f = await factory({
+    planner: [plan({ qaCheck: 'unit' })],
+    builder: [built({ run: [code] }), built({ run: [tests] })],
+    reviewer: [clean],
+    verifier: [pass],
+  });
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  const runs = f.sessions().map((s) => s.agent);
+  assert.deepEqual(runs, ['planner', 'builder', 'builder', 'reviewer', 'verifier']);
+  const ask = f.sessions()[2];
+  assert.match(ask.prompt, /no test file your branch changes names them[\s\S]*- H1 it works/);
+  assert.equal(ask.resume, 'fake-builder-2', 'in the Builder’s own session');
+});
+
+test('a build whose tests name every row goes straight to review; one still missing them is said, not stopped', async (t) => {
+  const both =
+    "mkdir -p src test && echo 'export const a = 1' > src/a.js && echo \"it('H1 it works')\" > test/a.test.mjs && git add -A && git commit -qm b --no-verify";
+  const f = await factory({
+    planner: [plan({ qaCheck: 'unit' })],
+    builder: [built({ run: [both] })],
+    reviewer: [clean],
+    verifier: [pass],
+  });
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  assert.deepEqual(
+    f.sessions().map((s) => s.agent),
+    ['planner', 'builder', 'reviewer', 'verifier'],
+  );
+
+  const code = "mkdir -p src && echo 'export const b = 2' > src/b.js && git add -A && git commit -qm code --no-verify";
+  const g = await factory({
+    planner: [plan({ qaCheck: 'unit' })],
+    builder: [built({ run: [code] }), built()],
+    reviewer: [clean],
+    verifier: [pass],
+  });
+  t.after(g.close);
+  await g.run();
+  await g.until('merge');
+  const log = await g.api('GET', '/api/activity');
+  assert.ok(log.some((e) => /Left 1 QA row without a named test: H1\./.test(e.text)));
+});
