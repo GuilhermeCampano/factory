@@ -154,6 +154,12 @@ test('the Review log and Run result are read into JSON and checked line by line'
   assert.equal(b.line, lineOf(badBucket, '[minor]'));
   assert.match(b.message, /bucket must be one of: blocker, question, nit, deferred, pre-existing/);
 
+  // An arrow inside the finding's text (a menu path, a redirect) is text: the verdict follows the last arrow.
+  const arrowInText = spec.replace('→ posted', 'via Actions → Refresh baselines → posted');
+  assert.deepEqual(problems(arrowInText), []);
+  assert.equal(readSpecLog(arrowInText).log.reviewLog[0].findings[1].verdict, 'posted');
+  assert.match(readSpecLog(arrowInText).log.reviewLog[0].findings[1].text, /via Actions → Refresh baselines$/);
+
   const badVerdict = spec.replace('→ posted', '→ maybe');
   assert.equal(problems(badVerdict)[0].line, lineOf(badVerdict, '→ maybe'));
 
