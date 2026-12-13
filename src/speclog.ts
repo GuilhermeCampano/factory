@@ -52,7 +52,7 @@ export function section(text: string, name: string, firstLine = 1): { line: numb
 }
 
 const ROUND = /^### Round (\d+) · (\S+)\s*$/;
-const FINDING = /^- ([A-Z]\d+) \[([a-z-]+)\] (.+?)(?: \(([^\s()]+:\d+)\))? → (.+)$/;
+const FINDING = /^- ([A-Z]\d+) \[([a-z-]+)\] (.+?)(?: \(([^\s()]+:\d+)\))? → ((?:(?!→).)+)$/;
 
 export function readSpecLog(text: string, firstLine = 1): { log: SpecLog; problems: Problem[] } {
   const problems: Problem[] = [];
