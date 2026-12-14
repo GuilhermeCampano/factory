@@ -391,6 +391,21 @@
         }
       }
     },
+    "awsGuidance": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "check changes to your API, data and infrastructure against AWS guidance: the Planner and Reviewer read AWS documentation and skills (read-only, no account), and the Reviewer runs the aws-guidance lens when a diff touches these paths",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "globs of the files that count, such as apps/api/** and infra/**; empty or unset turns the feature off"
+        }
+      }
+    },
     "persistentFacts": {
       "type": "array",
       "items": {

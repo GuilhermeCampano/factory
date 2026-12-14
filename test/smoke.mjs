@@ -192,9 +192,9 @@ try {
   assert.equal((await post('/api/message?n=1', { text: 'hi' })).status, 409, 'no agent to talk to yet');
   // Each agent's limits: the Reviewer and Verifier never edit, only the Verifier has a browser, and each has only its own skill.
   for (const [name, edits, mcp, skills] of [
-    ['planner', true, '', 'factory:plan'],
+    ['planner', true, 'aws-docs', 'factory:plan'],
     ['builder', true, '', 'factory:build'],
-    ['reviewer', false, '', 'factory:review'],
+    ['reviewer', false, 'aws-docs', 'factory:review'],
     ['verifier', false, 'playwright', 'factory:verify'],
   ]) {
     const head = fs.readFileSync(new URL(`../agents/${name}.md`, import.meta.url), 'utf8').split('---')[1];
