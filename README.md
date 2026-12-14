@@ -48,7 +48,11 @@ Orange is you; ◆ is a stop where the crew waits for your answer.
 
 **Every criterion is proved.** The Verifier runs each acceptance criterion and edge case and writes an evidence page per card, with screenshots, requests, and the data before and after.
 
-![The evidence page for a card: cases passed, by kind, with the proof for each](docs/screenshots/evidence.png)
+![The top of an evidence page: the score by result (pass, partial, for you, fail) and the diagrams of how the change works](docs/screenshots/evidence-top.png)
+<sub>The top of the page: an honest score, then how the change works (sample data).</sub>
+
+![One case of an evidence page: its screenshot, the requests and answers, and the code that decides it, highlighted](docs/screenshots/evidence-case.png)
+<sub>One case, open: the screenshot, the wire, and the code that decides it.</sub>
 
 **Deploys wait for your click**, and a release watcher follows errors, alarms and cost afterwards. [More screens, built and planned →](docs/gallery.md)
 
@@ -91,6 +95,9 @@ Without a pin, add it by hand: `/plugin marketplace add GuilhermeCampano/factory
 ## Use it from the terminal
 
 The board's page is optional. `factory` (or `scripts/factory.sh`) runs the board's server and the crew in one terminal; everything else works from another, in the same repo:
+
+![factory board --watch: what needs you, a column per station, the inbox and the crew](docs/screenshots/tui.png)
+<sub>`factory board --watch` on the demo data.</sub>
 
 ```sh
 factory board --watch            # the board, live: ↑↓ select a card, Enter opens it, a answers its stop, o/p open the issue/PR, q quits

@@ -18,7 +18,9 @@ The factory's screens. Built ones come from `npm run demo`; the rest are design 
 
 **Every criterion is proved.** The Verifier runs each acceptance criterion and edge case and writes an evidence page per card. The page holds screenshots, requests, and the data before and after.
 
-![The evidence page for a card: cases passed, by kind, with the proof for each](screenshots/evidence.png)
+![The top of an evidence page: the score by result and the diagrams of how the change works](screenshots/evidence-top.png)
+
+![One case of an evidence page: its screenshot, requests and answers, and the code that decides it](screenshots/evidence-case.png)
 
 **Deploys wait for your click.** The Deploy page shows what will ship and warns about database changes, with the rollback ready. The release watcher then follows errors, alarms and cost at 1 h, 24 h and 72 h, and files what it finds as new issues.
 
