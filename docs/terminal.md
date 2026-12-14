@@ -42,6 +42,8 @@ me/app · Auto on · $18.40 of $30 today · 7/8 in flight             live 22:24
 
 ## `factory board --watch`
 
+![factory board --watch on the demo data: the selected card is highlighted, with its title and the key help below](screenshots/tui.png)
+
 The same board, kept live: it follows the board's event stream and reads it again at most once a second, redraws when
 the window changes size, and waits for the board when it is off. Below the board, the selected card's full title and
 its agent's latest line. Keys:
