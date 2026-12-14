@@ -138,7 +138,8 @@ test("the factory's hook runs the repo's own hook for everyone else", async () =
 });
 
 test('a reviewer may edit one PR comment in place, and nothing else through gh api', async () => {
-  const { refuseBash } = await import('../dist/limits.js');
+  // The guard alone: importing limits.js would load the config, which needs a GitHub clone.
+  const { refuseBash } = await import('../dist/bashguard.js');
   const edit = 'gh api -X PATCH repos/{owner}/{repo}/issues/comments/123 -F body=@walkthrough.md';
   assert.equal(refuseBash(edit), null);
   assert.equal(refuseBash('gh api -X PATCH repos/o/r/issues/comments/9 -f body=x'), null);
