@@ -77,6 +77,8 @@ export interface Config {
   media?: { maxKb?: number; allow?: string[]; store?: 'none' | 's3' };
   /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
   review?: { off?: string[]; add?: { name: string; file: string }[] };
+  /** The API, data and infrastructure paths whose changes are checked against AWS guidance; unset or empty: off (src/lenses.ts). */
+  awsGuidance?: { paths?: string[] };
   /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */
   persistentFacts?: string[];
   /** The most tasks a spec may have before the Builder sends it back for slicing (default 12). */

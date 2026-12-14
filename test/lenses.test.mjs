@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lensPrompt, lensesFor, settledIn, unknownLenses } from '../dist/lenses.js';
+import { awsGuidanceApplies, awsPlanPrompt, lensPrompt, lensesFor, settledIn, unknownLenses } from '../dist/lenses.js';
 import { factory } from './fakes/factory.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -109,4 +109,45 @@ test('a blocker an earlier round rejected is not sent to the Builder again', asy
   assert.match(reviews[0].prompt, /Evidence page, once the Verifier has run: http:\/\/localhost:\d+\/evidence\?n=1/);
   const log = await f.api('GET', '/api/activity');
   assert.ok(log.some((e) => /Left out 1 finding an earlier round settled: src\/a\.js:3\./.test(e.text)));
+});
+
+test('AWS guidance: a lens that runs only when the diff touches the repo’s paths (awsGuidance.paths)', () => {
+  const aws = { paths: ['apps/api/**', 'infra/**'] };
+  assert.equal(awsGuidanceApplies(undefined, ['apps/api/x.py']), false, 'off when unset');
+  assert.equal(awsGuidanceApplies({ paths: [] }, ['apps/api/x.py']), false, 'off when empty');
+  assert.equal(awsGuidanceApplies(aws, ['apps/web/src/a.ts', 'README.md']), false, 'no path matches');
+  assert.equal(awsGuidanceApplies(aws, ['apps/web/a.ts', 'infra/terraform/main.tf']), true);
+  assert.equal(awsGuidanceApplies(aws, ['apps/api/src/x/y.py']), true);
+  assert.equal(
+    lensesFor(undefined).some((l) => l.name === 'aws guidance'),
+    false,
+    'never in the default list',
+  );
+  assert.equal(lensPrompt(undefined, false), '', 'a repo without the feature hears nothing');
+  assert.equal(lensesFor(undefined, true).at(-1).name, 'aws guidance');
+  assert.match(lensPrompt(undefined, true), /aws guidance: `reviewers\/aws-guidance\.md`/);
+  assert.match(lensPrompt({ off: ['structure'] }, true), /Turned off: structure/);
+  const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
+  assert.ok(fs.existsSync(path.join(SKILL, 'reviewers', 'aws-guidance.md')));
+  assert.ok(skill.includes('`aws-guidance.md`'), 'the skill names the lens file');
+  assert.equal(awsPlanPrompt(undefined), '');
+  assert.match(awsPlanPrompt(aws), /apps\/api\/\*\*, infra\/\*\*/);
+});
+
+test('the lens and the prompts treat AWS text as data and never touch an account', () => {
+  const read = (f) => fs.readFileSync(path.join(HERE, '..', f), 'utf8');
+  for (const f of [
+    'plugin/skills/review/reviewers/aws-guidance.md',
+    'plugin/skills/plan/SKILL.md',
+    'plugin/skills/architecture/SKILL.md',
+    'agents/planner.md',
+    'agents/reviewer.md',
+  ]) {
+    const t = read(f);
+    assert.match(t, /reference data/i, `${f} says guidance is data`);
+    assert.match(t, /never (call|follow)[^.]*(instruction|account)/i, f);
+    assert.match(t, /CLAUDE\.md/, `${f} weighs it against the repo`);
+  }
+  assert.match(read('plugin/skills/review/reviewers/aws-guidance.md'), /blocker.*clearly says/s);
+  assert.match(read('plugin/skills/plan/SKILL.md'), /AWS guidance consulted:/);
 });

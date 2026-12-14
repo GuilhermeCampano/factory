@@ -82,6 +82,9 @@
     "allow": ["web/e2e/**/*-snapshots/**", "web/public/**"],
     "store": "none"
   },
+  "awsGuidance": {
+    "paths": ["apps/api/**", "infra/**"]
+  },
   "persistentFacts": ["Never run a deploy or a paid live check: those are the owner's click."],
   "review": {
     "off": [],

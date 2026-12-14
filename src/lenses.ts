@@ -2,6 +2,7 @@
 // repo's own, and the backstop that keeps a finding an earlier round settled from coming back.
 // Pure: the review stage asks it, and the tests import it without a repo.
 import type { Round } from './speclog.js';
+import { matches } from './checks.js';
 
 /** The lenses the review skill ships, by id: its file in `reviewers/`, and when it runs. */
 export const LENSES = [
@@ -18,6 +19,21 @@ export const LENSES = [
 ] as const;
 export type LensId = (typeof LENSES)[number]['id'];
 
+/** The lens that checks a change against AWS guidance: shipped, but only run when the diff touches `awsGuidance.paths`. */
+export const AWS_LENS = {
+  name: 'aws guidance',
+  file: 'aws-guidance.md',
+  when: 'only because the diff touches factory.json awsGuidance.paths; it needs the aws-docs tools',
+} as const;
+
+/** factory.json `awsGuidance`: the repo's API, data and infrastructure paths. Empty or unset: the feature is off. */
+export interface AwsGuidanceConfig {
+  paths?: string[];
+}
+/** Whether AWS guidance applies to a change: some changed file matches one of the repo's paths. Off when no paths. */
+export const awsGuidanceApplies = (aws: AwsGuidanceConfig | undefined, files: string[]) =>
+  !!aws?.paths?.length && files.some((f) => aws.paths?.some((g) => matches(f, g)));
+
 export interface ReviewConfig {
   /** Lenses to leave out, by id. */
   off?: string[];
@@ -32,10 +48,11 @@ export interface Lens {
   when: string;
 }
 
-export function lensesFor(review: ReviewConfig | undefined): Lens[] {
+export function lensesFor(review: ReviewConfig | undefined, aws = false): Lens[] {
   const off = new Set(review?.off ?? []);
   return [
     ...LENSES.filter((l) => !off.has(l.id)).map((l) => ({ name: l.name, file: l.file, repo: false, when: l.when })),
+    ...(aws ? [{ ...AWS_LENS, repo: false }] : []),
     ...(review?.add ?? []).map((a) => ({ name: a.name, file: a.file, repo: true, when: 'always' })),
   ];
 }
@@ -44,16 +61,25 @@ export const unknownLenses = (review: ReviewConfig | undefined) =>
   (review?.off ?? []).filter((id) => !LENSES.some((l) => l.id === id));
 
 /** What the Reviewer is told about its lenses, when factory.json changes them; nothing when it doesn't. */
-export function lensPrompt(review: ReviewConfig | undefined): string {
-  if (!review?.off?.length && !review?.add?.length) return '';
-  const list = lensesFor(review)
+export function lensPrompt(review: ReviewConfig | undefined, aws = false): string {
+  if (!review?.off?.length && !review?.add?.length && !aws) return '';
+  const list = lensesFor(review, aws)
     .map(
       (l) =>
         `- ${l.name}: \`${l.repo ? l.file : `reviewers/${l.file}`}\`${l.repo ? ' (from the repo root)' : ''}, ${l.when}`,
     )
     .join('\n');
-  const off = (review.off ?? []).filter((id) => LENSES.some((l) => l.id === id));
+  const off = (review?.off ?? []).filter((id) => LENSES.some((l) => l.id === id));
   return `\n\nLenses for this repo (factory.json \`review\`), instead of the skill's list:\n${list}${off.length ? `\nTurned off: ${off.join(', ')}.` : ''}`;
+}
+
+/**
+ * What the Planner is told when the repo turned AWS guidance on: the paths that count and the line to write in the spec.
+ * Nothing when it is off.
+ */
+export function awsPlanPrompt(aws: AwsGuidanceConfig | undefined): string {
+  if (!aws?.paths?.length) return '';
+  return `\n\nAWS guidance is on for this repo (factory.json awsGuidance.paths): ${aws.paths.join(', ')}. If the card changes anything under those paths, follow the plan skill's "AWS guidance" part and record it in the spec; if it changes none, write \`- AWS guidance consulted: n/a\` under \`## Assumptions\`.`;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim();

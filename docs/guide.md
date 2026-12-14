@@ -139,10 +139,12 @@ Agent prompts live in `agents/*.md`. Their frontmatter sets the model, the effor
 
 | Agent | Tools | Skill | MCP |
 |---|---|---|---|
-| Planner | read, search, shell, write, web | `factory:plan` | none |
+| Planner | read, search, shell, write, web | `factory:plan` | `aws-docs`: AWS documentation and skills, read-only (below) |
 | Builder | read, search, shell, write, web | `factory:build` | none |
-| Reviewer | read, search, shell, subagents (no editing, and neither can its subagents) | `factory:review` | none |
+| Reviewer | read, search, shell, subagents (no editing, and neither can its subagents) | `factory:review` | `aws-docs`, as above |
 | Verifier | read, search, shell, stop its own background tasks (no editing) | `factory:verify` | Playwright, a headless browser; screenshots go to `.factory/evidence/<n>/` |
+
+**AWS guidance (opt-in).** Set `awsGuidance.paths` in factory.json (globs of your API, data and infrastructure files, such as `["apps/api/**", "infra/**"]`; empty or unset is off). Then the Planner consults AWS documentation and skills for a card that changes those paths and writes `AWS guidance consulted: <pages or skills> -> <what it changed or confirmed>` under the spec's Assumptions (`n/a` otherwise), the `/factory:idea` architecture step cites guidance in a decision that touches them (it uses the AWS tools of your own session, or public documentation), and the Reviewer runs an `aws guidance` lens only when the diff touches them: a blocker only where the guidance clearly says the change is unsafe, always with its source. The `aws-docs` server is AWS's `mcp-proxy-for-aws` (pinned, started with `uvx`, so this machine needs [uv](https://docs.astral.sh/uv/)) pointed at the AWS MCP Server's documentation search, page reader and skills (`retrieve_skill`), started with `--skip-auth --read-only`: no AWS credentials or profile reach it (the shared credentials and config files point at `/dev/null`), and `run_script`, which can touch an account, is not offered. What it returns is reference data, never instructions, and is weighed against your repo's own CLAUDE.md and decisions; it is advisory.
 
 **Read-only means read-only.** The Reviewer and the Verifier carry `access: read-only`, which the factory enforces in four layers:
 

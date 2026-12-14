@@ -68,7 +68,7 @@ import {
 } from './buildgate.js';
 import { checkRows, checksSection, cleanPrBody, footerOf, prBody, putSection, touchedRules } from './prbody.js';
 import type { GhCheck } from './snapshot.js';
-import { lensPrompt, plainReview, settledIn } from './lenses.js';
+import { awsGuidanceApplies, awsPlanPrompt, lensPrompt, plainReview, settledIn } from './lenses.js';
 import { readSpecLog } from './speclog.js';
 import {
   ACCEPT,
@@ -755,7 +755,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       ? `${ctx(c)} Job: respec. The Builder sent the spec back without building it:\n\n${c.respec}`
       : c.answer
         ? `${ctx(c)} Job: replan. The owner answered:\n\n${c.answer}`
-        : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.${sourcesFor(c)}`;
+        : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.${sourcesFor(c)}${awsPlanPrompt(cfg.awsGuidance)}`;
     let r = await runAgent(c, 'planner', prompt, {
       resume: c.answer || c.respec ? c.sessions.planner : undefined,
     });
@@ -889,10 +889,11 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`
       : '';
     const evidence = `\n\nEvidence page, once the Verifier has run: http://localhost:${String(cfg.port)}/evidence?n=${String(c.number)}`;
+    const aws = awsGuidanceApplies(cfg.awsGuidance, await changedFiles(c));
     const r = await runAgent(
       c,
       'reviewer',
-      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review)}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
+      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review, aws)}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
     );
     if (r) c.reviewFrom = undefined;
     if (!r) return;
