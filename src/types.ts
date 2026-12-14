@@ -334,6 +334,9 @@ export interface Answer {
   found?: string[];
   ran?: string[];
   excerpts?: unknown[];
+  /** The Verifier's diagrams (EVD-06) and the review findings still open, which stop the cases they name passing. */
+  diagrams?: unknown[];
+  openFindings?: { text: string; where?: string; cases?: string[] }[];
   /** The Reviewer's lenses (`solo`, or their names) and its findings, sorted into buckets. */
   reviewers?: string[];
   findings?: { bucket: string; text: string; where?: string; settle?: string }[];

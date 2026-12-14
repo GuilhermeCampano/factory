@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeEpicExamples } from './fakes/examples.mjs';
-import { HIGHLIGHTER, staticPage } from '../dist/publish.js';
+import { staticPage } from '../dist/publish.js';
 
 // The demo's "now": the real time, but never before 06:00 local. The data is placed relative to it ("5 h ago",
 // "yesterday"), and the board groups by local day: between midnight and 06:00 the morning's events would fall on
@@ -577,7 +577,6 @@ fs.writeFileSync(
     fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8'),
     JSON.parse(fs.readFileSync(path.join(proj, '.factory/evidence/8/evidence.json'), 'utf8')),
     {},
-    fs.readFileSync(HIGHLIGHTER, 'utf8'),
   ),
 );
 // PAY is a v1 epic whose doc links its forge brief, PRD, EXPERIENCE and architecture (the docs/format examples);

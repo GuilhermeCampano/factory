@@ -27,9 +27,20 @@ Each row's check says what counts as proof:
 | `e2e` | The test exists, asserts the row, and passes. Run the project's e2e command once (for example `npm run e2e`). If it has none, CI runs it, and the test only has to exist and assert the row. |
 | `screenshot` | A screenshot at the size the row names: phone 390×844, desktop 1440×900. |
 | `a11y` | A scan or a keyboard pass in the browser: focus order, names, contrast. Give the result. |
-| `manual` | Write down what the owner should check. It never fails the run. |
+| `manual` | Write down what the owner should check, as a `for-you` case. It never fails the run. |
 
-A row you cannot prove in this run because it needs something the run lacks (the CI container, a baseline refresh the hand-off does, a locale or device the dev stack cannot show, a layout measurement) is not a build failure: record it as `manual` with what to check and who, and say so in the case. Send back to the Builder only what the Builder can fix: code, or a missing `unit` or `component` test.
+**Never invent proof.** Every request, record, snapshot and screenshot you record was observed in this run. When a
+case needs proof the run could not capture (a signed-in request on a Guest run, a provider you could not fail), say
+so: write "not captured by this run" in `proof`, and if you show the shape anyway (from the API contract or the
+client code), set `wireFrom` to where it comes from. The report labels it as not captured.
+
+**Results.** `pass` only when the proof shows the case holds. `partial` when it holds but the proof has a gap you
+can name (no test for the double press, a refusal shown in a test but never on the wire): put the missing test or
+proof in `gap`. `for-you` when only the owner can check it (`manual` is the older word). `fail` when it does not
+hold. A case that admits a gap in its proof is never `pass`. A review finding still open on a case (read the spec's
+Review log) goes in `openFindings` with the cases it touches; those cases cannot pass.
+
+A row you cannot prove in this run because it needs something the run lacks (the CI container, a baseline refresh the hand-off does, a locale or device the dev stack cannot show, a layout measurement) is not a build failure: record it as `for-you` with what to check and who, and say so in the case. Send back to the Builder only what the Builder can fix: code, or a missing `unit` or `component` test.
 
 Run every verify command once. A failing command is a failing case of its own.
 
@@ -95,7 +106,27 @@ row items#42         unchanged by the 409
 - A case that does not (a UI state, a rule in a component): the `code` that decides it, as `{ file: "path:line", snippet }`, for example the condition that picks the empty state, plus a `dom` snapshot (the browser tool's accessibility snapshot of the state, trimmed to the part that proves it) and the screenshot.
 - Give every case a `code` when its logic is not obvious from its text. A case whose proof is plain (a copy change, a catalog key) needs none.
 
-**The code.** Find the few places in the change that decide the outcomes the cases prove: the rule that refuses, the function that counts, the handler that maps a result to a status. Keep each as a short excerpt with its file and one line on which cases it decides. Three to five is enough; this is the code a reviewer would want next to the proof, not the whole diff. The `snippet` is the code itself, 3 to 15 lines copied from the change as they stand (`path:line` in `file`), never a sentence about it: the sentence goes in `why`.
+**Diagrams.** Draw how the change works, in `diagrams`, with the kind that fits its architecture (formats:
+`docs/format/evidence.md`, Diagrams): `flow` for a path with branches (a save that can be refused), `sequence` for
+calls between parts (UI, store, client, API), `layers` for where things run (C4-like containers), `state` for a
+record's life (New, Studying, Mastered), `tree` for a hierarchy (routes, components). `svg` is for a shape none of
+these draws: write plain SVG coloured with `currentColor` or `var(--ink)`; scripts, handlers, `style`, links and
+anything external are removed. `text` (ASCII) is the last resort. Give every box the `ref` (`path:line`) it rests on
+and name the `cases` it explains. Mark what this run did not capture (a `span` over those messages, a `gap` tone).
+One or two diagrams are enough; a change with no meaningful flow (a copy change, a style fix) has none.
+
+```json
+{ "kind": "sequence", "title": "One signed-in save", "cases": ["W2"],
+  "lanes": [{ "id": "ui", "label": "Editor" }, { "id": "store", "label": "Store" }, { "id": "api", "label": "API" }],
+  "messages": [
+    { "from": "ui", "to": "store", "label": "saveTranslationEdit(id, text)", "ref": "src/Editor.tsx:61" },
+    { "from": "store", "to": "api", "label": "PATCH …/items/{id} + If-Match", "ref": "src/client.ts:228" },
+    { "from": "api", "to": "store", "label": "200 SavedRecord", "tone": "muted" }
+  ],
+  "spans": [{ "from": 2, "to": 3, "label": "shape from the contract, not captured" }] }
+```
+
+**The code.** Find the few places in the change that decide the outcomes the cases prove: the rule that refuses, the function that counts, the handler that maps a result to a status. Keep each as a short excerpt with its file and one line on which cases it decides, and list those cases in `cases`: the report shows the excerpt once, with the first of them, and points the others to it. Give `file` as `path:first-last` so its lines are numbered. Three to five is enough; this is the code a reviewer would want next to the proof, not the whole diff. The `snippet` is the code itself, 3 to 15 lines copied from the change as they stand (`path:line` in `file`), never a sentence about it: the sentence goes in `why`.
 
 ## 4. Record
 
@@ -105,10 +136,14 @@ For each case record:
 - `kind`
 - `text`: the case in a few words
 - `check`
-- `result`: `pass`, `fail` or `manual`
+- `result`: `pass`, `partial`, `for-you` or `fail`, as above
 - `proof`: the test name and its output, the command, or what the screenshot shows
-- `shots`: the screenshot file names, if any
-- `wire`: the requests and answers that prove it, written as in step 3, if any
+- `gap`: for a `partial` case, the missing test or proof by name
+- `group`: what the person does, in a few plain words (`Opens the editor`, `Saves an edit`); the report groups by it
+- `learn`: one line a reader learns from the case about how the app works (the rule, the pattern, the trap)
+- `tests`: the tests that decide it, `{ file, line, name }`
+- `shots`: the screenshot file names, if any. Every screenshot you take belongs to the case it proves: one that no case names is asked about once, and then fails the run
+- `wire`: the requests and answers that prove it, written as in step 3, if any; `wireFrom` when they were not captured in this run (where their shape comes from)
 - `data`: what the store held before and after, written as in step 3, if the case writes or must refuse to write
 - `code`: `{ file, snippet }`, the code that decides the case, as step 3 says, when its logic is not obvious
 - `dom`: the accessibility snapshot of the state, for a case with no wire
@@ -117,7 +152,7 @@ For the run, record `ran`: what it used, a few words each (`npm test`, `dev serv
 
 Then list under `found` what the run turned up beyond the cases: problems this change didn't cause (mark them pre-existing), UX notes, and anything else the owner should know.
 
-The score is `x / y passed`, counting `pass` and `fail` cases only; `manual` cases sit outside it. Write the score last, from the final list of cases, so it matches it. Keep counts out of the summary: the board counts the cases.
+Do not write a score: the factory counts it from your cases (pass, partial, for you, fail, of the total). Keep counts out of the summary too.
 
 ## Journey run
 
@@ -130,6 +165,6 @@ stands, not a PR. Prove the feature as one person would use it, start to end, ra
    the cases that live between stories: data one story writes and the next reads, a screen one story links to and the
    next draws, a limit one sets and another enforces.
 2. **Prove them** as steps 2 and 3 above say, in the browser through the whole journey at both widths, on a test
-   record you create in the run. A case that only the owner can check stays `manual`.
+   record you create in the run. A case that only the owner can check stays `for-you`.
 3. **Record** as in step 4. A failing case says what the person would see go wrong; the owner decides whether it
    becomes a fix card, so leave `items` empty.

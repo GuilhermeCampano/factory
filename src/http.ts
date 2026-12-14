@@ -26,7 +26,8 @@ import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activit
 import { answerStop } from './stops.js';
 import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, state } from './state.js';
 import { boardView, cardView } from './views.js';
-import { artifactLink, HIGHLIGHTER, withArtifactLink } from './publish.js';
+import { artifactLink, withArtifactLink } from './publish.js';
+import { noEvidencePage, reportPage, type ReportRecord } from './report.js';
 import { runAgent } from './runner.js';
 import { drive, driving, liveRun } from './pipeline.js';
 import { move } from './transitions.js';
@@ -138,8 +139,6 @@ const preactDir = path.dirname(require.resolve('preact/package.json'));
 export const VENDOR: Record<string, string> = {
   '/vendor/mermaid.min.js': require.resolve('mermaid/dist/mermaid.min.js'),
   '/vendor/preact.mjs': path.join(preactDir, 'dist/preact.mjs'),
-  // The evidence page's code colours; a static copy carries it inline (src/publish.ts).
-  '/vendor/highlight.min.js': HIGHLIGHTER,
   '/vendor/preact-hooks.mjs': path.join(preactDir, 'hooks/dist/hooks.mjs'),
   // Their source maps, for the browser's developer tools.
   '/vendor/preact.mjs.map': path.join(preactDir, 'dist/preact.mjs.map'),
@@ -175,7 +174,6 @@ export function fontFile(pathname: string): string | null {
 }
 export const STATIC: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
-  '/evidence': ['evidence.html', 'text/html'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
   '/sw.js': ['sw.js', 'text/javascript'],
@@ -547,6 +545,22 @@ export async function handle(req: http.IncomingMessage, res: http.ServerResponse
   )
     return json(res, 403, { error: 'bad origin' });
   const url = new URL(req.url ?? '/', 'http://x');
+  // The evidence report, rendered here (src/report.ts) from the card's record: /evidence?n=<issue>.
+  if (url.pathname === '/evidence') {
+    const n = Number(url.searchParams.get('n'));
+    const template = fs.readFileSync(path.join(HERE, 'public', 'evidence.html'), 'utf8');
+    const e = Number.isInteger(n) && n > 0 ? readEvidence(n) : null;
+    const files = e && fs.existsSync(evidenceDir(n)) ? fs.readdirSync(evidenceDir(n)) : [];
+    const page = e
+      ? reportPage(
+          template,
+          { ...(e as ReportRecord), otherShots: otherShots(files, (e.cases ?? []) as { shots?: unknown }[]) },
+          { shot: (f) => `/api/shot?n=${String(n)}&f=${encodeURIComponent(f)}`, board: true },
+        )
+      : noEvidencePage(template, true);
+    res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' });
+    return res.end(page);
+  }
   const asset = STATIC[url.pathname];
   if (asset) {
     const [file, type] = asset;

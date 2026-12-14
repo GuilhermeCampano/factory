@@ -1,11 +1,8 @@
 // Where a card's evidence goes (EVD-01): evidence.json rendered to one static page, and the publishers factory.json
 // `evidence.publish` names. `board` (the default) keeps the page in the card's evidence folder, where the board serves
 // it; `pr` puts the score and the cases left for the owner, no per-case table, in the PR's Evidence section. Pure: the verify and hand-off stages do the I/O.
-import { createRequire } from 'node:module';
-
-/** highlight.js's browser build, which colours the evidence page's code: served at /vendor, inlined in a static copy. */
-export const HIGHLIGHTER = createRequire(import.meta.url).resolve('@highlightjs/cdn-assets/highlight.min.js');
-const HIGHLIGHTER_TAG = /<script src="\/vendor\/highlight\.min\.js"><\/script>/;
+import { resultOf, scoreLine, scoreOf } from './evidence.js';
+import { reportPage, type ReportRecord } from './report.js';
 
 export const PUBLISHERS = ['board', 'pr', 'artifact', 's3'] as const;
 export type Publisher = (typeof PUBLISHERS)[number];
@@ -14,23 +11,8 @@ export const publishersOf = (list: string[] | undefined): Publisher[] => {
   return known.length ? [...new Set(known)] : ['board'];
 };
 
-interface Case {
-  id?: string;
-  kind?: string;
-  text?: string;
-  check?: string;
-  result?: string;
-  proof?: string;
-  shots?: string[];
-}
-export interface Evidence {
+export interface Evidence extends ReportRecord {
   number: number;
-  title?: string;
-  pr?: number | null;
-  score?: string;
-  summary?: string;
-  cases?: Case[];
-  ran?: string[];
 }
 
 /** A table cell: one line, no pipes, at most `max` characters. */
@@ -47,11 +29,15 @@ const cell = (s: string | number | undefined, max = 160) => {
  */
 export function caseSummary(e: Evidence): string {
   const cases = e.cases ?? [];
-  const manual = cases.filter((c) => c.result === 'manual').map((c) => cell(c.id, 12));
-  const failed = cases.filter((c) => c.result === 'fail').map((c) => cell(c.id, 12));
+  const ids = (r: string) => cases.filter((c) => resultOf(c.result) === r).map((c) => cell(c.id, 12));
+  const forYou = ids('for-you'),
+    partial = ids('partial'),
+    failed = ids('fail');
   return [
-    `**${e.score ?? 'No score'}**${cases.length ? '' : ' (no cases were recorded)'}`,
-    manual.length ? `For you to check by hand (outside the score): ${manual.join(', ')}.` : '',
+    // Counted from the cases, never copied from a score someone wrote.
+    `**${cases.length ? scoreLine(scoreOf(cases)) : 'No score'}**${cases.length ? '' : ' (no cases were recorded)'}`,
+    forYou.length ? `For you to check by hand: ${forYou.join(', ')}.` : '',
+    partial.length ? `Partial, a proof is missing: ${partial.join(', ')}.` : '',
     failed.length ? `Failing: ${failed.join(', ')}.` : '',
   ]
     .filter(Boolean)
@@ -68,31 +54,13 @@ const withoutTables = (text: string) =>
     .trim();
 
 /**
- * Embeds the record, its screenshots and the code highlighter (HIGHLIGHTER's text) in the evidence page, so the file
- * opens anywhere without the board. Without a highlighter the code shows uncoloured.
+ * The evidence page as one file that opens anywhere without the board: the report rendered in (code already coloured,
+ * diagrams drawn), its screenshots as data: URIs. Nothing from the board's /vendor stays.
  */
-export function staticPage(template: string, record: unknown, shots: Record<string, string>, highlighter = ''): string {
-  // `</` would end the script early: written as `<\/`, which JSON reads the same.
-  const json = (v: unknown) =>
-    JSON.stringify(v)
-      .replace(/<\//g, '<\\/')
-      .replace(new RegExp(String.fromCharCode(0x2028), 'g'), '\\u2028')
-      .replace(new RegExp(String.fromCharCode(0x2029), 'g'), '\\u2029');
-  const data = `<script>window.__EVIDENCE__ = ${json(record)}; window.__SHOTS__ = ${json(shots)};</script>`;
-  const i = template.indexOf('<script>');
-  if (i < 0) throw new Error('the evidence page has no script to feed');
-  // A function replacement, so `$` in the library is not read as a pattern; `</script` would end it early.
-  const inline = highlighter ? `<script>${highlighter.replace(/<\/script/gi, '<\\/script')}</script>` : '';
-  return (
-    template
-      .slice(0, i)
-      // Fonts and the icon come from the board; offline the page falls back to system fonts.
-      .replace(/<link[^>]+href="\/vendor\/fonts\.css"[^>]*>\s*/, '')
-      .replace(/<link rel="icon"[^>]*>\s*/, '')
-      .replace(HIGHLIGHTER_TAG, () => inline) +
-    data +
-    template.slice(i)
-  );
+export function staticPage(template: string, record: unknown, shots: Record<string, string>): string {
+  return reportPage(template, record as ReportRecord, { shot: (f) => shots[f] ?? f })
+    .replace(/<link[^>]+href="\/vendor\/fonts\.css"[^>]*>\s*/, '')
+    .replace(/<link rel="icon"[^>]*>\s*/, '');
 }
 
 /** The Evidence section of the PR body for the publishers in use. */

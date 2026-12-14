@@ -7,12 +7,12 @@ import { auto, broadcast, card, emit, live, save, state } from './state.js';
 import { HERE, ROOT, cfg, reloadHandoff, sh } from './config.js';
 import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
-import { evidenceSection, HIGHLIGHTER, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
+import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
 import { publishRun, s3Target } from './s3publish.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
-import { evidenceRecord, faultsBlock, otherShots, weakProofAsk } from './evidence.js';
+import { evidenceRecord, faultsBlock, orphanShots, otherShots, weakProofAsk } from './evidence.js';
 import { checkText } from './format.js';
 import { missingFromSpec, readItems } from './deferred.js';
 import {
@@ -379,12 +379,7 @@ function writeStaticPage(c: Card, record: Record<string, unknown>, dir = evidenc
     const template = fs.readFileSync(path.join(HERE, 'public', 'evidence.html'), 'utf8');
     fs.writeFileSync(
       path.join(dir, 'index.html'),
-      staticPage(
-        template,
-        others.length ? { ...record, otherShots: others } : record,
-        shots,
-        fs.readFileSync(HIGHLIGHTER, 'utf8'),
-      ),
+      staticPage(template, others.length ? { ...record, otherShots: others } : record, shots),
     );
   } catch (e) {
     emit(c.number, { kind: 'progress', text: `could not write the static evidence page: ${errText(e)}` });
@@ -482,10 +477,23 @@ async function devFor(
     return null;
   }
 }
+/** The files in a card's evidence folder with their times, for the screenshots a run took. */
+function shotFiles(n: number): { name: string; mtimeMs: number }[] {
+  const dir = evidenceDir(n);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).map((name) => ({ name, mtimeMs: fs.statSync(path.join(dir, name)).mtimeMs }));
+}
+/** A screenshot this run took that still belongs to no case, after the Verifier was asked once, fails the run. */
+function withOrphansFailed(r: Answer, orphans: string[]): Answer {
+  if (!orphans.length) return r;
+  const line = `screenshot ${orphans.join(', ')} belongs to no case`;
+  return { ...r, status: 'fail', items: [...(r.items ?? []), `plan: ${line}`], found: [...(r.found ?? []), line] };
+}
 /** A Verifier session with the dev stack up, asked once more if its answer has no cases. */
 async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise<Answer | null | undefined> {
   const started = await devFor(c, o);
   if (!started) return undefined;
+  const since = Date.now(); // a screenshot written from here on is this run's
   try {
     const r = await runAgent(c, 'verifier', `${prompt}\n\n${started.dev}${faultsBlock(cfg.evidence?.faults)}`, {
       capUsd: o.capUsd,
@@ -501,10 +509,15 @@ async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise
       );
     // A passing case without the proof its check needs (a screenshot, the exchange on the wire) is weak: the
     // Verifier is asked once to add it, or fail the case.
-    const ask = r ? weakProofAsk(r.cases as Parameters<typeof weakProofAsk>[0]) : '';
+    const orphans = () => (r ? orphanShots(shotFiles(c.number), since, (r.cases ?? []) as { shots?: unknown }[]) : []);
+    const ask = r ? weakProofAsk(r.cases as Parameters<typeof weakProofAsk>[0], orphans()) : '';
     if (r && ask) {
       emit(c.number, { kind: 'progress', text: 'asked the verifier for the proof some cases lack' });
-      return (await runAgent(c, 'verifier', ask, { resume: c.sessions.verifier, capUsd: o.capUsd })) || r;
+      const again = (await runAgent(c, 'verifier', ask, { resume: c.sessions.verifier, capUsd: o.capUsd })) || r;
+      return withOrphansFailed(
+        again,
+        orphanShots(shotFiles(c.number), since, (again.cases ?? []) as { shots?: unknown }[]),
+      );
     }
     return r;
   } finally {

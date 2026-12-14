@@ -16,9 +16,11 @@ Run the `factory:verify` skill on the spec. A message that says `Job: journey` i
 
 ## Answer
 
-- `status`: `pass` when every case that isn't `manual` passed, otherwise `fail`
-- `cases`: every case as the skill records it
+- `status`: `pass` when no case failed (`partial` and `for-you` cases do not fail the run), otherwise `fail`
+- `cases`: every case as the skill records it, with `group`, `learn` and `tests`
+- `diagrams`: one or two that show how the change works, in the kind that fits it, or none
+- `openFindings`: the review findings still open, with the cases they touch
 - `found`: what the run turned up beyond the cases
 - `items`: the failing cases (a journey run leaves it empty: the factory asks the owner about each failing case), each starting `build:` (the builder can fix it: wrong behaviour, a missing or weak test) or `plan:` (the matrix is incomplete, or a case needs the owner)
-- `evidence`: Markdown for the PR description, two or three sentences at most: `x / y passed (h happy · b bad · e edge)`, which cases are `manual`, and one line on what the run found. No table and no per-case list: the evidence report is the one place that shows each case, and the PR links it
+- `evidence`: Markdown for the PR description, two or three sentences at most: which cases are `for-you` or `partial`, and one line on what the run found. No table and no per-case list: the evidence report is the one place that shows each case, and the PR links it
 - `summary`: one line on what the run proved, with no case count: the board counts the cases itself, and a count written by hand drifts from the list

@@ -57,8 +57,9 @@ test('the Verifier is asked once for a screenshot case’s shots, and the static
   assert.deepEqual(record.cases[0].shots, ['h1-phone.png']);
   assert.equal(record.otherShots, undefined, 'the record file keeps its format');
   const page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-  assert.match(page, /"otherShots":\["old-round\.png"\]/);
-  assert.match(page, /"old-round\.png":"data:image\/png;base64,/);
+  // The page is rendered: the unnamed picture sits under "Other screenshots", inline as a data: URI.
+  assert.match(page, /<h2 id="others">Other screenshots<\/h2>[\s\S]*data-alt="old-round\.png"/);
+  assert.match(page, /src="data:image\/png;base64,[^"]+" alt="old-round\.png"/);
 });
 
 test('a passing api case without the exchange is weak proof; the ask names what each case lacks', () => {

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { checkText, readFrontmatter } from './format.js';
-import { score } from './evidence.js';
+import { scoreOf } from './evidence.js';
 import { findArtifacts, kindFromPath } from './validate.js';
 
 export interface SpecFacts {
@@ -64,7 +64,7 @@ export function migrateEvidence(text: string): string | null {
     format: 'factory/evidence@1',
     ...rest,
     ...(typeof code === 'string' ? { code } : {}),
-    score: score(cases),
+    score: scoreOf(cases),
     // Before v1 a case could leave out how it was checked and its proof.
     cases: cases.map((c) => ({ ...c, check: c.check ?? 'manual', proof: c.proof ?? 'not recorded before v1' })),
     ran: e.ran ?? [],
