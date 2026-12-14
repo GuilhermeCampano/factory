@@ -89,6 +89,12 @@ row items#42         version 2 → 3   title "Old" → "Renamed"
 row items#42         unchanged by the 409
 ```
 
+**Every case shows what explains it.** The report (the PR carries only a summary) shows, per case, the evidence that fits its kind:
+
+- A case that touches the wire (an API route, a push): `wire` with the request and the answer, and `data` for a write. Never invent a request for a case that has none.
+- A case that does not (a UI state, a rule in a component): the `code` that decides it, as `{ file: "path:line", snippet }`, for example the condition that picks the empty state, plus a `dom` snapshot (the browser tool's accessibility snapshot of the state, trimmed to the part that proves it) and the screenshot.
+- Give every case a `code` when its logic is not obvious from its text. A case whose proof is plain (a copy change, a catalog key) needs none.
+
 **The code.** Find the few places in the change that decide the outcomes the cases prove: the rule that refuses, the function that counts, the handler that maps a result to a status. Keep each as a short excerpt with its file and one line on which cases it decides. Three to five is enough; this is the code a reviewer would want next to the proof, not the whole diff. The `snippet` is the code itself, 3 to 15 lines copied from the change as they stand (`path:line` in `file`), never a sentence about it: the sentence goes in `why`.
 
 ## 4. Record
@@ -104,6 +110,8 @@ For each case record:
 - `shots`: the screenshot file names, if any
 - `wire`: the requests and answers that prove it, written as in step 3, if any
 - `data`: what the store held before and after, written as in step 3, if the case writes or must refuse to write
+- `code`: `{ file, snippet }`, the code that decides the case, as step 3 says, when its logic is not obvious
+- `dom`: the accessibility snapshot of the state, for a case with no wire
 
 For the run, record `ran`: what it used, a few words each (`npm test`, `dev server on 5190`, `390×844 and 1440×900`, `Playwright`, `fake API` or the real stack), and `excerpts`: the excerpts from step 3, each with `file`, `why` (the cases it decides) and `snippet`.
 

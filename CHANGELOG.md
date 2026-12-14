@@ -5,6 +5,11 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 
 ## [Unreleased]
 
+### Changed
+
+- The PR lists no case table: with `pr` in `evidence.publish`, its Evidence section holds the score, the cases left for the owner and the link to the report, and a table in the Verifier's own text is dropped. The report (S3 or the board) is the one place for each case. A case now shows, besides `wire` and `data` for the routes and writes it touches, the `code` that decides it (`{ file, snippet }`, `path:line`) and a `dom` snapshot for UI states that have no wire.
+- The Reviewer posts one walkthrough per PR and edits it in place on later rounds (found by `<!-- factory:walkthrough -->`, with a `Round N` line), instead of one comment per round. It opens with what the change does and why in a few sentences and a Mermaid diagram of the flow. Its Bash guard allows the one `gh api -X PATCH` on an issue comment this needs.
+
 ### Added
 
 - The QA matrix's tests are asked for before review, not after it. When a build changes code and a `unit` or `component` row of the spec's QA matrix has no test named after its id in the test files the branch changes, the Builder is asked once, in its own session, to write them before the card goes to review; rows still missing then go on and are said in the activity. Before, the Verifier was the first to hold the Builder to the matrix, and each missing test cost a review and a fix round. The skills agree: the Reviewer counts a missing QA row test as a blocker, the Planner makes a row nobody in the run can prove (the CI container, a baseline refresh, a layout jsdom cannot measure) `manual` with who checks it, and the Verifier records such a row as `manual` instead of sending it back to the Builder.

@@ -992,7 +992,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, ''),
       c.number,
     );
-    // The publishers factory.json `evidence.publish` names (src/publish.ts): the board page, the PR's case table.
+    // The publishers factory.json `evidence.publish` names (src/publish.ts): the board page, the PR's score summary.
     const section = evidenceSection(
       readEvidence(c.number) as Evidence | null,
       c.evidence || '',

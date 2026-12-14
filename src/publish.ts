@@ -1,6 +1,6 @@
 // Where a card's evidence goes (EVD-01): evidence.json rendered to one static page, and the publishers factory.json
 // `evidence.publish` names. `board` (the default) keeps the page in the card's evidence folder, where the board serves
-// it; `pr` puts a case table, with no images, in the PR's Evidence section. Pure: the verify and hand-off stages do the I/O.
+// it; `pr` puts the score and the cases left for the owner, no per-case table, in the PR's Evidence section. Pure: the verify and hand-off stages do the I/O.
 import { createRequire } from 'node:module';
 
 /** highlight.js's browser build, which colours the evidence page's code: served at /vendor, inlined in a static copy. */
@@ -33,7 +33,6 @@ export interface Evidence {
   ran?: string[];
 }
 
-const RESULT: Record<string, string> = { pass: '✅ pass', fail: '❌ fail', manual: '👀 for you' };
 /** A table cell: one line, no pipes, at most `max` characters. */
 const cell = (s: string | number | undefined, max = 160) => {
   const t = String(s ?? '')
@@ -42,20 +41,31 @@ const cell = (s: string | number | undefined, max = 160) => {
     .trim();
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
-/** The PR's case table: score, one row per case (no images: screenshots stay on the evidence page). */
-export function caseTable(e: Evidence): string {
-  const rows = (e.cases ?? []).map(
-    (c) =>
-      `| ${cell(c.id, 12)} | ${cell(c.kind, 8)} | ${cell(c.text)} | ${cell(c.check, 12)} | ${RESULT[c.result ?? ''] ?? cell(c.result)} | ${cell(c.proof)}${c.shots?.length ? ` (${String(c.shots.length)} screenshot${c.shots.length === 1 ? '' : 's'})` : ''} |`,
-  );
+/**
+ * The PR's evidence summary: the score, which cases are for the owner, and nothing per case. The report (S3 or the
+ * board) is the single place that shows each case with its proof, so the PR never repeats it.
+ */
+export function caseSummary(e: Evidence): string {
+  const cases = e.cases ?? [];
+  const manual = cases.filter((c) => c.result === 'manual').map((c) => cell(c.id, 12));
+  const failed = cases.filter((c) => c.result === 'fail').map((c) => cell(c.id, 12));
   return [
-    `**${e.score ?? 'No score'}**`,
-    '',
-    '| Case | Kind | What | Check | Result | Proof |',
-    '| --- | --- | --- | --- | --- | --- |',
-    ...(rows.length ? rows : ['| | | No cases were recorded. | | | |']),
-  ].join('\n');
+    `**${e.score ?? 'No score'}**${cases.length ? '' : ' (no cases were recorded)'}`,
+    manual.length ? `For you to check by hand (outside the score): ${manual.join(', ')}.` : '',
+    failed.length ? `Failing: ${failed.join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
+
+/** A table is a per-case list: the Verifier's own summary may not carry one into the PR. */
+const withoutTables = (text: string) =>
+  text
+    .split('\n')
+    .filter((l) => !/^\s*\|.*\|\s*$/.test(l))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 
 /**
  * Embeds the record, its screenshots and the code highlighter (HIGHLIGHTER's text) in the evidence page, so the file
@@ -94,7 +104,7 @@ export function evidenceSection(
   artifactPage?: string,
   reportUrl?: string,
 ): string {
-  const parts = [verifierText.trim()];
+  const parts = [withoutTables(verifierText)];
   if (publishers.includes('s3'))
     parts.push(
       reportUrl
@@ -107,7 +117,7 @@ export function evidenceSection(
         ? `${ARTIFACT_LINE} ${artifactPage}`
         : 'The evidence page goes to the evidence artifact from the owner’s session ([ADR 0005](docs/decisions/0005-artifact-publishing.md)); its link lands here once it is published.',
     );
-  if (publishers.includes('pr') && e) parts.push(caseTable(e));
+  if (publishers.includes('pr') && e) parts.push(caseSummary(e));
   if (publishers.includes('board'))
     parts.push(`Screenshots and every case's proof: the evidence page on the factory board (${boardLink}).`);
   return `## Evidence\n\n${parts.filter(Boolean).join('\n\n')}`;

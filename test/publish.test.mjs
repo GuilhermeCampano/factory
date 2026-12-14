@@ -1,12 +1,12 @@
 // Evidence publishers (EVD-01, src/publish.ts): evidence.json rendered to one static page, the board by default, and
-// a case table with no images in the PR when factory.json asks for `pr`.
+// a short summary, never a case table, in the PR when factory.json asks for `pr`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { caseTable, evidenceSection, HIGHLIGHTER, publishersOf, staticPage } from '../dist/publish.js';
+import { caseSummary, evidenceSection, HIGHLIGHTER, publishersOf, staticPage } from '../dist/publish.js';
 import { factory } from './fakes/factory.mjs';
 
 const record = {
@@ -35,19 +35,16 @@ test('publishers: the board by default; unknown names are dropped', () => {
   assert.deepEqual(publishersOf(['slack']), ['board']);
 });
 
-test('the PR table: one row per case, pipes escaped, long text cut, screenshots counted not shown', () => {
-  const t = caseTable(record);
-  const rows = t.split('\n');
-  assert.equal(rows[0], '**1 / 2 passed**');
-  assert.equal(rows.length, 4 + 3);
-  assert.match(t, /\| H1 \| happy \| sorted A \\\| Z \| e2e \| ✅ pass \| ok \(2 screenshots\) \|/);
-  assert.match(t, /\| F1 \| bad \| x{159}… \| unit \| ❌ fail \| threw \|/);
-  assert.match(t, /👀 for you/);
-  assert.doesNotMatch(t, /!\[|<img|\.png\)/, 'no images in the PR');
-  assert.match(caseTable({ number: 1 }), /No cases were recorded/);
+test('the PR summary: the score and the cases left for the owner, no per-case table', () => {
+  const t = caseSummary(record);
+  assert.match(t, /^\*\*1 \/ 2 passed\*\*/);
+  assert.match(t, /For you to check by hand \(outside the score\): A1\./);
+  assert.match(t, /Failing: F1\./);
+  assert.doesNotMatch(t, /\||sorted A|\.png/, 'no row, no case text, no images');
+  assert.match(caseSummary({ number: 1 }), /no cases were recorded/);
 });
 
-test('the Evidence section follows the publishers', () => {
+test('the Evidence section follows the publishers, and drops a table the Verifier wrote', () => {
   const both = evidenceSection(record, 'H1 passed.', ['board', 'pr'], '`/evidence?n=3`');
   assert.match(
     both,
@@ -55,6 +52,17 @@ test('the Evidence section follows the publishers', () => {
   );
   assert.doesNotMatch(evidenceSection(record, 'x', ['board'], 'l'), /\| Case \|/);
   assert.doesNotMatch(evidenceSection(record, 'x', ['pr'], 'l'), /factory board/);
+  const table = '2 / 2 passed.\n\n| id | case |\n|---|---|\n| H1 | sorted |\n\nOne thing found.';
+  const s = evidenceSection(record, table, ['s3', 'pr'], 'l', undefined, 'https://x/p/3/R/');
+  assert.doesNotMatch(s, /\| H1 \||\|---\|/);
+  assert.match(s, /2 \/ 2 passed\.\n\nOne thing found\./);
+  assert.match(s, /Evidence report:\*\* https:\/\/x\/p\/3\/R\//);
+});
+
+test('the evidence page shows a case’s code and screen snapshot beside the wire', () => {
+  const html = fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8');
+  assert.match(html, /c\.code && c\.code\.snippet/);
+  assert.match(html, /c\.dom/);
 });
 
 test('the static page carries its record and screenshots, and nothing in them can end the script', () => {
@@ -89,7 +97,7 @@ test('the static page carries the code highlighter inline, so its code is colour
     assert.ok(ctx.hljs.getLanguage(lang), lang);
 });
 
-test('a verified card has a static page, and with `pr` the PR gets the case table', async (t) => {
+test('a verified card has a static page, and with `pr` the PR gets the score summary', async (t) => {
   const pass = {
     status: 'pass',
     summary: 'Passed.',
@@ -111,8 +119,8 @@ test('a verified card has a static page, and with `pr` the PR gets the case tabl
   const page = fs.readFileSync(path.join(f.proj, '.factory', 'evidence', '1', 'index.html'), 'utf8');
   assert.match(page, /window\.__EVIDENCE__ = \{"format":"factory\/evidence@1","number":1/);
   const body = f.ghState().prs['7'].body;
-  assert.match(body, /## Evidence\n\nH1 passed\.\n\n\*\*1 \/ 1 passed\*\*\n\n\| Case \|/);
-  assert.match(body, /\| H1 \| happy \| sorted \| unit \| ✅ pass \| test H1 \|/);
+  assert.match(body, /## Evidence\n\nH1 passed\.\n\n\*\*1 \/ 1 passed\*\*\n\nScreenshots/);
+  assert.doesNotMatch(body, /\| Case \|/);
   assert.match(body, /evidence page on the factory board/);
 });
 

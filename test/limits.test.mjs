@@ -136,3 +136,13 @@ test("the factory's hook runs the repo's own hook for everyone else", async () =
   assert.match(ro.out, /verifier is read-only/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a reviewer may edit one PR comment in place, and nothing else through gh api', async () => {
+  const { refuseBash } = await import('../dist/limits.js');
+  const edit = 'gh api -X PATCH repos/{owner}/{repo}/issues/comments/123 -F body=@walkthrough.md';
+  assert.equal(refuseBash(edit), null);
+  assert.equal(refuseBash('gh api -X PATCH repos/o/r/issues/comments/9 -f body=x'), null);
+  assert.match(refuseBash(`${edit} && gh api -X POST repos/o/r/issues/5/comments -f body=x`) ?? '', /read-only/);
+  assert.match(refuseBash('gh api -X PATCH repos/o/r/issues/5 -f state=closed') ?? '', /read-only/);
+  assert.match(refuseBash('gh api -X DELETE repos/o/r/issues/comments/9') ?? '', /read-only/);
+});

@@ -42,6 +42,13 @@ export const ANSWER = {
           proof: { type: 'string' },
           shots: { type: 'array', items: { type: 'string' } },
           wire: { type: 'string' }, // the requests and answers that prove it
+          // The code that decides the outcome when the logic is not obvious: 3 to 15 lines as they stand, `file` is path:line.
+          code: {
+            type: 'object',
+            required: ['file', 'snippet'],
+            properties: { file: { type: 'string' }, snippet: { type: 'string' } },
+          },
+          dom: { type: 'string' }, // the accessibility or DOM snapshot of a screen state that has no wire
           data: { type: 'string' }, // what the store held before and after: rows, keys or files, only what changed
         },
       },

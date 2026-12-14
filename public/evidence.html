@@ -745,6 +745,22 @@
                 c.data
                   ? [h('p', { class: 'label' }, 'The data, before → after'), wire(c.data, `${c.id}: the data`)]
                   : null,
+                c.dom
+                  ? [
+                      h('p', { class: 'label' }, 'The screen, as the browser exposes it'),
+                      h('pre', { tabindex: 0, 'aria-label': `${c.id}: the screen` }, String(c.dom)),
+                    ]
+                  : null,
+                c.code && c.code.snippet
+                  ? [
+                      h('p', { class: 'label' }, `The code that decides it · ${c.code.file || ''}`),
+                      h(
+                        'pre',
+                        { tabindex: 0, 'aria-label': `${c.id}: ${c.code.file || 'code'}` },
+                        colour('code', c.code.snippet, langOf(c.code.file || '')),
+                      ),
+                    ]
+                  : null,
               ),
             ),
           );
