@@ -305,3 +305,29 @@ test('after a restart, a stop is on GitHub exactly once', async (t) => {
   await f.answer('1a');
   await f.until('merge');
 });
+
+test('a Builder that sends prBody gets the PR description in the layout, with the QA matrix counted from the cases', async (t) => {
+  const notes = {
+    does: 'Sorts the list by title.',
+    major: ['`list.ts`: sort by title'],
+    risk: { touches: ['UI'], rollback: 'Revert the PR.' },
+    verified: [{ command: 'npm test', result: '12 passed' }],
+    rules: undefined,
+  };
+  const f = await factory({
+    planner: [plan()],
+    builder: [{ ...built, prBody: notes }],
+    reviewer: [clean],
+    verifier: [pass],
+  });
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  const body = f.ghState().prs['7'].body;
+  assert.match(body, /^Closes #1\n\n\*\*What this does\.\*\* Sorts the list by title\./);
+  assert.match(body, /## Changes\n\n\*\*Major\*\*\n\n- `list\.ts`: sort by title/);
+  assert.match(body, /## Risk and rollout\n\n\*\*Touches:\*\* UI\./);
+  assert.match(body, /## Checks\n\nVerify commands:\n\n- `npm test`: 12 passed/);
+  assert.match(body, /## QA matrix\n\n\*\*1 pass · 0 partial · 0 for you · 0 fail of 1\*\*/);
+  assert.doesNotMatch(body, /## Evidence|The builder wrote this|\n## [^\n]+\n\n(?=## )/);
+});

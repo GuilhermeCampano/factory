@@ -39,6 +39,7 @@ The owner answered your question. Carry on with the build from where you stopped
 - `reviewers` and `findings`: your own review before the PR (step 5 of the skill): the lenses you ran, and each finding
   you kept, with `bucket` `blocker` for one you patched, `deferred`, `pre-existing` or `nit`. On `respec`, the findings
   that show the spec is wrong.
-- `rules`: one entry per repo rule in the message, with `how` this change follows it (or why it does not apply)
+- `prBody`: what only you know for the PR description: `does`, `major`, `minor`, `risk`, `verified`, and when they apply `decision`, `outOfScope`, `lookClosely`, `beforeAfter`, `tryByHand`, `config`, `leftForLater`, `size` (the skill's step 6, [docs/format/pr-body.md](../docs/format/pr-body.md))
+- `rules`: one entry per repo rule in the message, with `how` this change follows it, or `n/a` when the diff does not touch it (an `n/a` rule is folded into one line)
 - `rejected`: on a fix, the items you did not fix, each with its `id` and `why`; the rest count as fixed
 - `questions`: when you stop, with `type`, `text`, `options` and `recommended`, and what is already built in `summary`

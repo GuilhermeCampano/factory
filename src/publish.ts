@@ -120,8 +120,8 @@ export function withArtifactLink(body: string, link: string): string {
     lines[i] = line;
     return lines.join('\n');
   }
-  return /\n## Evidence\n/.test(body)
-    ? body.replace(/\n## Evidence\n\n/, `\n## Evidence\n\n${line}\n\n`)
+  return /\n## (Evidence|QA matrix)\n/.test(body)
+    ? body.replace(/\n## (Evidence|QA matrix)\n\n/, `\n## $1\n\n${line}\n\n`)
     : `${body.trimEnd()}\n\n## Evidence\n\n${line}\n`;
 }
 
@@ -245,7 +245,7 @@ export function withReportLink(body: string, url: string): string {
     lines[i] = line;
     return lines.join('\n');
   }
-  return /\n## Evidence\n/.test(`\n${body}`)
-    ? `\n${body}`.replace(/\n## Evidence\n\n?/, `\n## Evidence\n\n${line}\n\n`).slice(1)
+  return /\n## (Evidence|QA matrix)\n/.test(`\n${body}`)
+    ? `\n${body}`.replace(/\n## (Evidence|QA matrix)\n\n?/, `\n## $1\n\n${line}\n\n`).slice(1)
     : `${body.trimEnd()}\n\n## Evidence\n\n${line}\n`;
 }

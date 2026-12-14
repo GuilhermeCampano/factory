@@ -7,7 +7,15 @@ import { auto, broadcast, card, emit, live, save, state } from './state.js';
 import { HERE, ROOT, cfg, reloadHandoff, sh } from './config.js';
 import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
 import { evidenceDir, readEvidence } from './crew.js';
-import { evidenceSection, publishCommand, publishersOf, staticPage, type Evidence } from './publish.js';
+import {
+  ARTIFACT_LINE,
+  REPORT_LINE,
+  evidenceSection,
+  publishCommand,
+  publishersOf,
+  staticPage,
+  type Evidence,
+} from './publish.js';
 import { publishRun, s3Target } from './s3publish.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
@@ -58,6 +66,8 @@ import {
   withRules,
   type RuleNote,
 } from './buildgate.js';
+import { checkRows, checksSection, cleanPrBody, footerOf, prBody, putSection, touchedRules } from './prbody.js';
+import type { GhCheck } from './snapshot.js';
 import { lensPrompt, plainReview, settledIn } from './lenses.js';
 import { readSpecLog } from './speclog.js';
 import {
@@ -435,6 +445,69 @@ async function reportRules(c: Card, said: RuleNote[] = []) {
     emit(c.number, { kind: 'progress', text: `could not add the repo rules to the PR: ${errText(e)}` });
   }
 }
+/** What the PR description shows of the evidence report: its link, or where the proof is. */
+function reportLine(c: Card): string {
+  if (c.evidenceReport) return `${REPORT_LINE} ${c.evidenceReport}`;
+  if (c.evidenceUrl) return `${ARTIFACT_LINE} ${c.evidenceUrl}`;
+  return `Proof for every case: the evidence page on the factory board (\`/evidence?n=${String(c.number)}\`).`;
+}
+/**
+ * Writes the PR description in the layout from the Builder's notes (`c.prBody`) and what the factory knows: the
+ * evidence record, the rules, the hand-off runs. The Checks section is filled from the statuses by `refreshChecks`
+ * once CI has run on the head.
+ */
+async function writePr(c: Card, o: { said?: RuleNote[]; ran?: WorkflowResult[] } = {}) {
+  if (!c.pr || !c.prBody) return;
+  try {
+    const pr = String(c.pr);
+    const current = await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body');
+    const e = readEvidence(c.number) as (Evidence & { openFindings?: { text: string; where?: string }[] }) | null;
+    const said = o.said ?? c.ruleNotes;
+    const ran = o.ran?.length ? `### Hand-off workflows\n\n${describeResults(o.ran)}` : '';
+    const body = prBody({
+      issue: c.number,
+      notes: c.prBody,
+      cases: e?.cases,
+      reportLine: e ? reportLine(c) : '',
+      openFindings: e?.openFindings,
+      checks: checksSection({ rows: [], local: !!cfg.localCi, verified: c.prBody.verified, extra: ran }),
+      rules: touchedRules(cfg.persistentFacts ?? [], said),
+      lines: c.diff ? c.diff.added + c.diff.removed : 0,
+      footer: footerOf(current),
+    });
+    await gh('pr', 'edit', pr, ...repo, '--body', body);
+    c.checksShown = undefined;
+  } catch (err) {
+    emit(c.number, { kind: 'progress', text: `could not write the PR description: ${errText(err)}` });
+  }
+}
+/**
+ * Fills the PR's Checks table from the head's statuses, once CI has finished on it and its results changed since the
+ * table was last written.
+ */
+export async function refreshChecks(c: Card, pr: { head?: string; checks: GhCheck[] }) {
+  if (!c.pr || !c.prBody || !pr.head || c.ci === 'pending') return;
+  const rows = checkRows(pr.checks, !!cfg.localCi);
+  if (!rows.length || rows.some((r) => r.result === 'pending')) return;
+  const key = `${pr.head}:${rows.map((r) => `${r.name}=${r.result}`).join(',')}`;
+  if (c.checksShown === key) return;
+  try {
+    const n = String(c.pr);
+    const body = await gh('pr', 'view', n, ...repo, '--json', 'body', '-q', '.body');
+    const ran = /\n### Hand-off workflows[\s\S]*?(?=\n## |\n🤖 |$)/.exec(body)?.[0] ?? '';
+    const section = checksSection({
+      rows,
+      sha: pr.head,
+      local: !!cfg.localCi,
+      verified: c.prBody.verified,
+      extra: ran.trim(),
+    });
+    await gh('pr', 'edit', n, ...repo, '--body', putSection(body, 'Checks', section));
+    c.checksShown = key;
+  } catch (err) {
+    emit(c.number, { kind: 'progress', text: `could not update the PR's checks: ${errText(err)}` });
+  }
+}
 /**
  * The dev stack for a Verifier session. A stack in factory.json is the factory's to run: started on ports of its own,
  * ready before the Verifier starts, and stopped by the caller afterwards whatever happens. A plain command is still the
@@ -798,7 +871,15 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       await closeRound(c, 'the Builder patched its own findings before opening the PR');
     }
     if (!(await qaTestsWritten(c))) return;
-    await reportRules(c, r.rules);
+    // A Builder that sent `prBody` gets the whole description in the layout (docs/format/pr-body.md) now, and the
+    // factory fills the rest at hand-off; an older answer keeps the Builder's own body and the Repo rules section.
+    const notes = cleanPrBody(r.prBody);
+    for (const p of notes.problems) record('builder', `The PR notes: ${p}.`, { card: c.number });
+    if (notes.notes) {
+      c.prBody = notes.notes;
+      if (r.rules) c.ruleNotes = r.rules;
+      await writePr(c);
+    } else if (!c.prBody) await reportRules(c, r.rules);
     move(c, 'review');
   },
   async review(c) {
@@ -1000,29 +1081,33 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         },
       ]);
     }
-    // The Builder should have written `Closes #<n>`; without it the merge would leave the issue open.
-    const body = withCloses(
-      (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, ''),
-      c.number,
-    );
-    // The publishers factory.json `evidence.publish` names (src/publish.ts): the board page, the PR's score summary.
-    const section = evidenceSection(
-      readEvidence(c.number) as Evidence | null,
-      c.evidence || '',
-      publishersOf(cfg.evidence?.publish),
-      `\`/evidence?n=${c.number}\``,
-      c.evidenceUrl,
-      c.evidenceReport,
-    );
     const publish = publishLine(c);
-    await gh(
-      'pr',
-      'edit',
-      pr,
-      ...repo,
-      '--body',
-      `${body}\n\n${section}${ran.length ? `\n\n### Hand-off workflows\n\n${describeResults(ran)}` : ''}`,
-    );
+    if (c.prBody) await writePr(c, { ran });
+    else {
+      // An older answer, with no notes for the description: the Builder's own body, `Closes #<n>` added when it left
+      // it out (without it, merging leaves the issue open), then the Evidence section.
+      const body = withCloses(
+        (await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body')).replace(/\n## Evidence[\s\S]*$/, ''),
+        c.number,
+      );
+      // The publishers factory.json `evidence.publish` names (src/publish.ts): the board page, the PR's score summary.
+      const section = evidenceSection(
+        readEvidence(c.number) as Evidence | null,
+        c.evidence || '',
+        publishersOf(cfg.evidence?.publish),
+        `\`/evidence?n=${c.number}\``,
+        c.evidenceUrl,
+        c.evidenceReport,
+      );
+      await gh(
+        'pr',
+        'edit',
+        pr,
+        ...repo,
+        '--body',
+        `${body}\n\n${section}${ran.length ? `\n\n### Hand-off workflows\n\n${describeResults(ran)}` : ''}`,
+      );
+    }
     await gh('pr', 'ready', pr, ...repo);
     if (start === 'dispatch') await dispatchCi(c);
     await commentOnce(
