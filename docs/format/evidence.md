@@ -37,7 +37,8 @@ Evidence is JSON. Top level:
 | `ran` | yes | array of strings | what the run used, a few words each (`npm test`, `390×844 and 1440×900`) |
 | `found` | yes | array of strings | what the run turned up beyond the cases; empty if nothing |
 | `excerpts` | yes | array of excerpts | the places that decide the outcomes: `{ file, why, snippet, cases }`, three to five. `file` is `path:line` or `path:first-last` (the report numbers the lines from there); `cases` names the cases it decides, and the report shows it once, with the first of them |
-| `diagrams` | no | array of diagrams | below: how the change works, in the shape that fits its architecture; none when it has no meaningful flow |
+| `diagrams` | no | array of diagrams | below: how the change works, in the shape that fits its architecture. The default for a change across components, routes, services or stores |
+| `noDiagram` | no | string, 1 to 200 characters | why there is no diagram, in one line. Given when `diagrams` is absent; the report shows it as "No diagram: …" under How it works. A change across several top-level areas (`apps/web` and `apps/api`, `infra`) with neither gets the `found` line "No diagram for a change across several areas" (a warning, never a failure) |
 | `openFindings` | no | array of `{ text, where, cases }` | review findings still open. A case they name cannot pass: the record makes it `partial`, with the finding as its gap |
 
 A case:
@@ -67,7 +68,9 @@ Pictures from an earlier round stay in the folder and show apart, under "Other s
 ## Diagrams
 
 Each diagram has `kind`, `title`, the `cases` it explains and an optional `caption`. Pick the kind that fits the
-architecture of the change; a change with no meaningful flow has none. Every box can carry `ref` (`path:line`) and a
+architecture of the change (backend, auth and data flows usually want `sequence` or `layers`). A diagram is the
+default for a change that touches more than one component, route, service, store or process boundary; only a copy
+change, a style fix, a pure rename or a refactor with no behaviour change may skip it, and then `noDiagram` says why. Every box can carry `ref` (`path:line`) and a
 `tone` (`main`, `ok`, `bad`, `muted`, `gap`); ids join arrows to boxes, and a diagram whose ids do not join is left
 out with a `found` line. The renderers draw SVG with classes only, so the page's light and dark colours apply.
 

@@ -244,6 +244,8 @@ export const ANSWER = {
     },
     // The diagrams that explain the change (EVD-06): the kind that fits its architecture, or none.
     diagrams: { type: 'array', items: DIAGRAM },
+    // Why a change that crosses components has no diagram: one line, at most 200 characters.
+    noDiagram: { type: 'string' },
     // Review findings still open: a case they name cannot pass (it shows as partial).
     openFindings: {
       type: 'array',

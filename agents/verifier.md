@@ -18,7 +18,8 @@ Run the `factory:verify` skill on the spec. A message that says `Job: journey` i
 
 - `status`: `pass` when no case failed (`partial` and `for-you` cases do not fail the run), otherwise `fail`
 - `cases`: every case as the skill records it, with `group`, `learn` and `tests`
-- `diagrams`: one or two that show how the change works, in the kind that fits it, or none
+- `diagrams`: one or two that show how the change works, in the kind that fits it (backend, auth and data flows usually want `sequence` or `layers`). The default for any change across components, routes, services, stores or process boundaries; only a copy change, a style fix, a pure rename or a refactor with no behaviour change may skip it
+- `noDiagram`: when you give no diagram, one line saying why (at most 200 characters)
 - `openFindings`: the review findings still open, with the cases they touch
 - `found`: what the run turned up beyond the cases
 - `items`: the failing cases (a journey run leaves it empty: the factory asks the owner about each failing case), each starting `build:` (the builder can fix it: wrong behaviour, a missing or weak test) or `plan:` (the matrix is incomplete, or a case needs the owner)

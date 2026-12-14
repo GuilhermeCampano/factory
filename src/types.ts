@@ -336,6 +336,8 @@ export interface Answer {
   excerpts?: unknown[];
   /** The Verifier's diagrams (EVD-06) and the review findings still open, which stop the cases they name passing. */
   diagrams?: unknown[];
+  /** Why there is no diagram (one line); the Verifier gives it when it skips one. */
+  noDiagram?: string;
   openFindings?: { text: string; where?: string; cases?: string[] }[];
   /** The Reviewer's lenses (`solo`, or their names) and its findings, sorted into buckets. */
   reviewers?: string[];

@@ -113,7 +113,12 @@ record's life (New, Studying, Mastered), `tree` for a hierarchy (routes, compone
 these draws: write plain SVG coloured with `currentColor` or `var(--ink)`; scripts, handlers, `style`, links and
 anything external are removed. `text` (ASCII) is the last resort. Give every box the `ref` (`path:line`) it rests on
 and name the `cases` it explains. Mark what this run did not capture (a `span` over those messages, a `gap` tone).
-One or two diagrams are enough; a change with no meaningful flow (a copy change, a style fix) has none.
+Backend, auth and data flows usually want `sequence` or `layers`. One or two diagrams are enough.
+
+A diagram is the default, not an extra. Draw one for any change that touches more than one component, route, service,
+store or process boundary: APIs, auth, data writes, sync, background jobs, multi-step UI flows. Only a copy change, a
+style fix, a pure rename or a refactor with no behaviour change may skip it, and then give `noDiagram`, one line (at
+most 200 characters) saying why. A run with neither, on a change across several areas, gets a warning on the report.
 
 ```json
 { "kind": "sequence", "title": "One signed-in save", "cases": ["W2"],

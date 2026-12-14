@@ -852,7 +852,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (!r) return;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
-    const proof = evidenceRecord(c, r, specPath(c));
+    const proof = evidenceRecord(c, r, specPath(c), new Date(), await changedFiles(c));
     fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(proof, null, 2));
     writeStaticPage(c, proof);
     await publishReport(c, proof);
