@@ -9,6 +9,7 @@ import type { HookCallbackMatcher, HookEvent } from '@anthropic-ai/claude-agent-
 import type { Card } from './types.js';
 import { DATA, cfg, sh } from './config.js';
 import { hookScript } from './hookscript.js';
+import { refuseBash } from './bashguard.js';
 
 /** Variables every agent gets when the factory has them: the shell, locale, proxies, and the Claude Code and gh logins. */
 const BASE = [
@@ -47,20 +48,8 @@ export function agentEnv(name: string, extra: Record<string, string> = {}): Reco
   return { ...env, ...extra, FACTORY_AGENT: name };
 }
 
-// Commands a read-only agent may not run: anything that writes git history or a remote, or changes the PR or issue.
-const WRITES = [
-  /\bgit\s+(?:-C\s+\S+\s+)?(?:commit|push|merge|rebase|reset|revert|cherry-pick|am|apply|stash|tag|branch\s+-[dDmM]|checkout\s+-[bB]|switch\s+-[cC]|restore|rm|mv|add|worktree)\b/,
-  // A comment on the PR is the Reviewer's walkthrough; everything else that changes the PR or the issue is refused.
-  /\bgh\s+(?:pr\s+(?:merge|edit|ready|close|reopen|create)|issue\s+(?:edit|close|reopen|comment|create|delete)|repo\s+(?:edit|delete)|release\s+create)\b/,
-  /\bgh\s+pr\s+review\b(?=.*--(?:approve|request-changes))/,
-  /\bgh\s+api\b(?=.*(?:-X|--method)\s*(?:POST|PUT|PATCH|DELETE))/i,
-];
-/** Why a read-only agent may not run `command`, or null when it may. */
-export function refuseBash(command: string): string | null {
-  return WRITES.some((r) => r.test(command))
-    ? 'Refused: this agent is read-only. It may not change the code, git history, the PR or the issue.'
-    : null;
-}
+// The Bash guard itself lives in src/bashguard.ts, with no config behind it, so it is testable anywhere.
+export { refuseBash };
 
 /** The SDK hooks a read-only agent runs with: every Bash command is checked before it runs. */
 export function readOnlyHooks(): Partial<Record<HookEvent, HookCallbackMatcher[]>> {

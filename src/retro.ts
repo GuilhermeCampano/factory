@@ -1,6 +1,7 @@
 // What a retro reads (`factory retro <slug>`), and the action items every retro left (`factory actions`). The retro
 // skill writes `docs/epics/<slug>/retro.md` from this digest: every number in it has a file behind it. Pure over the
 // checkout it is given (no config, no GitHub), so the skill, CI and the tests share it.
+import { scoreOf } from './evidence.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sectionsOf, tableOf } from './epicdoc.js';
@@ -73,8 +74,9 @@ export function retroInputs(root: string, slug: string): RetroInputs | null {
     try {
       const ev = JSON.parse(read(path.join(root, evFile)) || 'null') as { cases?: { result?: string }[] } | null;
       if (ev?.cases) {
-        const n = (k: string) => ev.cases?.filter((x) => x.result === k).length ?? 0;
-        evidence = { file: evFile, passed: n('pass'), failed: n('fail'), manual: n('manual') };
+        const sc = scoreOf(ev.cases);
+        // Partial cases count with the failures here: their proof has a gap.
+        evidence = { file: evFile, passed: sc.pass, failed: sc.fail + sc.partial, manual: sc.forYou };
       }
     } catch {
       evidence = null;

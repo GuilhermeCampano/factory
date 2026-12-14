@@ -1,12 +1,11 @@
 // Evidence publishers (EVD-01, src/publish.ts): evidence.json rendered to one static page, the board by default, and
-// a case table with no images in the PR when factory.json asks for `pr`.
+// a short summary, never a case table, in the PR when factory.json asks for `pr`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
-import { caseTable, evidenceSection, HIGHLIGHTER, publishersOf, staticPage } from '../dist/publish.js';
+import { caseSummary, evidenceSection, publishersOf, staticPage } from '../dist/publish.js';
 import { factory } from './fakes/factory.mjs';
 
 const record = {
@@ -35,61 +34,113 @@ test('publishers: the board by default; unknown names are dropped', () => {
   assert.deepEqual(publishersOf(['slack']), ['board']);
 });
 
-test('the PR table: one row per case, pipes escaped, long text cut, screenshots counted not shown', () => {
-  const t = caseTable(record);
-  const rows = t.split('\n');
-  assert.equal(rows[0], '**1 / 2 passed**');
-  assert.equal(rows.length, 4 + 3);
-  assert.match(t, /\| H1 \| happy \| sorted A \\\| Z \| e2e \| ✅ pass \| ok \(2 screenshots\) \|/);
-  assert.match(t, /\| F1 \| bad \| x{159}… \| unit \| ❌ fail \| threw \|/);
-  assert.match(t, /👀 for you/);
-  assert.doesNotMatch(t, /!\[|<img|\.png\)/, 'no images in the PR');
-  assert.match(caseTable({ number: 1 }), /No cases were recorded/);
+test('the PR summary: the score and the cases left for the owner, no per-case table', () => {
+  const t = caseSummary(record);
+  // Counted from the cases: the record's own `score` string is not trusted.
+  assert.match(t, /^\*\*1 pass · 0 partial · 1 for you · 1 fail of 3\*\*/);
+  assert.match(t, /For you to check by hand: A1\./);
+  assert.match(t, /Failing: F1\./);
+  assert.doesNotMatch(t, /\||sorted A|\.png/, 'no row, no case text, no images');
+  assert.match(caseSummary({ number: 1 }), /no cases were recorded/);
 });
 
-test('the Evidence section follows the publishers', () => {
+test('the Evidence section follows the publishers, and drops a table the Verifier wrote', () => {
   const both = evidenceSection(record, 'H1 passed.', ['board', 'pr'], '`/evidence?n=3`');
   assert.match(
     both,
-    /^## Evidence\n\nH1 passed\.\n\n\*\*1 \/ 2 passed\*\*[\s\S]*\n\nScreenshots and every case's proof: the evidence page on the factory board \(`\/evidence\?n=3`\)\.$/,
+    /^## Evidence\n\nH1 passed\.\n\n\*\*1 pass · 0 partial · 1 for you · 1 fail of 3\*\*[\s\S]*\n\nScreenshots and every case's proof: the evidence page on the factory board \(`\/evidence\?n=3`\)\.$/,
   );
   assert.doesNotMatch(evidenceSection(record, 'x', ['board'], 'l'), /\| Case \|/);
   assert.doesNotMatch(evidenceSection(record, 'x', ['pr'], 'l'), /factory board/);
+  const table = '2 / 2 passed.\n\n| id | case |\n|---|---|\n| H1 | sorted |\n\nOne thing found.';
+  const s = evidenceSection(record, table, ['s3', 'pr'], 'l', undefined, 'https://x/p/3/R/');
+  assert.doesNotMatch(s, /\| H1 \||\|---\|/);
+  assert.match(s, /2 \/ 2 passed\.\n\nOne thing found\./);
+  assert.match(s, /Evidence report:\*\* https:\/\/x\/p\/3\/R\//);
 });
 
-test('the static page carries its record and screenshots, and nothing in them can end the script', () => {
+test('the static page is the rendered report: its record escaped, its screenshots inline, nothing from the board', () => {
   const template = fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8');
-  const evil = { ...record, title: '</script><script>alert(1)</script>' };
+  const evil = {
+    ...record,
+    title: '</script><script>alert(1)</script>',
+    cases: [
+      ...record.cases,
+      {
+        id: 'H2',
+        kind: 'happy',
+        text: '<img src=x onerror=alert(1)>',
+        check: 'unit',
+        result: 'pass',
+        proof: 'the `<b>` tag',
+        code: { file: 'src/a.ts:12', snippet: "if (x) return '<b>';" },
+        dom: '- button "Save" <script>',
+      },
+    ],
+  };
   const html = staticPage(template, evil, { 'a.png': 'data:image/png;base64,AAAA' });
-  // The data script added; the highlighter's tag dropped, since none was given.
-  assert.equal(html.match(/<\/script>/g).length, template.match(/<\/script>/g).length, 'one script swapped');
-  assert.doesNotMatch(html, /\/vendor\/fonts\.css|rel="icon"|\/vendor\/highlight/, 'nothing from the board');
-  const data = /<script>(window\.__EVIDENCE__[^\n]*?)<\/script>/.exec(html)[1];
-  const ctx = { window: {} };
-  vm.runInNewContext(data, ctx);
-  assert.equal(ctx.window.__EVIDENCE__.title, evil.title);
-  assert.equal(ctx.window.__SHOTS__['a.png'], 'data:image/png;base64,AAAA');
-  assert.throws(() => staticPage('<html></html>', {}, {}), /no script/);
+  assert.doesNotMatch(html, /<script>alert|<img src=x/, 'record text is escaped');
+  assert.match(html, /&lt;\/script&gt;&lt;script&gt;alert\(1\)/);
+  assert.match(html, /<img src="data:image\/png;base64,AAAA" alt="H1: sorted A \| Z \(a\.png\)"/);
+  assert.doesNotMatch(html, /\/vendor\/|rel="icon"|__EVIDENCE__/, 'nothing from the board, no data script');
+  assert.equal(html.match(/<script>/g).length, 1, 'only the page’s own small script');
+  // A case's code shows coloured, numbered from its line, and its screen snapshot beside it.
+  assert.match(html, /<span class="l" data-n="12"><span class="hljs-keyword">if<\/span>/);
+  assert.match(html, /The screen, as the browser exposes it[\s\S]*- button &quot;Save&quot; &lt;script&gt;/);
+  assert.throws(() => staticPage('<html></html>', {}, {}), /report/);
 });
 
-test('the static page carries the code highlighter inline, so its code is coloured offline', () => {
-  const template = fs.readFileSync(new URL('../public/evidence.html', import.meta.url), 'utf8');
-  assert.match(template, /<script src="\/vendor\/highlight\.min\.js"><\/script>/, 'the board serves it');
-  const lib = fs.readFileSync(HIGHLIGHTER, 'utf8');
-  const html = staticPage(template, record, {}, lib);
-  assert.doesNotMatch(html, /\/vendor\/highlight/);
-  assert.ok(html.includes(lib.slice(0, 200)), 'the library is in the page, `$` patterns and all');
-  // A library holding `</script` cannot end its own tag early.
-  const sneaky = staticPage(template, record, {}, 'var s = "</script><b>";');
-  assert.match(sneaky, /<script>var s = "<\\\/script><b>";<\/script>/);
-  // highlight.js loads where the page runs it: the browser build sets `hljs` and knows the languages LANGS names.
-  const ctx = {};
-  vm.runInNewContext(lib, ctx);
-  for (const lang of ['typescript', 'javascript', 'python', 'json', 'yaml', 'bash', 'sql', 'xml'])
-    assert.ok(ctx.hljs.getLanguage(lang), lang);
+test('the report: an honest score bar, cases grouped and open, partial cases name their gap', async () => {
+  const { renderReport } = await import('../dist/report.js');
+  const html = renderReport(
+    {
+      number: 5,
+      title: 'Edit',
+      cases: [
+        {
+          id: 'H1',
+          kind: 'happy',
+          text: 'opens',
+          result: 'pass',
+          proof: 'ok',
+          group: 'Opens the editor',
+          learn: 'autoFocus.',
+        },
+        { id: 'W2', kind: 'edge', text: 'recovers', result: 'partial', gap: 'no failing PATCH test', group: 'Saves' },
+        { id: 'H8', kind: 'edge', text: 'looks right', result: 'manual', proof: 'compare', group: 'Opens the editor' },
+        {
+          id: 'W3',
+          kind: 'edge',
+          text: 'sends',
+          result: 'pass',
+          proof: 'shape',
+          wire: 'PATCH /v1/x\nIf-Match: "2"\n\n200 {"id":"a"}',
+          wireFrom: 'openapi.json',
+          group: 'Saves',
+        },
+      ],
+      excerpts: [{ file: 'src/e.ts:10-12', why: 'decides H1 and W2', snippet: 'a\nb\nc', cases: ['H1', 'W2'] }],
+    },
+    { shot: (f) => f },
+  );
+  assert.match(html, /<strong>2<\/strong> pass[\s\S]*<strong>1<\/strong> partial[\s\S]*<strong>1<\/strong> for you/);
+  assert.doesNotMatch(html, /data-f="fail"/, 'no empty segment');
+  assert.match(html, /2 pass · 1 partial · 1 for you · 0 fail, of 4/);
+  // Grouped in the order the groups first appear, each card open.
+  assert.match(
+    html,
+    /Opens the editor <span class="n">2<\/span>[\s\S]*id="case-H1"[\s\S]*id="case-H8"[\s\S]*Saves <span/,
+  );
+  assert.equal(html.match(/<details open>/g).length, 4);
+  assert.match(html, /<p class="gap"><strong>Gap:<\/strong> no failing PATCH test<\/p>/);
+  assert.match(html, /Shape from openapi\.json, not captured by this run/);
+  assert.match(html, /<span class="hljs-keyword">PATCH<\/span>/);
+  // The excerpt shows once, with H1; W2 points to it.
+  assert.equal(html.match(/data-n="10"/g).length, 1);
+  assert.match(html, /id="case-W2"[\s\S]*Decided by the code shown with <a href="#case-H1">H1<\/a>/);
 });
 
-test('a verified card has a static page, and with `pr` the PR gets the case table', async (t) => {
+test('a verified card has a static page, and with `pr` the PR gets the score summary', async (t) => {
   const pass = {
     status: 'pass',
     summary: 'Passed.',
@@ -109,10 +160,14 @@ test('a verified card has a static page, and with `pr` the PR gets the case tabl
   await f.run();
   await f.until('merge');
   const page = fs.readFileSync(path.join(f.proj, '.factory', 'evidence', '1', 'index.html'), 'utf8');
-  assert.match(page, /window\.__EVIDENCE__ = \{"format":"factory\/evidence@1","number":1/);
+  assert.match(page, /<h1>#1 [^<]*<\/h1>/);
+  assert.match(page, /id="case-H1"/);
   const body = f.ghState().prs['7'].body;
-  assert.match(body, /## Evidence\n\nH1 passed\.\n\n\*\*1 \/ 1 passed\*\*\n\n\| Case \|/);
-  assert.match(body, /\| H1 \| happy \| sorted \| unit \| ✅ pass \| test H1 \|/);
+  assert.match(
+    body,
+    /## Evidence\n\nH1 passed\.\n\n\*\*1 pass · 0 partial · 0 for you · 0 fail of 1\*\*\n\nScreenshots/,
+  );
+  assert.doesNotMatch(body, /\| Case \|/);
   assert.match(body, /evidence page on the factory board/);
 });
 
@@ -231,7 +286,7 @@ test('s3: a run is named from the record’s time; keys, links and the pointer p
 
 test('s3: the Evidence section links the report, or says it could not be uploaded', () => {
   const linked = evidenceSection(record, 'H1 passed.', ['s3', 'pr'], 'l', undefined, 'https://x/p/3/R/');
-  assert.match(linked, /^## Evidence\n\nH1 passed\.\n\n\*\*Evidence report:\*\* https:\/\/x\/p\/3\/R\/\n\n\*\*1 \/ 2/);
+  assert.match(linked, /^## Evidence\n\nH1 passed\.\n\n\*\*Evidence report:\*\* https:\/\/x\/p\/3\/R\/\n\n\*\*1 pass/);
   assert.match(evidenceSection(record, 'x', ['s3'], 'l'), /could not be uploaded/);
   assert.doesNotMatch(evidenceSection(record, 'x', ['pr'], 'l', undefined, 'https://x/'), /Evidence report/);
 });
@@ -296,7 +351,7 @@ test('s3: a verified card uploads its page, record and screenshots, and the PR l
     [pic, 'evidence.json', 'index.html'].sort(),
   );
   const page = fs.readFileSync(path.join(bucket, 'ev-bucket', 'app', '1', run, 'index.html'), 'utf8');
-  assert.match(page, /window\.__EVIDENCE__ = \{"format":"factory\/evidence@1","number":1/);
+  assert.match(page, /id="case-H1"/);
   assert.match(
     fs.readFileSync(path.join(bucket, 'ev-bucket', 'app', '1', 'index.html'), 'utf8'),
     new RegExp(`url=\\./${run}/`),

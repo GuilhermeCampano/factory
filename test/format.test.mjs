@@ -205,7 +205,9 @@ test('the evidence the factory writes passes the evidence schema, and a bad case
     excerpts: [{ file: 'src/a.ts', why: 'H1', snippet: 'pay()' }],
   };
   const e = evidenceRecord(card, answer, 'docs/specs/issue-21-x.md', new Date('2026-12-09T10:00:00Z'));
-  assert.equal(e.score, '1 / 1 passed');
+  // Counted from the cases; the owner's case is `for-you` (it was written `manual`).
+  assert.deepEqual(e.score, { pass: 1, partial: 0, forYou: 1, fail: 0, total: 2 });
+  assert.equal(e.cases[1].result, 'for-you');
   const text = JSON.stringify(e, null, 2);
   assert.deepEqual(problems(text, { json: true }), []);
 

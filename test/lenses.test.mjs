@@ -18,6 +18,9 @@ test('every shipped lens has its reviewer file, and the skill names it', () => {
     assert.ok(skill.includes(`\`${l.file}\``), `the skill names ${l.file}`);
   }
   assert.match(skill, /## 6\. The walkthrough for the owner/);
+  assert.match(skill, /<!-- factory:walkthrough -->/, 'one walkthrough per PR, found by its marker');
+  assert.match(skill, /edit it in place/);
+  assert.match(skill, /Mermaid/);
   for (const part of [
     'What it is for',
     'Walk through it',

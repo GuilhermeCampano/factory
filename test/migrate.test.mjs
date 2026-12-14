@@ -100,7 +100,7 @@ test('an old spec becomes v1: impact from its Impact line, issue from its title,
 test('old evidence becomes v1: format and score added, excerpts renamed, missing checks marked manual', () => {
   const e = JSON.parse(migrateEvidence(oldEvidence));
   assert.equal(e.format, 'factory/evidence@1');
-  assert.equal(e.score, '1 / 1 passed');
+  assert.deepEqual(e.score, { pass: 1, partial: 0, forYou: 1, fail: 0, total: 2 });
   assert.deepEqual(e.excerpts, [{ file: 'src/settings.ts', why: 'H1', snippet: 'merge()' }]);
   assert.ok(!('code' in e));
   assert.deepEqual(e.cases[1], {

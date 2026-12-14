@@ -81,8 +81,40 @@
       "minLength": 1
     },
     "score": {
-      "type": "string",
-      "pattern": "^\\d+ / \\d+ passed$"
+      "description": "counted from the cases when the record is written (never typed); a record from before EVD-06 has the older string",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^\\d+ / \\d+ passed$"
+        },
+        {
+          "type": "object",
+          "required": ["pass", "partial", "forYou", "fail", "total"],
+          "additionalProperties": false,
+          "properties": {
+            "pass": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "partial": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "forYou": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fail": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
     },
     "cases": {
       "type": "array",
@@ -110,6 +142,37 @@
       "items": {
         "$ref": "#/$defs/excerpt"
       }
+    },
+    "diagrams": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagram"
+      },
+      "description": "the diagrams that explain the change (EVD-06); none when it has no meaningful flow"
+    },
+    "openFindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "where": {
+            "type": "string"
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "description": "review findings still open; a case they name is partial, not pass"
     }
   },
   "$defs": {
@@ -133,7 +196,8 @@
           "enum": ["unit", "component", "api", "e2e", "screenshot", "a11y", "manual"]
         },
         "result": {
-          "enum": ["pass", "fail", "manual"]
+          "enum": ["pass", "partial", "for-you", "fail", "manual"],
+          "description": "manual is the older word for for-you"
         },
         "proof": {
           "type": "string",
@@ -150,9 +214,105 @@
           "type": "string"
         },
         "data": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": ["before", "after"],
+              "additionalProperties": false,
+              "properties": {
+                "before": {
+                  "type": "string"
+                },
+                "after": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "gap": {
+          "type": "string",
+          "minLength": 1,
+          "description": "a partial case: the missing test or proof"
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "learn": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "wireFrom": {
+          "type": "string",
+          "minLength": 1,
+          "description": "set when wire was not captured in this run: where its shape comes from"
+        },
+        "code": {
+          "type": "object",
+          "required": ["file", "snippet"],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "why": {
+              "type": "string"
+            },
+            "snippet": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "dom": {
           "type": "string"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "partial"
+              }
+            },
+            "required": ["result"]
+          },
+          "then": {
+            "required": ["gap"]
+          }
+        }
+      ]
     },
     "excerpt": {
       "type": "object",
@@ -169,8 +329,295 @@
         "snippet": {
           "type": "string",
           "minLength": 1
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "the cases it decides: shown once, with the first"
         }
       }
+    },
+    "node": {
+      "type": "object",
+      "required": ["label"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": ["main", "ok", "bad", "muted", "gap"]
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": ["main", "ok", "bad", "muted", "gap"]
+        }
+      }
+    },
+    "treeNode": {
+      "type": "object",
+      "required": ["label"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": ["main", "ok", "bad", "muted", "gap"]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/treeNode"
+          }
+        }
+      }
+    },
+    "diagram": {
+      "type": "object",
+      "required": ["kind", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["flow", "sequence", "layers", "state", "tree", "svg", "text"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "caption": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "spans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "nodes"],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/node"
+                }
+              }
+            }
+          }
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "initial": {
+          "type": "string"
+        },
+        "root": {
+          "$ref": "#/$defs/treeNode"
+        },
+        "svg": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "flow"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["nodes"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sequence"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["lanes", "messages"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "layers"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["layers"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "state"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["states"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tree"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["root"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "svg"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["svg"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "text"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["text"]
+          }
+        }
+      ]
     }
   },
   "allOf": [

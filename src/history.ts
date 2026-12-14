@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, sh } from './config.js';
 import { evidenceDir } from './crew.js';
+import { passedLine, scoreOf } from './evidence.js';
 import { readFrontmatter, setFields } from './format.js';
 import { setPush } from './limits.js';
 import { appendRound, putSection, readSpecLog, renderRunResult, type Finding } from './speclog.js';
@@ -166,8 +167,10 @@ export async function recordRunResult(c: Card): Promise<void> {
   const file = path.join(evidenceDir(c.number), 'evidence.json');
   let score = '0 / 0 passed';
   try {
-    const e = JSON.parse(fs.readFileSync(file, 'utf8')) as { score?: unknown };
-    if (typeof e.score === 'string') score = e.score;
+    const e = JSON.parse(fs.readFileSync(file, 'utf8')) as { score?: unknown; cases?: unknown };
+    // Counted from the cases: an older record's string score is only a fallback.
+    if (Array.isArray(e.cases)) score = passedLine(scoreOf(e.cases as { result?: unknown }[]));
+    else if (typeof e.score === 'string') score = e.score;
   } catch {
     // no evidence: the score says nothing was proved
   }

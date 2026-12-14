@@ -108,14 +108,21 @@ One exception: a QA matrix row whose check is `unit` or `component` and that no 
 ## 5. Post
 
 - Post each nit as its own PR comment starting with `Factory · review nit ·`: `gh pr comment <pr> --body …`.
-- If there are no blockers, post the walkthrough (below) as one PR comment.
+- If there are no blockers, post the walkthrough (below): one comment per PR, edited in place on later rounds.
 - If every reviewer came back with nothing real, the walkthrough still runs: say so in one line at its top, naming any reviewer that failed.
 
 ## 6. The walkthrough for the owner
 
-One PR comment starting with `Factory · walkthrough for the owner`. It takes the owner from what the change is for into the details, so they can review it in a few minutes. Keep each part short; leave out a part with nothing in it, except "How to test it by hand".
+**One walkthrough comment per PR, never two.** It starts with `Factory · walkthrough for the owner`, carries the hidden marker `<!-- factory:walkthrough -->` on its last line and a line `Round N` (the review round) under the heading. Find an earlier one first, and edit it in place; post a new comment only when there is none:
 
-1. **What it is for.** Two or three sentences from the spec's Why and What changes: the problem, for whom, and the approach. Then the size: files and lines changed outside tests, and the review rounds so far.
+```sh
+gh api repos/{owner}/{repo}/issues/<pr>/comments --jq '.[] | select(.body | contains("<!-- factory:walkthrough -->") or startswith("Factory · walkthrough for the owner")) | .id'
+gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@"$D/walkthrough.md"
+```
+
+Write the whole text again each round, so it describes the PR as it is now; do not append. Say "say it once, then trust the learner": short, plain sentences, nothing the diff already shows. It takes the owner from what the change is for into the details, so they can review it in a few minutes. Keep each part short; leave out a part with nothing in it, except "How to test it by hand".
+
+1. **What it is for.** Two or three plain sentences from the spec's Why and What changes: what the change does and why, for whom. Then the size: files and lines changed outside tests. Then one Mermaid diagram (a fenced ```` ```mermaid ```` block, which GitHub draws) of the flow the change adds or alters: a `flowchart` or `sequenceDiagram` of five to ten nodes, such as the learner's action, the component or route that handles it, the store or API it calls and the outcomes (success, each refusal). Name real things (a route, a function, a screen), not layers. Keep it self-contained: it must read without the repo open, and labels in quotes so punctuation cannot break it.
 2. **Walk through it.** The change as two to five concerns (a concern is one thing the change does, which may span files), in the order that makes it easiest to understand: what everything else builds on first. For each: a heading, a sentence on what it does and why, and the `file:line` places to read, with what to notice at each.
 3. **Look closely here.** The two to five spots where being wrong costs the most, highest cost first, each tagged `[auth]`, `[public API]`, `[schema]`, `[billing]`, `[infra]`, `[security]`, `[config]` or a tag of your own (`[concurrency]`, `[privacy]`): `file:line`, what could go wrong, and what to check. If there are none, say "No high-risk spots: the diff speaks for itself."
 4. **How to test it by hand.** Two to five things the owner can see with their own eyes that tests don't show: what to do (the command, the screen and the click, the request), what to expect, and why it matters if that isn't obvious. Don't repeat CI. If the change has nothing a person can observe, say so. Link the evidence page from the message: the Verifier's proof of every case lands there.
