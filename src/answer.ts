@@ -162,6 +162,49 @@ export function diagramProblems(d: unknown, at = 'diagram'): string[] {
   return [...new Set(p)];
 }
 
+// The Builder's notes for the PR description (src/prbody.ts `PrBodyNotes`, docs/format/pr-body.md).
+export const PR_BODY = {
+  type: 'object',
+  required: ['does'],
+  properties: {
+    does: { type: 'string' },
+    major: { type: 'array', items: { type: 'string' } },
+    minor: { type: 'array', items: { type: 'string' } },
+    risk: {
+      type: 'object',
+      properties: {
+        touches: { type: 'array', items: { type: 'string' } },
+        harm: { type: 'string' },
+        rollout: { type: 'string' },
+        rollback: { type: 'string' },
+      },
+    },
+    verified: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['command', 'result'],
+        properties: { command: { type: 'string' }, result: { type: 'string' } },
+      },
+    },
+    decision: { type: 'string' },
+    outOfScope: { type: 'array', items: { type: 'string' } },
+    lookClosely: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['where', 'why'],
+        properties: { where: { type: 'string' }, why: { type: 'string' } },
+      },
+    },
+    beforeAfter: { type: 'string' },
+    tryByHand: { type: 'array', items: { type: 'string' } },
+    config: { type: 'array', items: { type: 'string' } },
+    leftForLater: { type: 'array', items: { type: 'string' } },
+    size: { type: 'string' },
+  },
+};
+
 // The shape of the answer every agent ends a stage with, as the JSON schema the SDK enforces.
 export const ANSWER = {
   type: 'object',
@@ -328,6 +371,8 @@ export const ANSWER = {
         properties: { rule: { type: 'string' }, how: { type: 'string' } },
       },
     },
+    // The Builder: what only it knows about the PR description (docs/format/pr-body.md); the factory writes the rest.
+    prBody: PR_BODY,
     // The Builder's fix: the items it chose not to fix, by their id, with the reason.
     rejected: {
       type: 'array',

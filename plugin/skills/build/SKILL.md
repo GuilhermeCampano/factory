@@ -98,7 +98,7 @@ Report the lenses you ran in `reviewers` (`builder: edge cases`, `builder: verif
 Push the branch and open a draft PR with `gh pr create --draft`:
 
 - **Title:** a conventional title, for example `feat(<change>): …` or `fix(…)`.
-- **Body:** what changed, the small choices you made, each verify command with its result, what your own review patched, and `Closes #<n>`.
+- **Body:** write a short one with `Closes #<n>`; the factory rewrites the description in its layout ([pr-body.md](../../../docs/format/pr-body.md)) from your answer's `prBody`, so give it there what only you know: `does` (one plain sentence for someone who has not seen the issue), `major` and `minor` (one line each, with the file or area), `risk` (`touches`, `harm`, `rollout`, `rollback`), `verified` (each verify command with its result and counts), and, only when they apply, `decision` (why this approach, what you rejected), `outOfScope`, `lookClosely` (two or three `file:line` places and why), `beforeAfter`, `tryByHand`, `config` (a new env var, flag, table or schema change, with its default and the deploy order), `leftForLater` and `size` (for a diff over about 400 lines: was it sliced). Leave a field out rather than fill it with filler: an empty section is never written. Do not repeat what the factory computes: the checks table, the QA score and the evidence link.
 
 ## Fixing
 

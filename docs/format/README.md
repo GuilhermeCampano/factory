@@ -18,6 +18,7 @@ that every example below passes its schema.
 | Architecture | `architecture` | `architecture` in factory.json, default `docs/product/architecture.md` | idea's architecture step, in place | [architecture.md](architecture.md) |
 | Spec | `spec` | `docs/specs/issue-<n>-<slug>.md` | the Planner; the review and fix rounds add their logs | [spec.md](spec.md) |
 | Evidence | `evidence` | `.factory/evidence/<n>/evidence.json` | the Verifier, through the factory | [evidence.md](evidence.md) |
+| PR description | none (not a file) | the PR body on GitHub | the Builder's `prBody` answer, rendered by the factory | [pr-body.md](pr-body.md) |
 | Retro | `retro` | `docs/epics/<slug>/retro.md` | idea's retro step | [retro.md](retro.md) |
 | Deferred-work item | `deferred` | `docs/deferred/DW-<n>.md` | the factory, after a review round; at hand-off when taken in | [deferred.md](deferred.md) |
 

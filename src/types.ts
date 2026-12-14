@@ -8,6 +8,7 @@ import type { Deploy, DeployConfig } from './deploy.js';
 import type { Watch } from './watch.js';
 import type { LocalCi } from './localci.js';
 import type { LocalCiRun } from './localcirun.js';
+import type { PrBodyNotes } from './prbody.js';
 export interface LineStop {
   at: number;
   watchId: string;
@@ -276,6 +277,11 @@ export interface Card {
   evidence?: string;
   diff?: { added: number; removed: number; files: number };
   checks?: Check[];
+  /** The Builder's checked notes for the PR description, and the checks the body's table last showed (head and results). */
+  prBody?: PrBodyNotes;
+  /** How the Builder said the change follows each repo rule, kept to rewrite the PR description at hand-off. */
+  ruleNotes?: { rule: string; how: string }[];
+  checksShown?: string;
   ci?: 'failing' | 'passing' | 'pending';
   /** The PR conflicts with the base branch (GitHub's mergeable state). */
   conflicting?: boolean;
@@ -344,6 +350,8 @@ export interface Answer {
   findings?: { bucket: string; text: string; where?: string; settle?: string }[];
   /** The Builder: how the change follows each repo rule (factory.json `persistentFacts`). */
   rules?: { rule: string; how: string }[];
+  /** The Builder's notes for the PR description, as it gave them (src/prbody.ts `cleanPrBody` checks them). */
+  prBody?: unknown;
   /** The Builder's fix: the items it did not fix, by id, and why. */
   rejected?: { id: string; why: string }[];
   questions?: Question[];

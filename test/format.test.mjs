@@ -22,7 +22,7 @@ const headings = (md) =>
 test('the index lists every page, and every page it lists exists', () => {
   const linked = [...index.matchAll(/\]\(([a-z-]+\.md)\)/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(linked)].sort(), pages);
-  assert.equal(pages.length, 10);
+  assert.equal(pages.length, 11);
 });
 
 test('every page has its fields, its sections and a full example', () => {

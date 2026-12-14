@@ -1,7 +1,7 @@
 // The loop: the Inbox order, and the tick that reads GitHub, releases answered stops and starts cards.
 import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
-import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout } from './pipeline.js';
+import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout, refreshChecks } from './pipeline.js';
 import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from './cifix.js';
 import { needsRun } from './localci.js';
 import { queueLocalCi } from './localcirun.js';
@@ -215,6 +215,7 @@ export async function tick(): Promise<void> {
           })
         )
           queueLocalCi({ card: c.number, pr: c.pr ?? 0, sha: pr.head ?? '', branch: c.branch });
+        if (c.stage === 'merge' && pr.state === 'OPEN') await refreshChecks(c, pr);
         c.conflicting = pr.mergeable === 'CONFLICTING';
         // The phone hears "ready to merge" once CI is green on the handed-over PR, not at hand-off (sent once a round).
         if (c.stage === 'merge' && pr.state === 'OPEN' && mergeReady(c.ci, pr.mergeable))
