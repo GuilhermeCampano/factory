@@ -25,4 +25,4 @@ Before the factory drives a real product, it runs a whole epic on factory-playgr
 
 ## The flow in detail
 
-See the diagram in the [README](../README.md#how-it-works). A stop (◆ there) is a `Factory · needs you` comment on the issue, the `factory:needs-human` label, and a card on the board's **Your turn**. Answer it on the board, or by replying on GitHub (only people in `owners` can).
+See the diagram in the [README](../README.md#what-you-do-what-the-crew-does). A stop (◆ there) is a `Factory · needs you` comment on the issue, the `factory:needs-human` label, and a card on the board's **Your turn**. Answer it on the board, or by replying on GitHub (only people in `owners` can).
