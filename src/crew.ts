@@ -5,7 +5,7 @@ import type { EffortLevel, McpServerConfig } from '@anthropic-ai/claude-agent-sd
 import { CREW, type AgentDef, type AgentName, type Card } from './types.js';
 import { DATA, HERE, PLAYWRIGHT, cfg, readJson } from './config.js';
 import { broadcast } from './state.js';
-import { AWS_DOCS_ARGS, AWS_DOCS_ENV } from './awsdocs.js';
+import { awsDocsServer } from './awsdocs.js';
 import { DEFAULT_LIMIT, agentFree } from './concurrency.js';
 
 // ---------- the crew ----------
@@ -57,7 +57,7 @@ export const MCP: Record<string, (c: Card) => McpServerConfig> = {
     args: [PLAYWRIGHT, '--headless', '--isolated', '--output-dir', evidenceDir(c.number)],
   }),
   // AWS documentation and skills for the Planner and Reviewer: read-only, unsigned, no account (src/awsdocs.ts).
-  'aws-docs': () => ({ type: 'stdio', command: 'uvx', args: AWS_DOCS_ARGS, env: AWS_DOCS_ENV }),
+  'aws-docs': awsDocsServer,
 };
 export const evidenceDir = (n: number) => path.join(DATA, 'evidence', String(n));
 export const readEvidence = (n: number) =>

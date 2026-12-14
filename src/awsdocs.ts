@@ -29,3 +29,11 @@ export const AWS_DOCS_TOOLS = [
   'aws___get_regional_availability',
   'aws___get_tasks',
 ] as const;
+
+/** The `aws-docs` entry of the crew's MCP registry (src/crew.ts). */
+export const awsDocsServer = () => ({
+  type: 'stdio' as const,
+  command: 'uvx',
+  args: [...AWS_DOCS_ARGS],
+  env: { ...AWS_DOCS_ENV },
+});

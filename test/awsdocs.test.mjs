@@ -4,8 +4,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AWS_DOCS_ARGS, AWS_DOCS_ENV, AWS_DOCS_TOOLS, AWS_PROXY } from '../dist/awsdocs.js';
-import { list } from '../dist/crew.js';
+import { AWS_DOCS_ARGS, AWS_DOCS_ENV, AWS_DOCS_TOOLS, AWS_PROXY, awsDocsServer } from '../dist/awsdocs.js';
+
+// Same parsing as loadAgent in src/crew.ts (importing crew.js needs a GitHub repo).
+const list = (v) =>
+  (v || '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
 
 const root = path.join(import.meta.dirname, '..');
 const agent = (n) => fs.readFileSync(path.join(root, 'agents', `${n}.md`), 'utf8');
@@ -32,13 +38,13 @@ test('no credentials reach it, and none of its tools runs in an account', () => 
   assert.ok(AWS_DOCS_TOOLS.includes('aws___retrieve_skill') && AWS_DOCS_TOOLS.includes('aws___search_documentation'));
 });
 
-test('only the Planner and the Reviewer list aws-docs, and it is in the registry', async () => {
+test('only the Planner and the Reviewer list aws-docs, and it is in the registry', () => {
   assert.deepEqual(mcpOf('planner'), ['aws-docs']);
   assert.deepEqual(mcpOf('reviewer'), ['aws-docs']);
   assert.deepEqual(mcpOf('builder'), []);
   assert.deepEqual(mcpOf('verifier'), ['playwright']);
-  const { MCP } = await import('../dist/crew.js');
-  const cfg = MCP['aws-docs']({ number: 1 });
+  assert.match(fs.readFileSync(path.join(root, 'src/crew.ts'), 'utf8'), /'aws-docs': awsDocsServer/);
+  const cfg = awsDocsServer();
   assert.equal(cfg.type, 'stdio');
   assert.equal(cfg.command, 'uvx');
   assert.deepEqual(cfg.args, AWS_DOCS_ARGS);
