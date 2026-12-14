@@ -53,6 +53,7 @@ export interface ReportRecord {
   found?: string[];
   excerpts?: Excerpt[];
   diagrams?: Diagram[];
+  noDiagram?: string;
   openFindings?: { text?: string; where?: string; cases?: string[] }[];
   otherShots?: string[];
 }
@@ -222,7 +223,7 @@ ${cases.length ? `<div class="bar" role="group" aria-label="Show only the cases 
 <div class="tools"><span class="sub">${String(s.pass)} pass · ${String(s.partial)} partial · ${String(s.forYou)} for you · ${String(s.fail)} fail, of ${String(s.total)}. Press a result to show only those cases.</span>
 <button type="button" class="btn" id="clear" hidden>Show all</button><button type="button" class="btn main" id="fold" aria-pressed="false">Collapse all</button></div>
 </section>
-${diagrams ? `<section aria-labelledby="how"><h2 id="how">How it works</h2>${diagrams}</section>` : ''}
+${diagrams ? `<section aria-labelledby="how"><h2 id="how">How it works</h2>${diagrams}</section>` : e.noDiagram ? `<section aria-labelledby="how"><h2 id="how">How it works</h2><p class="sub">No diagram: ${esc(e.noDiagram)}</p></section>` : ''}
 <section aria-labelledby="cases" class="cases"><h2 id="cases">${grouped ? 'What the person does' : 'The cases'}</h2>
 ${cards}
 </section>

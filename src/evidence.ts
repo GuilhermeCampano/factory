@@ -71,12 +71,39 @@ export function settledCases(cases: CaseIn[], open: Finding[] = []): CaseIn[] {
   });
 }
 
-export function evidenceRecord(c: Card, r: Answer, spec: string, at = new Date()): Record<string, unknown> {
+const AREA_ROOTS = new Set(['apps', 'packages', 'services', 'libs']);
+
+/**
+ * The top-level areas a change touches: `apps/web` and `apps/api` are two, `infra` one. Markdown and files at the
+ * repo root (docs, config) are not an area, so a docs-only or copy-only change has one at most.
+ */
+export function areasOf(files: string[]): string[] {
+  const areas = new Set<string>();
+  for (const f of files) {
+    const [top = '', next = ''] = f.split('/');
+    if (!next || /\.md$/i.test(f)) continue;
+    areas.add(AREA_ROOTS.has(top) && f.split('/').length > 2 ? `${top}/${next}` : top);
+  }
+  return [...areas].sort();
+}
+
+/** The warning for a change across several areas with neither a diagram nor a reason for none; never a failure. */
+export const NO_DIAGRAM_WARNING = 'No diagram for a change across several areas';
+
+export function evidenceRecord(
+  c: Card,
+  r: Answer,
+  spec: string,
+  at = new Date(),
+  files?: string[],
+): Record<string, unknown> {
   const open = (r.openFindings ?? []) as Finding[];
   const cases = settledCases((r.cases ?? []) as CaseIn[], open);
   // A diagram that cannot be drawn is left out, and the run says why, rather than drawn wrong.
   const diagrams = (r.diagrams ?? []).filter((d) => !diagramProblems(d).length);
   const bad = (r.diagrams ?? []).flatMap((d, i) => diagramProblems(d, `diagram ${String(i + 1)}`));
+  const noDiagram = typeof r.noDiagram === 'string' ? r.noDiagram.trim().slice(0, 200) : '';
+  const warn = !diagrams.length && !noDiagram && areasOf(files ?? []).length > 1 ? [NO_DIAGRAM_WARNING] : [];
   return {
     format: 'factory/evidence@1',
     number: c.number,
@@ -91,9 +118,9 @@ export function evidenceRecord(c: Card, r: Answer, spec: string, at = new Date()
     score: scoreOf(cases),
     cases,
     ran: r.ran || [],
-    found: [...(r.found || []), ...bad.map((b) => `left out ${b}`)],
+    found: [...(r.found || []), ...bad.map((b) => `left out ${b}`), ...warn],
     excerpts: r.excerpts || [],
-    ...(diagrams.length ? { diagrams } : {}),
+    ...(diagrams.length ? { diagrams } : noDiagram ? { noDiagram } : {}),
     ...(open.length ? { openFindings: open } : {}),
   };
 }

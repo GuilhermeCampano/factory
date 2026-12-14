@@ -320,3 +320,48 @@ test('a screenshot this run took that no case names is asked about once, then fa
   assert.deepEqual(record.cases[0].shots, ['stray.png'], 'the third run named it');
   assert.equal(record.status, 'pass');
 });
+
+// ---------- a diagram by default (noDiagram, the warning) ----------
+const cardX = { number: 7, title: 'Sign-up marker', pr: 3, fixRounds: 0 };
+const answerX = (extra = {}) => ({
+  status: 'pass',
+  summary: 's',
+  cases: [{ id: 'H1', kind: 'happy', text: 't', check: 'unit', result: 'pass', proof: 'p' }],
+  ...extra,
+});
+const recordX = (extra, files) =>
+  evidenceRecord(cardX, answerX(extra), 'x.md', new Date('2026-12-14T10:00:00Z'), files);
+const WARNING = 'No diagram for a change across several areas';
+
+test('the schema accepts a noDiagram reason and rejects an empty or long one', () => {
+  const ok = recordX({ noDiagram: 'A copy change in one catalog.' });
+  assert.equal(ok.noDiagram, 'A copy change in one catalog.');
+  assert.deepEqual(checkText(JSON.stringify(ok, null, 2), { json: true }).problems, []);
+  const bad = (v) => checkText(JSON.stringify({ ...ok, noDiagram: v }, null, 2), { json: true }).problems;
+  assert.ok(bad('').length);
+  assert.ok(bad('x'.repeat(201)).length);
+  assert.ok(bad(3).length);
+});
+
+test('the report shows the noDiagram reason as one quiet line, and nothing when there is neither', async () => {
+  const { renderReport } = await import('../dist/report.js');
+  const opts = { shot: (f) => f };
+  const html = renderReport(recordX({ noDiagram: 'Copy only <b>' }), opts);
+  assert.match(html, /How it works<\/h2><p class="sub">No diagram: Copy only &lt;b&gt;<\/p>/);
+  assert.doesNotMatch(renderReport(recordX({}), opts), /How it works|No diagram/);
+  const withDiagram = renderReport(recordX({ diagrams: [DIAGRAMS.text], noDiagram: 'ignored' }), opts);
+  assert.doesNotMatch(withDiagram, /No diagram:/);
+});
+
+test('a change across several areas with no diagram and no reason gets a warning, never a failure', () => {
+  const multi = ['apps/api/src/a.py', 'apps/web/src/b.ts', 'infra/terraform/c.tf'];
+  const r = recordX({}, multi);
+  assert.deepEqual(r.found, [WARNING]);
+  assert.equal(r.status, 'pass');
+  assert.deepEqual(checkText(JSON.stringify(r, null, 2), { json: true }).problems, []);
+  assert.deepEqual(recordX({}, ['apps/web/src/i18n/en.ts', 'apps/web/src/i18n/vi.ts', 'README.md']).found, []);
+  assert.deepEqual(recordX({}, ['apps/api/a.py', 'docs/guide.md', 'package.json']).found, []);
+  assert.deepEqual(recordX({ noDiagram: 'A rename.' }, multi).found, []);
+  assert.deepEqual(recordX({ diagrams: [DIAGRAMS.text] }, multi).found, []);
+  assert.deepEqual(recordX({}).found, []);
+});

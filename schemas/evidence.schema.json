@@ -148,7 +148,13 @@
       "items": {
         "$ref": "#/$defs/diagram"
       },
-      "description": "the diagrams that explain the change (EVD-06); none when it has no meaningful flow"
+      "description": "the diagrams that explain the change (EVD-06); the default for a change across components, routes, services or stores"
+    },
+    "noDiagram": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "why the run drew no diagram, in one line; given when `diagrams` is absent"
     },
     "openFindings": {
       "type": "array",
