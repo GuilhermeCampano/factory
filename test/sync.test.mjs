@@ -74,6 +74,20 @@ test('"c" drops the story: the issue closes as not planned and the card pauses',
   assert.equal(c.waiting, null);
 });
 
+// Seen on saolora GLD-11: two stories landed together through the second one's PR, and the first PR was closed. None of
+// the three answers fit: "c" would close the issue as not planned, and the card held its slot in Merge.
+test('"d" says the work landed in another PR: the card is done and the issue is left alone', async (t) => {
+  const { f } = await closedPr(t);
+  assert.match(f.comments().at(-1), /d\) It landed in another PR: the card is done/);
+  await f.answer('d');
+  const c = await f.until('done');
+  assert.equal(c.waiting, null);
+  assert.equal(c.paused, false);
+  const i = f.ghState().issues[0];
+  assert.ok(!i.closed || i.closeReason !== 'not planned', 'not closed as not planned');
+  assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 1, 'nothing rebuilt');
+});
+
 // SYNC-02: a split story closes once its slices do, and its feature's journey runs on the slices.
 test('a split story closes once every slice is closed, and its feature journeys through the slices', async (t) => {
   const f = await factory(

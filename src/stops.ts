@@ -75,9 +75,11 @@ export async function answerStop(c: Card, text: string, { post = true } = {}) {
     void drive(c.number);
     return;
   }
-  // A PR closed without merging: `a` carries on (the owner reopened it), `b` plans again, `c` drops the story.
+  // A PR closed without merging: `a` carries on (the owner reopened it), `b` plans again, `c` drops the story, `d`
+  // says its work landed in another PR, so the card is done.
   if (c.waiting.kind === 'pr-closed') {
-    if ((await answerPrClosed(c, text)) !== 'drop') void drive(c.number);
+    const how = await answerPrClosed(c, text);
+    if (how === 'resume' || how === 'replan') void drive(c.number);
     return;
   }
   // A split: `a` (or "approve", "split") makes the issues and parks the card; `b` (or "whole") plans it as one story.

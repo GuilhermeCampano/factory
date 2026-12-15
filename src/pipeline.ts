@@ -229,6 +229,19 @@ async function checksForChange(c: Card): Promise<string> {
   return forChange(checksOf(cfg.verify), files);
 }
 
+/**
+ * The card's worktree fast-forwards to what was pushed to its branch (by the owner, from another checkout). Commits
+ * only the worktree has stay; a branch that went its own way is left as it is and said on the card.
+ */
+export async function followBranch(c: Card): Promise<void> {
+  try {
+    await sh('git', ['fetch', 'origin', c.branch], c.worktree);
+    await sh('git', ['merge', '--ff-only', `origin/${c.branch}`], c.worktree);
+  } catch (e) {
+    emit(c.number, { kind: 'progress', text: `the worktree could not follow origin/${c.branch}: ${errText(e)}` });
+  }
+}
+
 // The owner's answer to a review, verify or stuck stop goes to the builder as a fix, with one more round allowed.
 export function ownerFix(c: Card) {
   const a = c.answer ?? '';
@@ -1024,6 +1037,14 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     return stop(c, 'journey failed', journeyQuestions(j.failing), 'journey');
   },
   async handoff(c) {
+    // An answer to a stop here: the owner may have pushed a fix from another checkout, so the worktree follows the
+    // branch before anything is checked again. Words other than "fixed", "retry" or "skip" are instructions for the
+    // Builder, as an answer to a review or verify stop is; "fixed" means check the branch again.
+    if (c.answer) {
+      await followBranch(c);
+      if (!/^\s*(fixed|retry|skip)\b/i.test(c.answer)) return ownerFix(c);
+      if (/^\s*fixed\b/i.test(c.answer)) c.answer = null;
+    }
     // A resumed card may carry a spec from before v1; then nothing is handed over that `factory validate` rejects.
     await carryOldSpec(c);
     const invalid = await handoffProblems(c);

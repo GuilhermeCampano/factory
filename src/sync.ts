@@ -12,6 +12,7 @@ export const PR_CLOSED_OPTIONS = [
   'I reopened it: carry on where the card was',
   'Plan it again: the Builder opens a new PR on the same branch',
   'Drop it: the factory closes the issue as not planned',
+  'It landed in another PR: the card is done',
 ];
 
 /** A card's PR was closed without merging: the card stops for the owner, once per close. */
@@ -34,11 +35,25 @@ export async function prClosed(c: Card, pr: GhPr): Promise<boolean> {
 }
 
 /** The owner's answer to a closed-PR stop: carry on, plan again, or drop the story. */
-export async function answerPrClosed(c: Card, text: string): Promise<'resume' | 'replan' | 'drop'> {
-  const pick = /^\s*1?([abc])\b/i.exec(text)?.[1]?.toLowerCase();
+export async function answerPrClosed(c: Card, text: string): Promise<'resume' | 'replan' | 'drop' | 'done'> {
+  const pick = /^\s*1?([abcd])\b/i.exec(text)?.[1]?.toLowerCase();
   const replan = pick === 'b' || /^\s*(replan|plan)/i.test(text);
   const drop = pick === 'c' || /^\s*drop/i.test(text);
+  const landed = pick === 'd' || /^\s*(done|landed|superseded)\b/i.test(text);
   c.waiting = null;
+  // Its work merged through another PR (two stories landed together): nothing is left to build, and the issue is
+  // the owner's to close as completed, so the factory leaves it alone.
+  if (landed) {
+    c.paused = false;
+    move(c, 'done');
+    record('you', `PR #${String(c.pr)} was closed: its work landed in another PR, so the card is done.`, {
+      card: c.number,
+      kind: 'decision',
+    });
+    save();
+    emit(c.number, { kind: 'user', text: `Owner answered: ${text}` });
+    return 'done';
+  }
   if (drop) {
     await gh(
       'issue',

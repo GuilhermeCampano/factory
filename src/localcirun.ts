@@ -19,6 +19,8 @@ export interface LocalCiRun {
   /** The command's exit code; null while it runs, or when it was stopped. */
   code?: number | null;
   end?: number;
+  /** Whether this head was run a second time after a failure (`retryLocalCi`). */
+  retried?: boolean;
 }
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -38,6 +40,31 @@ export function queueLocalCi(o: { card: number; pr: number; sha: string; branch:
   save();
   emit(o.card, { kind: 'progress', text: `local CI queued on ${o.sha.slice(0, 7)}` });
   chain = chain.catch(() => {}).then(() => runOne(o));
+}
+
+/** Whether local CI is queued or running on this head: its statuses are not final yet. */
+export const localCiBusy = (sha: string | undefined) => {
+  const run = sha ? state.localCi?.[sha] : undefined;
+  return !!run && !run.end;
+};
+
+/**
+ * Runs a finished, failed head once more, so a flaky test does not cost the card a fix round: the newer statuses
+ * replace the red ones. False when the head never ran, still runs, passed, or was retried already.
+ */
+export function retryLocalCi(o: { card: number; pr: number; sha: string; branch: string }): boolean {
+  const run = state.localCi?.[o.sha];
+  if (!run || run.retried || !run.end || run.code === 0) return false;
+  run.retried = true;
+  run.code = null;
+  delete run.end;
+  save();
+  emit(o.card, {
+    kind: 'progress',
+    text: `local CI failed on ${o.sha.slice(0, 7)}: running it once more before a fix round`,
+  });
+  chain = chain.catch(() => {}).then(() => runOne(o));
+  return true;
 }
 
 async function runOne(o: { card: number; pr: number; sha: string; branch: string }) {

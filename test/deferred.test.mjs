@@ -21,3 +21,33 @@ test('a place with no line leaves `where` out and keeps the words', () => {
   assert.deepEqual(placeOf(''), { where: '', note: '' });
   assert.deepEqual(placeOf(undefined), { where: '', note: '' });
 });
+
+// A wrapped `## Deferred items` entry (Prettier, an editor) may break between "taken" and "in": the hand-off read each
+// line alone, missed it, and stopped the card on "DW-121 is open … list it" with the item listed (saolora GLD-11/12).
+test('a deferred item wrapped onto the next line still counts as listed, taken in or left', async () => {
+  const { listed, missingFromSpec } = await import('../dist/deferred.js');
+  const spec = [
+    '## Code map',
+    '- apps/web/e2e/glossary.spec.ts',
+    '',
+    '## Deferred items',
+    '- DW-65 A short one: taken in, task 11 covers it.',
+    '- DW-121 The `e2e` status was red on a one-shot focus read: taken',
+    '  in, that read is now an `expect.poll`.',
+    '- DW-66 Machine suggested strings:',
+    '  left, they wait for the native-speaker review.',
+    '',
+    '## Next',
+    '  in, an indented line in another section is not part of the list',
+  ].join('\n');
+  const { all, takenIn } = listed(spec);
+  assert.deepEqual([...all].sort(), ['DW-121', 'DW-65', 'DW-66']);
+  assert.deepEqual(takenIn, ['DW-65', 'DW-121']);
+  const open = {
+    id: 'DW-121',
+    file: 'docs/deferred/DW-121.md',
+    status: 'open',
+    where: 'apps/web/e2e/glossary.spec.ts:384',
+  };
+  assert.deepEqual(missingFromSpec(spec, [open]), []);
+});
