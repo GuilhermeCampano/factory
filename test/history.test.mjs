@@ -442,3 +442,77 @@ test('a resumed card whose spec is from before v1 is carried up to v1 at the han
   assert.match(spec, /^format: factory\/spec@1$/m);
   assert.match(spec, /^status: done$/m);
 });
+
+// Seen on saolora GLD-11/12: a card stuck at the hand-off ignored the owner's instructions (only "skip" and "retry" were
+// read there), and `factory say` resumed the Verifier, the last agent, instead of the Builder the stop names.
+test('stuck at the hand-off: a message goes to the Builder, and an answer in words is a fix for the Builder', async (t) => {
+  const bad = [
+    '---',
+    'format: factory/deferred@1',
+    'id: DW-3',
+    'kind: deferred',
+    'status: open',
+    "found: '#7'",
+    'round: 1',
+    'where: e2e/books.spec.ts P1',
+    'created: 2026-12-01',
+    'updated: 2026-12-01',
+    '---',
+    '# DW-3: A loose place',
+    '',
+    '## Problem',
+    'It has no line.',
+    '',
+    '## Settles it',
+    'Name the line.',
+    '',
+  ].join('\n');
+  const f0 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-dw-')), 'DW-3.md');
+  fs.writeFileSync(f0, bad);
+  const f = await factory(
+    {
+      planner: [planWith(v1Spec())],
+      builder: [
+        {
+          status: 'built',
+          summary: 'Built it.',
+          pr: 7,
+          run: [`mkdir -p docs/deferred && cp ${f0} docs/deferred/DW-3.md && git add -A && ${push('built')}`],
+        },
+        { talk: 'I will name the line.' },
+        {
+          status: 'fixed',
+          summary: 'Named the line.',
+          run: [
+            `sed -i 's#^where: .*#where: e2e/books.spec.ts:12#' docs/deferred/DW-3.md && git commit -qam line && git push -q origin HEAD`,
+          ],
+        },
+      ],
+      reviewer: [
+        { status: 'clean', summary: 'Clean.' },
+        { status: 'clean', summary: 'Clean.' },
+      ],
+      verifier: [pass, pass],
+    },
+    { maxFixRounds: 0 },
+  );
+  t.after(f.close);
+  await f.run();
+  const c = await f.stopped('stuck after 0 fix rounds');
+  assert.equal(c.stage, 'handoff');
+  assert.match(c.waiting.questions[0].text, /F1: factory validate: docs\/deferred\/DW-3\.md/);
+  // A message while no agent runs reaches the Builder, not the Verifier that ran last.
+  await f.api('POST', `/api/message?n=${String(c.number)}`, { text: 'Name the line in DW-3' });
+  await f.eventually(() => f.sessions().filter((s) => s.agent === 'builder').length === 2);
+  assert.equal(f.sessions().at(-1).agent, 'builder');
+  // The answer in words is sent to the Builder as a fix, with one more round allowed.
+  await f.answer('Give DW-3 the line e2e/books.spec.ts:12');
+  const done = await f.until('merge');
+  const fix = f
+    .sessions()
+    .filter((s) => s.agent === 'builder')
+    .at(-1);
+  assert.match(fix.prompt, /Job: fix/);
+  assert.match(fix.prompt, /- The owner decided: Give DW-3 the line e2e\/books\.spec\.ts:12/);
+  assert.equal(done.fixRounds, 0);
+});

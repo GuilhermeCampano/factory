@@ -5,7 +5,7 @@ import { isStack } from './devstack.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { CREW, errText, isAgent, type AgentName } from './types.js';
+import { CREW, errText, isAgent, type AgentName, type Card } from './types.js';
 import {
   CONFIG_DEFAULTS,
   CONFIG_FILE,
@@ -180,6 +180,15 @@ export const STATIC: Record<string, [string, string]> = {
 };
 
 export type Handler = (req: http.IncomingMessage, res: http.ServerResponse, n: number, url: URL) => unknown;
+/**
+ * Who a message to a card goes to when no agent is running on it: the Builder on a card stuck after its fix rounds (its
+ * stop asks what the Builder should do, and the last agent there is often the Verifier), else the last agent that ran.
+ */
+export function talkTo(c: Card): AgentName | undefined {
+  if (c.waiting?.title.startsWith('stuck after') && c.sessions.builder) return 'builder';
+  return c.lastAgent && c.sessions[c.lastAgent] ? c.lastAgent : undefined;
+}
+
 export const routes: Record<string, Handler> = {
   'GET /api/board': (req, res) => json(res, 200, boardView()),
   // What factory.json and agents/*.md set, for the board's Settings page.
@@ -520,8 +529,9 @@ export const routes: Record<string, Handler> = {
       if (interrupt) run.keep = true;
       run.input.push(text);
       if (interrupt) await run.q?.interrupt().catch(() => {});
-    } else if (c?.lastAgent && c.sessions[c.lastAgent] && !driving.has(n)) {
-      runAgent(c, c.lastAgent, text, { resume: c.sessions[c.lastAgent], talk: true }).catch((e: unknown) =>
+    } else if (c && talkTo(c) && !driving.has(n)) {
+      const to = talkTo(c) as AgentName; // checked just above
+      runAgent(c, to, text, { resume: c.sessions[to], talk: true }).catch((e: unknown) =>
         emit(n, { kind: 'error', text: errText(e) }),
       );
     } else {

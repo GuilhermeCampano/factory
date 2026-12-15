@@ -28,6 +28,9 @@ test('in flight is plan to merge; done and split cards free their slot', () => {
   assert.equal(waitLine(cards, 3), 'Auto is paused: 3 cards in flight, limit 3.');
   assert.equal(waitLine([{ stage: 'merge' }], 1), 'Auto is paused: 1 card in flight, limit 1.');
   assert.equal(waitLine(cards, 4), null);
+  // A card whose issue was closed outside it (saolora AIS-20, AIS-25) frees its slot: no agent works on it again.
+  assert.equal(inFlight([...cards, { stage: 'plan', closedAt: 1 }]), 3);
+  assert.equal(roomForCard([{ stage: 'plan', closedAt: 1 }, { stage: 'build' }], 2), true);
   assert.equal(limitOf('builder', {}), 1);
   assert.equal(limitOf('builder', { builder: { limit: 2 } }), 2);
   assert.equal(agentFree(1, 1), false);

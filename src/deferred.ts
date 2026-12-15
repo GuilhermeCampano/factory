@@ -87,11 +87,18 @@ export async function writeItem(
 
 /** The ids a spec lists under `## Deferred items`, and which of them it takes in. */
 export function listed(spec: string): { all: Set<string>; takenIn: string[] } {
-  const lines = (sectionsOf(spec)['Deferred items'] ?? '').split('\n');
+  // One entry per `- ` line, with its indented continuation lines joined on: a wrapped entry (Prettier, an editor)
+  // may break between "taken" and "in".
+  const lines: string[] = [];
+  for (const l of (sectionsOf(spec)['Deferred items'] ?? '').split('\n')) {
+    const last = lines.at(-1);
+    if (/^\s+\S/.test(l) && last?.startsWith('- ')) lines[lines.length - 1] = `${last} ${l.trim()}`;
+    else lines.push(l.trim());
+  }
   const all = new Set<string>();
   const takenIn: string[] = [];
   for (const l of lines) {
-    const m = /^- (DW-\d+)\b.*?:\s*(taken in|left)\b/i.exec(l.trim());
+    const m = /^- (DW-\d+)\b.*?:\s*(taken in|left)\b/i.exec(l);
     if (!m?.[1]) continue;
     all.add(m[1]);
     if (m[2]?.toLowerCase() === 'taken in') takenIn.push(m[1]);

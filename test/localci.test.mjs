@@ -126,3 +126,33 @@ test('with local CI on, a hand-off workflow with `run` runs here instead of on A
   assert.equal(shown.trim(), branch);
   assert.equal(f.ghState().runs ?? undefined, undefined, 'nothing dispatched on Actions');
 });
+
+// Seen on saolora: a flaky e2e test turned a head red, and each red run cost the card a fix round until it stopped as
+// stuck. A failed run now runs once more on the same head before the Builder is sent anything.
+test('a red local run runs once more on the same head before it costs a fix round', async (t) => {
+  const mark = `${fs.mkdtempSync('/tmp/factory-flaky-')}/ran`;
+  const f = await factory(script, {
+    config: {
+      requiredChecks: ['check', 'e2e'],
+      localCi: {
+        run: `${post('check', 'success')} && if [ -f ${mark} ]; then ${post('e2e', 'success')}; else touch ${mark} && ${post('e2e', 'failure')} && exit 1; fi`,
+      },
+    },
+    env: { FACTORY_MERGE_POLL_MS: '200' },
+  });
+  t.after(f.close);
+  const sha = headOf(f);
+  f.setGh((s) => (s.prs['7'] = { state: 'OPEN', body: 'Built.', ready: false, head: sha, checks: skipped }));
+  await f.run();
+  await f.until('merge');
+  await f.api('POST', '/api/auto', { on: true });
+  const card = await f.until((c) => c.ci === 'passing');
+  await f.api('POST', '/api/auto', { on: false });
+  assert.equal(card.fixRounds, 0);
+  assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 1, 'no fix round');
+  const e2e = f
+    .ghState()
+    .statuses[sha].filter((x) => x.context === 'e2e')
+    .map((x) => x.state);
+  assert.deepEqual(e2e, ['success', 'failure'], 'newest first, as GitHub lists them');
+});
