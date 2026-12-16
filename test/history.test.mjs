@@ -503,7 +503,8 @@ test('stuck at the hand-off: a message goes to the Builder, and an answer in wor
   assert.match(c.waiting.questions[0].text, /F1: factory validate: docs\/deferred\/DW-3\.md/);
   // A message while no agent runs reaches the Builder, not the Verifier that ran last.
   await f.api('POST', `/api/message?n=${String(c.number)}`, { text: 'Name the line in DW-3' });
-  await f.eventually(() => f.sessions().filter((s) => s.agent === 'builder').length === 2);
+  // 20 s like the other pipeline waits: under the full suite's load on CI the resumed session took over 5 s to start.
+  await f.eventually(() => f.sessions().filter((s) => s.agent === 'builder').length === 2, 20000);
   assert.equal(f.sessions().at(-1).agent, 'builder');
   // The answer in words is sent to the Builder as a fix, with one more round allowed.
   await f.answer('Give DW-3 the line e2e/books.spec.ts:12');
