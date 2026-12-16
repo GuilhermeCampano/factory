@@ -255,15 +255,16 @@ export function ownerFix(c: Card) {
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-export async function fix(c: Card, items: string[]): Promise<void> {
-  if (c.fixRounds >= cfg.maxFixRounds)
+export async function fix(c: Card, items: string[], { count = true } = {}): Promise<void> {
+  if (count && c.fixRounds >= cfg.maxFixRounds)
     return stop(c, `stuck after ${c.fixRounds} fix rounds`, [
       {
         text: `Still failing:\n${items.join('\n')}\n\nReply with what the builder should do, or fix it on the branch yourself and reply "fixed".`,
         options: [],
       },
     ]);
-  c.fixRounds++;
+  // A conflict the factory could not merge is not the code's fault, so it does not count (#234).
+  if (count) c.fixRounds++;
   const checks = await checksForChange(c);
   const r = await runAgent(
     c,
@@ -1216,7 +1217,7 @@ export const driving = new Set<number>();
  * A handed-over card whose PR fails a required check or conflicts with the base: a fix round for the Builder, then a
  * review of only the commits since `head`, then verify and hand-off again.
  */
-export async function ciFix(c: Card, items: string[], head: string) {
+export async function ciFix(c: Card, items: string[], head: string, { count = true } = {}) {
   if (driving.has(c.number) || live.has(c.number)) return;
   driving.add(c.number);
   try {
@@ -1232,7 +1233,7 @@ export async function ciFix(c: Card, items: string[], head: string) {
     record('factory', `Sent it back to the Builder: ${plural(items.length, 'CI problem')} on PR #${String(c.pr)}.`, {
       card: c.number,
     });
-    await fix(c, toFix(findings));
+    await fix(c, toFix(findings), { count });
     save();
   } catch (e) {
     c.error = errText(e).slice(0, 2000);

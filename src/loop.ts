@@ -1,10 +1,11 @@
 // The loop: the Inbox order, and the tick that reads GitHub, releases answered stops and starts cards.
 import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
-import { STAGES, afterStage, ciFix, drive, driving, inMainCheckout, refreshChecks } from './pipeline.js';
+import { STAGES, afterStage, drive, driving, inMainCheckout, refreshChecks } from './pipeline.js';
 import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from './cifix.js';
 import { needsRun } from './localci.js';
-import { localCiBusy, queueLocalCi, retryLocalCi } from './localcirun.js';
+import { queueLocalCi } from './localcirun.js';
+import { handleRed } from './cired.js';
 import { handoffPush } from './notify.js';
 import { push } from './push.js';
 import { answerStop } from './stops.js';
@@ -220,8 +221,8 @@ export async function tick(): Promise<void> {
         // The phone hears "ready to merge" once CI is green on the handed-over PR, not at hand-off (sent once a round).
         if (c.stage === 'merge' && pr.state === 'OPEN' && mergeReady(c.ci, pr.mergeable))
           void push(handoffPush(c, c.pr ?? 0, `https://github.com/${cfg.repo}/pull/${String(c.pr)}`, c.fixRounds));
-        // Handed over but red or conflicting: back to the Builder, once per head (src/cifix.ts). Only while Auto is on,
-        // as for any other agent work the owner didn't start.
+        // Handed over but red or conflicting: retried, merged or sent back to the Builder, once per head (src/cired.ts).
+        // Only while Auto is on, as for any other agent work the owner didn't start.
         const problems = ciProblems(pr, cfg.requiredChecks, cfg.base, local);
         if (
           auto &&
@@ -230,20 +231,9 @@ export async function tick(): Promise<void> {
           problems.length &&
           !c.waiting &&
           !c.paused &&
-          c.ciSent !== ciKey(pr, problems) &&
-          !(local && localCiBusy(pr.head))
-        ) {
-          // With local CI, a red head runs once more first: a flaky test should not cost a fix round. A conflict
-          // can't pass on a rerun, so it goes to the Builder at once.
-          const rerun =
-            local &&
-            pr.mergeable !== 'CONFLICTING' &&
-            retryLocalCi({ card: c.number, pr: c.pr ?? 0, sha: pr.head ?? '', branch: c.branch });
-          if (!rerun) {
-            c.ciSent = ciKey(pr, problems);
-            void ciFix(c, problems, pr.head ?? '');
-          }
-        }
+          c.ciSent !== ciKey(pr, problems)
+        )
+          await handleRed(c, pr, problems, local);
         // Closed without merging: the card stops until the owner says what to do (src/sync.ts).
         if (await prClosed(c, pr)) {
           save();

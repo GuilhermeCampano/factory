@@ -264,6 +264,8 @@ export interface Card {
   journey?: Journey;
   /** The PR head and problems last sent back to the Builder (src/cifix.ts), so one failing head starts one round. */
   ciSent?: string;
+  /** The head whose CI was already run once more (Actions re-run), so a refused or flaky run retries only once (#234). */
+  ciRetried?: string;
   /** The hand-off workflows run for this card, the last run of each. */
   handoffRuns?: WorkflowResult[];
   /** The dev stack failed to start: a "retry" answer starts it again instead of going to the Builder. */
