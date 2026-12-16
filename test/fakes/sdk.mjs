@@ -92,6 +92,8 @@ function writeSpec(prompt, answer, cwd) {
       answer.summary || 'A fake planner wrote it.',
       '',
       ...(answer.codeMap ? ['## Code map', ...answer.codeMap.map((p) => `- \`${p}\` – changed`), ''] : []),
+      // `design: [lines]` writes a Design references section (#238).
+      ...(answer.design ? ['## Design references', ...answer.design.map((l) => `- ${l}`), ''] : []),
       // `tasks: n` writes n tasks, for the Builder's size gate.
       ...(answer.tasks
         ? [

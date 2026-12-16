@@ -51,6 +51,7 @@ A case:
 | `check` | yes | the spec's check | `unit`, `component`, `api`, `e2e`, `screenshot`, `a11y`, `ci`, `owner` (`manual` is the older word for `owner`) |
 | `result` | yes | `"pass"`, `"partial"`, `"for-you"`, `"ci"`, `"fail"` | `partial`: it holds, but its proof has a gap; `for-you`: the owner checks it (`manual` is the older word, read as `for-you`); `ci`: the PR's CI checks prove it, outside the score like `for-you`. Only `pass` counts as passed |
 | `proof` | yes | string | the test and its output, the command, or what the screenshot shows |
+| `design` | no | object | a screenshot case next to its mockup: `ref` the frame, `differences` each `{ text, verdict: intended or defect, spec? }`; a defect fails the run |
 | `gap` | with `partial` | string | the test or proof that is missing, by name: what would make it pass |
 | `group` | no | string | what the person does, in a few words (`Saves an edit`); the report groups the cases by it, in the order groups first appear |
 | `learn` | no | string | one line a reader learns from the case about how the app works |
