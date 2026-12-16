@@ -6,6 +6,7 @@
 // folder is trusted and re-fetches it when the ref changes, so a pin bump moves the skills with the factory.
 // `factory validate` fails while the two commits disagree. Pure apart from the files it reads and writes under root.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const MARKETPLACE = 'software-factory';
@@ -72,6 +73,43 @@ export function skillsProblem(root: string): string {
   return '';
 }
 
+/** Where Claude Code records the plugins it installed on this machine. */
+export function pluginsFile(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'plugins', 'installed_plugins.json');
+}
+
+/**
+ * The steps that bring a stale copy up to the pin. plugin.json has no version, so Claude Code versions the plugin by
+ * its commit and `claude plugin update` sees a new pin as a new version (#248). A copy installed while plugin.json said
+ * 0.1.0 may still answer "already at the latest version": then reinstall it.
+ */
+export const UPDATE = `claude plugin update ${PLUGIN_ID}, then /reload-plugins (if it says the copy is current: claude plugin uninstall ${PLUGIN_ID} --scope project --keep-data && claude plugin install ${PLUGIN_ID} --scope project, then check ${SETTINGS_FILE} out again, since both rewrite its key order)`;
+
+/** The factory commit Claude Code installed for this repo (its project install, else the user's); null when none. */
+export function installedCommit(root: string, file = pluginsFile()): string | null {
+  let entries: unknown;
+  try {
+    entries = obj(obj(JSON.parse(fs.readFileSync(file, 'utf8'))).plugins)[PLUGIN_ID];
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(entries)) return null;
+  const all = entries.map(obj);
+  const here = path.resolve(root);
+  const mine =
+    all.find((e) => (e.scope === 'project' || e.scope === 'local') && e.projectPath === here) ??
+    all.find((e) => e.scope === 'user');
+  return typeof mine?.gitCommitSha === 'string' ? mine.gitCommitSha : null;
+}
+
+/** The note for a machine whose installed plugin is not the pinned commit (#248); empty when it is, or when none. */
+export function staleNote(root: string, file = pluginsFile()): string {
+  const pin = pinnedRef(root);
+  const have = installedCommit(root, file);
+  if (!pin || !have || have === pin) return '';
+  return `Claude Code here runs the factory's skills at ${have.slice(0, 7)}, not the pinned ${pin.slice(0, 7)}. Update it: ${UPDATE}.`;
+}
+
 /** The note for a repo that pins the factory but has not wired its skills; empty otherwise. */
 export function skillsNote(root: string): string {
   if (!pinnedRef(root) || wiredRef(readSettings(root))) return '';
@@ -131,7 +169,7 @@ export function skillsCli(argv: string[], root: string): { out: string[]; err: s
     const at = `${FACTORY_REPO} at ${ref.slice(0, 7)}`;
     const lines = {
       installed: `${SETTINGS_FILE} now loads the factory's skills from ${at}: commit it. In Claude Code, trust the folder, then /reload-plugins once (or start a new session) for /factory:….`,
-      updated: `${SETTINGS_FILE} now loads the factory's skills from ${at}: commit it. Claude Code fetches that commit at its next start.`,
+      updated: `${SETTINGS_FILE} now loads the factory's skills from ${at}: commit it. Claude Code fetches that commit at its next start; then ${UPDATE}.`,
       unchanged: `${SETTINGS_FILE} already loads the factory's skills from ${at}.`,
     };
     return { out: [lines[done]], err: [], code: 0 };

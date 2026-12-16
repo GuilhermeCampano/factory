@@ -7,7 +7,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { MARKETPLACE, PLUGIN_ID, installSkills, skillsCli, wireSettings } from '../dist/skills.js';
+import {
+  MARKETPLACE,
+  PLUGIN_ID,
+  installSkills,
+  installedCommit,
+  pluginsFile,
+  skillsCli,
+  staleNote,
+  wireSettings,
+} from '../dist/skills.js';
 
 const factory = path.join(import.meta.dirname, '..');
 const server = path.join(factory, 'dist/server.js');
@@ -161,4 +170,49 @@ test('the repo is the marketplace the settings name, listing the plugin under it
   assert.equal(market.plugins[0].source, './plugin');
   assert.ok(market.owner?.name);
   assert.ok(fs.statSync(path.join(PLUGIN_DIR, 'bin/factory')).mode & 0o111, 'bin/factory is executable');
+});
+
+test('#248 the plugin has no version, so Claude Code versions it by commit and a pin move is an update', () => {
+  const market = JSON.parse(fs.readFileSync(path.join(factory, '.claude-plugin/marketplace.json'), 'utf8'));
+  const plugin = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, '.claude-plugin/plugin.json'), 'utf8'));
+  assert.equal(plugin.version, undefined, 'a fixed version keeps every machine on the copy it installed first');
+  assert.equal(market.plugins[0].version, undefined);
+});
+
+test('#248 a machine whose installed copy is behind the pin is told how to update it; validate notes it, never fails', () => {
+  const root = repo({ 'factory.json': JSON.stringify({ repo: 'o/r' }), '.factory-version': B });
+  installSkills(root, B);
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-claude-'));
+  const file = pluginsFile({ CLAUDE_CONFIG_DIR: config });
+  assert.equal(file, path.join(config, 'plugins', 'installed_plugins.json'));
+  // No record of an install (CI, a machine without Claude Code): nothing to say.
+  assert.equal(installedCommit(root, file), null);
+  assert.equal(staleNote(root, file), '');
+  const write = (entries) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ version: 2, plugins: { [PLUGIN_ID]: entries } }));
+  };
+  // Another repo's project install is not this one's; a user install is.
+  write([
+    { scope: 'project', projectPath: '/elsewhere', gitCommitSha: B },
+    { scope: 'user', gitCommitSha: A },
+  ]);
+  assert.equal(installedCommit(root, file), A);
+  assert.match(
+    staleNote(root, file),
+    /at aaaaaaa, not the pinned bbbbbbb\. Update it: claude plugin update factory@software-factory/,
+  );
+  // This repo's own install wins over the user's.
+  write([
+    { scope: 'user', gitCommitSha: A },
+    { scope: 'project', projectPath: path.resolve(root), gitCommitSha: B },
+  ]);
+  assert.equal(staleNote(root, file), '');
+  write([{ scope: 'project', projectPath: path.resolve(root), gitCommitSha: A }]);
+  const r = run(root, ['validate'], { CLAUDE_CONFIG_DIR: config });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.err, /runs the factory's skills at aaaaaaa, not the pinned bbbbbbb/);
+  // An unreadable record is no record.
+  fs.writeFileSync(file, '{');
+  assert.equal(staleNote(root, file), '');
 });
