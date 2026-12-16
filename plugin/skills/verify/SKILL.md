@@ -27,7 +27,8 @@ Each row's check says what counts as proof:
 | `e2e` | The Builder wrote the test and ran it. Check it exists, asserts the row, and passes: run the project's e2e command once (for example `npm run e2e`). If it has none, CI runs it, and the test only has to exist and assert the row. |
 | `screenshot` | A screenshot at the size the row names: phone 390×844, desktop 1440×900. |
 | `a11y` | A scan or a keyboard pass in the browser: focus order, names, contrast. Give the result. |
-| `manual` | Write down what the owner should check, as a `for-you` case. It never fails the run. |
+| `ci` | Not yours to run. Record it as a `ci` case whose proof names the CI check that proves it (for example `e2e` for an axe scan). The PR's checks on its head prove it; the PR body lists these cases next to them. |
+| `owner` (`manual` is the older word) | Write down what the owner should check and the setup to get there, as a `for-you` case. It never fails the run. |
 
 **Never invent proof.** Every request, record, snapshot and screenshot you record was observed in this run. When a
 case needs proof the run could not capture (a signed-in request on a Guest run, a provider you could not fail), say
@@ -36,11 +37,11 @@ client code), set `wireFrom` to where it comes from. The report labels it as not
 
 **Results.** `pass` only when the proof shows the case holds. `partial` when it holds but the proof has a gap you
 can name (no test for the double press, a refusal shown in a test but never on the wire): put the missing test or
-proof in `gap`. `for-you` when only the owner can check it (`manual` is the older word). `fail` when it does not
+proof in `gap`. `for-you` when only the owner can check it (`manual` is the older word). `ci` when only the project's CI can prove it. `fail` when it does not
 hold. A case that admits a gap in its proof is never `pass`. A review finding still open on a case (read the spec's
 Review log) goes in `openFindings` with the cases it touches; those cases cannot pass.
 
-A row you cannot prove in this run because it needs something the run lacks (the CI container, a baseline refresh the hand-off does, a locale or device the dev stack cannot show, a layout measurement) is not a build failure: record it as `for-you` with what to check and who, and say so in the case. Send back to the Builder only what the Builder can fix: code, or a missing `unit` or `component` test.
+A row you cannot prove in this run because it needs something the run lacks (the CI container, a baseline refresh the hand-off does, a locale or device the dev stack cannot show, a layout measurement) is not a build failure: record it as `ci` when a CI check proves it, else `for-you` with what to check, and say so in the case. Send back to the Builder only what the Builder can fix: code, or a missing `unit` or `component` test.
 
 Run every verify command once. A failing command is a failing case of its own.
 

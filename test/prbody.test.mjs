@@ -187,3 +187,17 @@ test('cleanPrBody drops what is wrong and says so; no usable does means the old 
   assert.equal(r.notes.risk, undefined);
   assert.equal(r.problems.length, 3);
 });
+
+test('#237 a case only CI proves is listed under Checks, not under Needs you, and sits outside the score', () => {
+  const cases = [
+    { id: 'H1', text: 'sorts', result: 'pass' },
+    { id: 'A2', text: 'axe scan clean', check: 'ci', result: 'ci', proof: 'the e2e check' },
+    { id: 'A3', text: 'on a real phone', check: 'owner', result: 'for-you', proof: 'look' },
+  ];
+  const body = prBody({ issue: 1, notes: { does: 'Sorts.' }, cases, checks: '## Checks\n\n| check | result |' });
+  const section = (name) => body.split(`## ${name}\n\n`)[1]?.split('\n## ')[0] ?? '';
+  assert.match(section('Checks'), /These QA cases rest on the checks above: A2\./);
+  assert.match(section('Risk and rollout'), /A3/);
+  assert.doesNotMatch(section('Risk and rollout'), /A2/);
+  assert.match(qaSection(cases, ''), /\*\*1 pass · 0 partial · 1 for you · 1 by CI · 0 fail of 3\*\*/);
+});

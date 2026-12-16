@@ -64,8 +64,15 @@ export interface ReportOptions {
   board?: boolean;
 }
 
-const LABEL: Record<Result, string> = { pass: 'Pass', partial: 'Partial', 'for-you': 'For you', fail: 'Fail' };
-const ORDER: Result[] = ['pass', 'partial', 'for-you', 'fail'];
+const LABEL: Record<Result, string> = {
+  pass: 'Pass',
+  partial: 'Partial',
+  'for-you': 'For you',
+  ci: 'By CI',
+  fail: 'Fail',
+};
+const ORDER: Result[] = ['pass', 'partial', 'for-you', 'ci', 'fail'];
+const countKey = (r: Result) => (r === 'for-you' ? 'forYou' : r);
 
 /** `code` in the Verifier's sentences, as code. */
 const inline = (t: unknown) =>
@@ -199,9 +206,9 @@ export function renderReport(e: ReportRecord, o: ReportOptions): string {
     })
     .join('\n');
 
-  const segs = ORDER.filter((r) => s[r === 'for-you' ? 'forYou' : r])
+  const segs = ORDER.filter((r) => s[countKey(r)])
     .map((r) => {
-      const n = s[r === 'for-you' ? 'forYou' : r];
+      const n = s[countKey(r)];
       return `<button type="button" class="seg ${r}" data-f="${r}" style="flex-grow:${String(n)}" aria-pressed="false"><strong>${String(n)}</strong> ${LABEL[r].toLowerCase()}</button>`;
     })
     .join('');
@@ -220,7 +227,7 @@ ${e.ran?.length ? `<ul class="ran">${e.ran.map((x) => `<li>${esc(x)}</li>`).join
 <main>
 <section class="panel" aria-label="Score">
 ${cases.length ? `<div class="bar" role="group" aria-label="Show only the cases with this result">${segs}</div>` : '<p>No cases were recorded.</p>'}
-<div class="tools"><span class="sub">${String(s.pass)} pass · ${String(s.partial)} partial · ${String(s.forYou)} for you · ${String(s.fail)} fail, of ${String(s.total)}. Press a result to show only those cases.</span>
+<div class="tools"><span class="sub">${String(s.pass)} pass · ${String(s.partial)} partial · ${String(s.forYou)} for you${s.ci ? ` · ${String(s.ci)} by CI` : ''} · ${String(s.fail)} fail, of ${String(s.total)}. Press a result to show only those cases.</span>
 <button type="button" class="btn" id="clear" hidden>Show all</button><button type="button" class="btn main" id="fold" aria-pressed="false">Collapse all</button></div>
 </section>
 ${diagrams ? `<section aria-labelledby="how"><h2 id="how">How it works</h2>${diagrams}</section>` : e.noDiagram ? `<section aria-labelledby="how"><h2 id="how">How it works</h2><p class="sub">No diagram: ${esc(e.noDiagram)}</p></section>` : ''}

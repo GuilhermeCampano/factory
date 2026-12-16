@@ -2,28 +2,47 @@
 import { diagramProblems } from './answer.js';
 import type { Answer, Card } from './types.js';
 
-/** A case's result as the report reads it: `manual` is the older word for `for-you`. */
-export type Result = 'pass' | 'partial' | 'for-you' | 'fail';
+/**
+ * A case's result as the report reads it: `manual` is the older word for `for-you`. `ci` is a case only the project's
+ * CI can prove (a scan, a baseline, a render only its image makes the same way): the PR's checks prove it, not the
+ * Verifier, and like `for-you` it sits outside the score (#237).
+ */
+export type Result = 'pass' | 'partial' | 'for-you' | 'ci' | 'fail';
 export const resultOf = (r: unknown): Result =>
-  r === 'pass' || r === 'partial' || r === 'fail' ? r : r === 'for-you' || r === 'manual' ? 'for-you' : 'fail';
+  r === 'pass' || r === 'partial' || r === 'fail' || r === 'ci'
+    ? r
+    : r === 'for-you' || r === 'manual'
+      ? 'for-you'
+      : 'fail';
 
 /** The score, counted from the cases every time it is shown: never typed by hand, so it cannot drift from the list. */
 export interface Score {
   pass: number;
   partial: number;
   forYou: number;
+  /** Only when a case rests on CI, so older records keep their shape. */
+  ci?: number;
   fail: number;
   total: number;
 }
 export function scoreOf(cases: { result?: unknown }[]): Score {
   const n = (r: Result) => cases.filter((x) => resultOf(x.result) === r).length;
-  return { pass: n('pass'), partial: n('partial'), forYou: n('for-you'), fail: n('fail'), total: cases.length };
+  const ci = n('ci');
+  return {
+    pass: n('pass'),
+    partial: n('partial'),
+    forYou: n('for-you'),
+    ...(ci ? { ci } : {}),
+    fail: n('fail'),
+    total: cases.length,
+  };
 }
 /** The score in words, as the spec's Run result and the PR say it: `21 pass · 2 partial · 4 for you · 0 fail of 27`. */
 export function scoreLine(s: Score | string | undefined): string {
   if (typeof s === 'string') return s;
   if (!s) return 'No score';
-  return `${String(s.pass)} pass · ${String(s.partial)} partial · ${String(s.forYou)} for you · ${String(s.fail)} fail of ${String(s.total)}`;
+  const ci = s.ci ? ` · ${String(s.ci)} by CI` : '';
+  return `${String(s.pass)} pass · ${String(s.partial)} partial · ${String(s.forYou)} for you${ci} · ${String(s.fail)} fail of ${String(s.total)}`;
 }
 /**
  * The spec's Run result line, `<passed> / <counted> passed`: partial and failing cases count against it, the owner's

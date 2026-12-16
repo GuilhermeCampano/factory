@@ -279,7 +279,10 @@ export function prBody(i: BodyInput): string {
     forYou.length ? `**Needs you:**\n\n${bullets(forYou.map((c) => `${cell(c.id, 12)}: ${cell(c.text, 120)}`))}` : '',
   ].filter(Boolean);
   if (risk.length) out['Risk and rollout'] = risk.join('\n\n');
-  if (i.checks) out['Checks'] = i.checks.replace(/^## Checks\n\n/, '');
+  const byCi = cases.filter((c) => resultOf(c.result) === 'ci').map((c) => cell(c.id, 12));
+  const ciLine = byCi.length ? `These QA cases rest on the checks above: ${byCi.join(', ')}.` : '';
+  const checks = [i.checks?.replace(/^## Checks\n\n/, '') ?? '', ciLine].filter(Boolean).join('\n\n');
+  if (checks) out['Checks'] = checks;
   const qa = qaSection(cases, i.reportLine ?? '');
   if (qa) out['QA matrix'] = qa.replace(/^## QA matrix\n\n/, '');
   const look = n.lookClosely?.length
