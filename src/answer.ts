@@ -244,10 +244,13 @@ export const ANSWER = {
           id: { type: 'string' },
           kind: { type: 'string', enum: ['happy', 'bad', 'edge'] },
           text: { type: 'string' },
-          check: { type: 'string', enum: ['unit', 'component', 'api', 'e2e', 'screenshot', 'a11y', 'manual'] },
+          check: {
+            type: 'string',
+            enum: ['unit', 'component', 'api', 'e2e', 'screenshot', 'a11y', 'ci', 'owner', 'manual'],
+          },
           // `partial`: the case holds but its proof has a gap, named in `gap`. `for-you`: the owner checks it
           // (`manual` is the older word for it). Neither counts as passed.
-          result: { type: 'string', enum: ['pass', 'partial', 'for-you', 'fail', 'manual'] },
+          result: { type: 'string', enum: ['pass', 'partial', 'for-you', 'ci', 'fail', 'manual'] },
           proof: { type: 'string' },
           gap: { type: 'string' }, // a partial case: the missing test or proof, by name
           group: { type: 'string' }, // what the person does, in a few words: the report groups cases by it

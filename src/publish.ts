@@ -31,12 +31,14 @@ export function caseSummary(e: Evidence): string {
   const cases = e.cases ?? [];
   const ids = (r: string) => cases.filter((c) => resultOf(c.result) === r).map((c) => cell(c.id, 12));
   const forYou = ids('for-you'),
+    byCi = ids('ci'),
     partial = ids('partial'),
     failed = ids('fail');
   return [
     // Counted from the cases, never copied from a score someone wrote.
     `**${cases.length ? scoreLine(scoreOf(cases)) : 'No score'}**${cases.length ? '' : ' (no cases were recorded)'}`,
     forYou.length ? `For you to check by hand: ${forYou.join(', ')}.` : '',
+    byCi.length ? `Proven by the PR's CI checks: ${byCi.join(', ')}.` : '',
     partial.length ? `Partial, a proof is missing: ${partial.join(', ')}.` : '',
     failed.length ? `Failing: ${failed.join(', ')}.` : '',
   ]

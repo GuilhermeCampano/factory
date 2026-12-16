@@ -104,6 +104,10 @@
               "type": "integer",
               "minimum": 0
             },
+            "ci": {
+              "type": "integer",
+              "minimum": 0
+            },
             "fail": {
               "type": "integer",
               "minimum": 0
@@ -199,10 +203,10 @@
           "minLength": 1
         },
         "check": {
-          "enum": ["unit", "component", "api", "e2e", "screenshot", "a11y", "manual"]
+          "enum": ["unit", "component", "api", "e2e", "screenshot", "a11y", "ci", "owner", "manual"]
         },
         "result": {
-          "enum": ["pass", "partial", "for-you", "fail", "manual"],
+          "enum": ["pass", "partial", "for-you", "ci", "fail", "manual"],
           "description": "manual is the older word for for-you"
         },
         "proof": {

@@ -468,3 +468,15 @@ test('s3: `factory evidence publish` uploads earlier evidence and links it in ea
   );
   assert.equal(run('publish', 'x').code, 2);
 });
+
+test('#237 the evidence summary names the cases the PR checks prove', () => {
+  const t = caseSummary({
+    cases: [
+      { id: 'H1', result: 'pass' },
+      { id: 'A2', result: 'ci' },
+    ],
+  });
+  assert.match(t, /1 pass · 0 partial · 0 for you · 1 by CI · 0 fail of 2/);
+  assert.match(t, /Proven by the PR's CI checks: A2\./);
+  assert.doesNotMatch(t, /For you to check/);
+});

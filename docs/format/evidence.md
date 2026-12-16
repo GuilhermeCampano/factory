@@ -48,8 +48,8 @@ A case:
 | `id` | yes | string | `AC<n>` or a QA id from the spec (`H1`, `F2`) |
 | `kind` | yes | `"happy"`, `"bad"`, `"edge"` | the normal path, a refusal the system must make, or timing, limits and screen sizes |
 | `text` | yes | string | the case in a few words |
-| `check` | yes | the spec's check | `unit`, `component`, `api`, `e2e`, `screenshot`, `a11y`, `manual` |
-| `result` | yes | `"pass"`, `"partial"`, `"for-you"`, `"fail"` | `partial`: it holds, but its proof has a gap; `for-you`: the owner checks it (`manual` is the older word, read as `for-you`). Only `pass` counts as passed |
+| `check` | yes | the spec's check | `unit`, `component`, `api`, `e2e`, `screenshot`, `a11y`, `ci`, `owner` (`manual` is the older word for `owner`) |
+| `result` | yes | `"pass"`, `"partial"`, `"for-you"`, `"ci"`, `"fail"` | `partial`: it holds, but its proof has a gap; `for-you`: the owner checks it (`manual` is the older word, read as `for-you`); `ci`: the PR's CI checks prove it, outside the score like `for-you`. Only `pass` counts as passed |
 | `proof` | yes | string | the test and its output, the command, or what the screenshot shows |
 | `gap` | with `partial` | string | the test or proof that is missing, by name: what would make it pass |
 | `group` | no | string | what the person does, in a few words (`Saves an edit`); the report groups the cases by it, in the order groups first appear |
