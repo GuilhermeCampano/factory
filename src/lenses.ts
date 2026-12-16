@@ -13,7 +13,6 @@ export const LENSES = [
     file: 'edge-cases.md',
     when: 'always; it ends with the deletion and claims checks',
   },
-  { id: 'verification-gap', name: 'verification gap', file: 'verification-gap.md', when: 'always' },
   { id: 'acceptance', name: 'acceptance', file: 'acceptance.md', when: 'always' },
   { id: 'structure', name: 'structure', file: 'structure.md', when: 'only on a diff over the solo threshold' },
 ] as const;
@@ -73,7 +72,10 @@ export function lensesFor(review: ReviewConfig | undefined, aws = false, files?:
 }
 /** The lens ids factory.json names that the skill doesn't have. */
 export const unknownLenses = (review: ReviewConfig | undefined) =>
-  (review?.off ?? []).filter((id) => !LENSES.some((l) => l.id === id));
+  (review?.off ?? []).filter((id) => !LENSES.some((l) => l.id === id) && !RETIRED.includes(id));
+
+/** Lenses the skill no longer ships (#236): `verification-gap` became part of acceptance. Turning one off is a no-op. */
+export const RETIRED = ['verification-gap'];
 
 /** What the Reviewer is told about its lenses, when factory.json changes them; nothing when it doesn't. */
 export function lensPrompt(review: ReviewConfig | undefined, aws = false, files?: string[]): string {
