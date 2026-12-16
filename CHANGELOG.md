@@ -6,6 +6,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 ## [Unreleased]
 
 ### Changed
+- `docs/getting-started.md`: its links to `factory-json.md`, `plugin/`, `terminal.md` and the guide work from inside `docs/`; it says how to install the skills for one project from the command line (`claude plugin install … --scope project`) and how to see which commit this machine runs.
 - The "stuck at the hand-off" test sends its message again until the board takes it: the stop shows before the stage loop lets go of the card, and the board answers 409 "try again" in that gap (long enough on a loaded CI runner), so the message sent once was lost.
 - The plugin has no `version` any more (#248): it said `0.1.0` forever, so Claude Code kept every machine on the copy it installed first, and `claude plugin update` called it current after a pin move. Claude Code now versions it by commit. `factory validate` and the board's start note when this machine's installed copy (`installed_plugins.json`) is behind `.factory-version`, with the update step; `factory skills` says it after moving the pin.
 - The repo's standards reach the reviewers (#236): `review.add` lenses take `paths`, so a web standards lens runs only when the diff touches web files, and every review prompt names the repo's `context` truth docs and the repo lenses that run, for each lens to read. Each finding records the lens that raised it, written in the Review log as ` · lens: <name>`.
