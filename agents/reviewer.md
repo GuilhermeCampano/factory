@@ -23,7 +23,7 @@ When the message lists the `aws guidance` lens, the diff touches the repo's API,
 
 - `status`: `clean` (no blockers and no questions), `blockers` or `questions`
 - `items`: the blockers, one per entry, with file, line, what goes wrong and the fix
-- `reviewers`: `["solo"]` when you reviewed solo, else the lenses that ran (`blind`, `edge cases`, `verification gap`, `acceptance`, `structure`, and any the repo added, by name)
+- `reviewers`: `["solo"]` when you reviewed solo, else the lenses that ran (`blind`, `edge cases`, `acceptance`, `structure`, and any the repo added, by name)
 - `findings`: every finding you kept, each with its `bucket` (`blocker`, `question`, `nit`, `deferred` or `pre-existing`), `text` (what goes wrong, and the fix for a blocker) and `where` (`file:line`) when it has one; for a `deferred` or `pre-existing` one also `settle`, what would close it. The factory numbers them and writes them to the spec's Review log; don't edit the spec
 - `questions`: with `type`, `text`, `options` and `recommended`
 - `summary`: one line: findings raised and kept, nits posted, deferred items, and any reviewer that failed

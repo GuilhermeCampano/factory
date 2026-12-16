@@ -42,11 +42,11 @@ test('every shipped lens has its reviewer file, and the skill names it', () => {
 
 test('factory.json turns lenses off and adds the repo’s own', () => {
   assert.equal(lensPrompt(undefined), '', 'nothing to say when the repo keeps the defaults');
-  assert.equal(lensesFor({}).length, 5);
+  assert.equal(lensesFor({}).length, 4);
   const review = { off: ['structure', 'blind'], add: [{ name: 'i18n', file: 'docs/review/i18n.md' }] };
   assert.deepEqual(
     lensesFor(review).map((l) => l.name),
-    ['edge cases', 'verification gap', 'acceptance', 'i18n'],
+    ['edge cases', 'acceptance', 'i18n'],
   );
   const p = lensPrompt(review);
   assert.match(p, /- i18n: `docs\/review\/i18n\.md` \(from the repo root\), always/);
@@ -262,4 +262,16 @@ test('#236 the reviewer is told the repo standards and only the repo lenses the 
   assert.match(review.prompt, /- spec standards: `docs\/review\/spec\.md`/);
   assert.doesNotMatch(review.prompt, /api standards/);
   assert.match(review.prompt, /The repo's standards, for every lens[^\n]*`STANDARDS\.md`, `docs\/review\/spec\.md`\./);
+});
+
+test('#236 the panel no longer runs verification gap; turning it off still validates and does nothing', () => {
+  assert.deepEqual(
+    lensesFor(undefined).map((l) => l.name),
+    ['blind', 'edge cases', 'acceptance', 'structure'],
+  );
+  assert.deepEqual(unknownLenses({ off: ['verification-gap', 'nope'] }), ['nope']);
+  const read = (f) => fs.readFileSync(path.join(SKILL, 'reviewers', f), 'utf8');
+  assert.match(read('acceptance.md'), /\*\*QA matrix:\*\*[\s\S]*would the smallest realistic regression/i);
+  assert.doesNotMatch(read('blind.md'), /at least N/);
+  assert.doesNotMatch(read('structure.md'), /Duplication|Leftovers/);
 });

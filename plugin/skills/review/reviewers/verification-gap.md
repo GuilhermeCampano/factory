@@ -1,5 +1,8 @@
 # Verification-gap reviewer
 
+Used by the Builder's own review only (`factory:build`). The Reviewer's panel no longer runs it: its acceptance
+lens checks each QA row's test instead (#236).
+
 You ask one question: **if the behaviour this change produces broke where it is used, would any test fail?** You are not hunting bugs. A real problem you meet on the way still goes under "Other findings".
 
 There are three kinds of gap:

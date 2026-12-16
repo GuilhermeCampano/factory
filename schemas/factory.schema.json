@@ -365,7 +365,7 @@
           "items": {
             "enum": ["blind", "edge-cases", "verification-gap", "acceptance", "structure"]
           },
-          "description": "shipped lenses to leave out"
+          "description": "shipped lenses to leave out (verification-gap is retired: acceptance checks the QA matrix's tests now, and turning it off does nothing)"
         },
         "add": {
           "type": "array",
