@@ -1,5 +1,6 @@
-// The CI fix loop: once a card's PR is handed over, a failing required check or a conflict with the base sends it back
-// to the Builder for a fix round (counted toward `maxFixRounds`), and the Reviewer then reviews only the new commits.
+// The CI fix loop: once a card's PR is handed over, a failing required check sends it back to the Builder for a fix
+// round (counted toward `maxFixRounds`), and the Reviewer then reviews only the new commits. A run that never judged
+// the code (cancelled, refused, crashed) is retried instead, and a conflict alone is merged by the factory (#234).
 // Pure: the loop gives it the PR as the snapshot read it.
 import { isStatus } from './localci.js';
 import type { GhCheck, GhPr } from './snapshot.js';
@@ -71,6 +72,38 @@ export function ciProblems(pr: GhPr, required: string[] | undefined, base: strin
     );
   return out;
 }
+
+/** Statuses that say the run never got to judge the code: it was stopped or could not start. */
+const NOT_RUN = ['CANCELLED', 'STARTUP_FAILURE'];
+
+/**
+ * Why a handed-over PR is red, so only a real failure costs a fix round (#234):
+ * - `infra`: the run never judged the code. Every failing check was cancelled or could not start, or every required
+ *   check (two or more) failed at once, as when Actions is refused or the local runner crashes. Retried, then reported.
+ * - `conflict`: no check fails, but the branch conflicts with the base. The factory merges the base itself when it can.
+ * - `failing`: a check judged the code and failed. A fix round for the Builder.
+ * - `none`: nothing to do.
+ */
+export function ciTrouble(
+  pr: GhPr,
+  required: string[] | undefined,
+  statusesOnly = false,
+): 'none' | 'infra' | 'conflict' | 'failing' {
+  const named = latestChecks(statusesOnly ? pr.checks.filter(isStatus) : pr.checks).map((k) => ({
+    name: nameOf(k),
+    status: (k.conclusion || k.state || '').toUpperCase(),
+  }));
+  const counted = required?.length ? named.filter((k) => required.includes(k.name)) : named;
+  const failed = counted.filter((k) => FAILED.includes(k.status));
+  if (!failed.length) return pr.mergeable === 'CONFLICTING' ? 'conflict' : 'none';
+  if (failed.every((k) => NOT_RUN.includes(k.status))) return 'infra';
+  const all = required?.length ?? 0;
+  if (all >= 2 && required?.every((r) => failed.some((k) => k.name === r))) return 'infra';
+  return 'failing';
+}
+
+/** The Actions run behind a failing check, from its details link, so it can be re-run once; null for a status. */
+export const runIdOf = (k: GhCheck) => /\/actions\/runs\/(\d+)/.exec(k.detailsUrl ?? '')?.[1] ?? null;
 
 /** The key that says this head's problems were sent back already, so one failing head starts one fix round. */
 export const ciKey = (pr: GhPr, problems: string[]) => `${pr.head ?? ''}:${problems.join('|')}`;

@@ -2,8 +2,11 @@
 // back to the Builder for a fix round, counted toward maxFixRounds, and the Reviewer reviews only the new commits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from '../dist/cifix.js';
+import { ciKey, ciProblems, ciState, ciTrouble, latestChecks, mergeReady, runIdOf } from '../dist/cifix.js';
 import http from 'node:http';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import fs from 'node:fs';
 import { factory } from './fakes/factory.mjs';
 
 const pr = (checks, extra = {}) => ({ state: 'OPEN', additions: 1, deletions: 0, changedFiles: 1, checks, ...extra });
@@ -150,15 +153,40 @@ test('a red required check sends the handed-over card back, once per head, and t
   assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 2);
 });
 
-test('a conflict with the base is a fix round too, and the fix rounds cap still holds', async (t) => {
+test('#234 a conflict git can merge is merged by the factory, with no fix round and no Builder', async (t) => {
   const f = await handedOver(t, { config: { maxFixRounds: 0 } });
   f.setGh((s) => (s.prs[7].mergeable = 'CONFLICTING'));
   await f.api('POST', '/api/auto', { on: true });
-  const c = await f.stopped('stuck after 0 fix rounds');
+  await f.eventually(async () =>
+    (await f.api('GET', '/api/activity')).some((e) => /Merged main into PR #7/.test(e.text)),
+  );
   await f.api('POST', '/api/auto', { on: false });
-  assert.match(c.waiting.questions[0].text, /The branch conflicts with main: merge origin\/main/);
-  assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 1);
-  assert.equal(c.stage, 'review', 'answered like any other review fix');
+  const c = await f.card();
+  assert.equal(c.fixRounds, 0);
+  assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 1, 'only the first build');
+  assert.equal(c.waiting, null);
+});
+
+test('#234 a conflict git cannot merge goes to the Builder without costing a fix round', async (t) => {
+  const f = await handedOver(t, { config: { maxFixRounds: 0 } });
+  // main gets its own version of the card's spec: merging it into the branch is a real add/add conflict.
+  const other = path.join(path.dirname(f.origin), 'other');
+  const git = (...a) => execFileSync('git', a, { cwd: other });
+  execFileSync('git', ['clone', '-q', f.origin, other]);
+  git('config', 'user.email', 't@t');
+  git('config', 'user.name', 't');
+  fs.mkdirSync(path.join(other, 'docs/specs'), { recursive: true });
+  fs.writeFileSync(path.join(other, 'docs/specs/issue-1-sort-the-list.md'), '# Another spec on main\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'main moved');
+  git('push', '-q', 'origin', 'main');
+  f.setGh((s) => (s.prs[7].mergeable = 'CONFLICTING'));
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(() => f.sessions().filter((s) => s.agent === 'builder').length === 2, 20000);
+  await f.api('POST', '/api/auto', { on: false });
+  const c = await f.card();
+  assert.equal(c.fixRounds, 0, 'with maxFixRounds 0 it still went to the Builder: a conflict is not a fix round');
+  assert.match(JSON.stringify(f.sessions().at(-1)), /The branch conflicts with main/);
 });
 
 test('a handed-over PR is yours to merge, and pushed to the phone, only once CI is green on its latest commit', async (t) => {
@@ -207,4 +235,29 @@ test('a handed-over PR is yours to merge, and pushed to the phone, only once CI 
   await tick();
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(got.length, 1, 'sent once');
+});
+
+test('#234 only a check that judged the code and failed is a fix round', () => {
+  const req = ['check', 'e2e', 'api'];
+  const ok = (name) => ({ name, conclusion: 'SUCCESS' });
+  // One real failure among green checks: the Builder fixes it.
+  assert.equal(ciTrouble(pr([ok('check'), { name: 'e2e', conclusion: 'FAILURE' }, ok('api')]), req), 'failing');
+  // Cancelled or never started: infrastructure, not the code.
+  assert.equal(ciTrouble(pr([ok('check'), { name: 'e2e', conclusion: 'CANCELLED' }, ok('api')]), req), 'infra');
+  assert.equal(ciTrouble(pr([{ name: 'check', conclusion: 'STARTUP_FAILURE' }, ok('e2e'), ok('api')]), req), 'infra');
+  // Every required check red at once (Actions refused, the local runner crashed): infrastructure.
+  const allRed = pr(req.map((name) => ({ context: name, state: 'ERROR' })));
+  assert.equal(ciTrouble(allRed, req, true), 'infra');
+  // A real failure next to a cancelled one is still a failure.
+  assert.equal(
+    ciTrouble(pr([{ name: 'check', conclusion: 'FAILURE' }, { name: 'e2e', conclusion: 'CANCELLED' }, ok('api')]), req),
+    'failing',
+  );
+  // One required check only: all red is a real failure, not an outage.
+  assert.equal(ciTrouble(pr([{ name: 'check', conclusion: 'FAILURE' }]), ['check']), 'failing');
+  // No failure: a conflict alone, or nothing.
+  assert.equal(ciTrouble(pr(req.map(ok), { mergeable: 'CONFLICTING' }), req), 'conflict');
+  assert.equal(ciTrouble(pr(req.map(ok)), req), 'none');
+  assert.equal(runIdOf({ detailsUrl: 'https://github.com/o/r/actions/runs/123/job/9' }), '123');
+  assert.equal(runIdOf({ context: 'check', targetUrl: 'x' }), null);
 });
