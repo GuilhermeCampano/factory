@@ -317,6 +317,7 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `review.add` | list of objects | `factory.json` | the repo's own lenses, each a reviewer that follows the file |
 | `review.add[].name` | string | `factory.json` | the lens’s name, as findings and the review log show it (no commas) (required) |
 | `review.add[].file` | string | `factory.json` | a Markdown file in the repo the lens follows (required) |
+| `review.add[].paths` | list of string | `factory.json` | globs from the repo root: the lens runs only when the diff touches one (none: always) |
 | `awsGuidance` | object | `factory.json` | check changes to your API, data and infrastructure against AWS guidance: the Planner and Reviewer read AWS documentation and skills (read-only, no account), and the Reviewer runs the aws-guidance lens when a diff touches these paths |
 | `awsGuidance.paths` | list of string | `factory.json` | globs of the files that count, such as apps/api/** and infra/**; empty or unset turns the feature off |
 | `persistentFacts` | list of string | `factory.json` | standing rules every build follows and its PR reports on, such as a visual check at set widths or a localisation rule |

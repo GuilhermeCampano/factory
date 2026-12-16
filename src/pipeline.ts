@@ -77,7 +77,15 @@ import {
 } from './buildgate.js';
 import { checkRows, checksSection, cleanPrBody, footerOf, prBody, putSection, touchedRules } from './prbody.js';
 import type { GhCheck } from './snapshot.js';
-import { awsGuidanceApplies, awsPlanPrompt, lensPrompt, plainReview, settledIn } from './lenses.js';
+import {
+  awsGuidanceApplies,
+  awsPlanPrompt,
+  lensPrompt,
+  lensesFor,
+  plainReview,
+  settledIn,
+  standardsPrompt,
+} from './lenses.js';
 import { readSpecLog } from './speclog.js';
 import {
   ACCEPT,
@@ -364,13 +372,24 @@ const designLine =
   `Rendered mockups and design boards (images git does not hold) are in \`${DESIGN_DIR}/<epic slug>/\`: open the ones ` +
   'the epic, DESIGN or EXPERIENCE link for this story, and name each one a task builds from in the spec, by that path.';
 
+/** The repo's truth sources, from `context` in factory.json or the product docs' defaults. */
+function sources() {
+  const product = { prd: cfg.prd, design: cfg.design, experience: cfg.experience, architecture: cfg.architecture };
+  return (
+    cfg.context ??
+    defaultSources(Object.fromEntries(Object.entries(product).filter(([, v]) => v)) as Record<string, string>)
+  );
+}
+/** The truth docs (not the archive) that exist in the card's worktree, for the reviewers (#236). */
+const truthDocs = (c: Card) =>
+  sources()
+    .filter((s) => !s.archive && fs.existsSync(path.join(c.worktree, s.path)))
+    .map((s) => s.path);
+
 // The repo's truth for the Planner, from `context` in factory.json, as it stands in the card's worktree.
 function sourcesFor(c: Card): string {
-  const product = { prd: cfg.prd, design: cfg.design, experience: cfg.experience, architecture: cfg.architecture };
-  const sources =
-    cfg.context ??
-    defaultSources(Object.fromEntries(Object.entries(product).filter(([, v]) => v)) as Record<string, string>);
-  const block = contextBlock(sources, (p) => fs.existsSync(path.join(c.worktree, p)));
+  const list = sources();
+  const block = contextBlock(list, (p) => fs.existsSync(path.join(c.worktree, p)));
   const frames = fs.existsSync(path.join(c.worktree, DESIGN_DIR)) ? designLine : '';
   return [block, frames]
     .filter(Boolean)
@@ -960,11 +979,13 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`
       : '';
     const evidence = `\n\nEvidence page, once the Verifier has run: http://localhost:${String(cfg.port)}/evidence?n=${String(c.number)}`;
-    const aws = awsGuidanceApplies(cfg.awsGuidance, await changedFiles(c));
+    const files = await changedFiles(c);
+    const aws = awsGuidanceApplies(cfg.awsGuidance, files);
+    const standards = standardsPrompt(truthDocs(c), lensesFor(cfg.review, aws, files));
     const r = await runAgent(
       c,
       'reviewer',
-      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review, aws)}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
+      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review, aws, files)}${standards}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
     );
     if (r) c.reviewFrom = undefined;
     if (!r) return;

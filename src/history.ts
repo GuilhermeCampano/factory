@@ -72,7 +72,7 @@ export function recordStage(c: Card): Promise<boolean> {
 
 /** Numbers findings by bucket (B1, N1, D1...), in the order given. */
 export function numbered(
-  findings: { bucket: string; text: string; where?: string; settle?: string }[],
+  findings: { bucket: string; text: string; where?: string; settle?: string; lens?: string }[],
   letter?: string,
 ): Finding[] {
   const seen: Record<string, number> = {};
@@ -85,6 +85,7 @@ export function numbered(
       text: f.text,
       ...(f.where ? { where: f.where } : {}),
       ...(f.settle ? { settle: f.settle } : {}),
+      ...(f.lens?.trim() ? { lens: f.lens.trim() } : {}),
       verdict: '',
     };
   });

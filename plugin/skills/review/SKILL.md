@@ -51,7 +51,7 @@ Otherwise run the panel in step 2a.
 
 The reviewer instructions are in `reviewers/` in this skill's base directory. Launch every lens as a subagent (general-purpose) in a single message so they run at the same time. Give each one only this:
 
-> Read `<skill dir>/reviewers/<file>` completely and follow it. Diff: `<D>/diff.patch`. <the extra input below> Do not run any skill and do not start subagents of your own: you are the reviewer. Return your findings as text in your final message.
+> Read `<skill dir>/reviewers/<file>` completely and follow it. Diff: `<D>/diff.patch`. <the extra input below> <the repo's standards line from your message, if it has one> Do not run any skill and do not start subagents of your own: you are the reviewer. Return your findings as text in your final message.
 
 | Reviewer | File | Extra input | Looks for |
 |---|---|---|---|
@@ -61,7 +61,7 @@ The reviewer instructions are in `reviewers/` in this skill's base directory. La
 | Acceptance | `acceptance.md` | `Spec: <spec path>` | criteria missed, boundaries broken, work the spec never asked for |
 | Structure | `structure.md` | none | duplication, misplaced responsibility, coupling, names, leftovers |
 | AWS guidance | `aws-guidance.md` | the AWS paths from the message | the change against AWS documentation and skills (only when listed) |
-| An added lens | its file in the repo | none | what its file says |
+| An added lens | its file in the repo | none | what its file says (one with paths is listed only when the diff touches them) |
 
 If a reviewer fails or returns nothing, note it and go on with the others. If all of them fail, stop with `blocked`.
 
@@ -101,6 +101,8 @@ Sort each group into one bucket:
 | **deferred** | only `maybe-false` that would be `medium` or `high` if true; or the fix is in CLAUDE.md, AGENTS.md or another spec | listed in the walkthrough |
 
 A blocker names its file and line, what goes wrong, and the fix.
+
+Every finding names the lens that raised it in `lens`, as the lens list names it (`edge cases`, `acceptance`, an added lens's name; `solo` for a solo review). A group takes the lens of its strongest member. The factory writes it in the Review log, so the owner can see which lenses find real problems and which only add noise.
 
 A gap in the tests alone, where the code does what the spec says but a test wouldn't catch it breaking, is a **nit**, never a blocker. The Verifier judges whether each QA row's test really proves it. A gap blocks only when the code is wrong too.
 

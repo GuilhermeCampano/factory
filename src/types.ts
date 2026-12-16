@@ -355,7 +355,7 @@ export interface Answer {
   openFindings?: { text: string; where?: string; cases?: string[] }[];
   /** The Reviewer's lenses (`solo`, or their names) and its findings, sorted into buckets. */
   reviewers?: string[];
-  findings?: { bucket: string; text: string; where?: string; settle?: string }[];
+  findings?: { bucket: string; text: string; where?: string; settle?: string; lens?: string }[];
   /** The Builder: how the change follows each repo rule (factory.json `persistentFacts`). */
   rules?: { rule: string; how: string }[];
   /** The Builder's notes for the PR description, as it gave them (src/prbody.ts `cleanPrBody` checks them). */
