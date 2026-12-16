@@ -281,6 +281,11 @@
             }
           }
         },
+        "carriedFrom": {
+          "type": "string",
+          "minLength": 7,
+          "description": "Set when a re-verify after a CI-only fix did not run this case again: the commit it was proven on."
+        },
         "wireFrom": {
           "type": "string",
           "minLength": 1,

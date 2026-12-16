@@ -20,7 +20,15 @@ import { publishRun, s3Target } from './s3publish.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
-import { evidenceRecord, faultsBlock, orphanShots, otherShots, weakProofAsk } from './evidence.js';
+import {
+  carryOver,
+  evidenceRecord,
+  faultsBlock,
+  orphanShots,
+  otherShots,
+  weakProofAsk,
+  type CaseIn,
+} from './evidence.js';
 import { checkText } from './format.js';
 import { missingFromSpec, readItems } from './deferred.js';
 import {
@@ -246,6 +254,7 @@ export async function followBranch(c: Card): Promise<void> {
 export function ownerFix(c: Card) {
   const a = c.answer ?? '';
   c.answer = null;
+  c.reverifyFrom = undefined; // the owner's fix can touch anything: Verify runs in full
   c.fixRounds = Math.min(c.fixRounds, cfg.maxFixRounds - 1);
   // The round the owner answered (a reviewer's questions, a stuck fix) stays open; else the answer starts one.
   const open = c.openRound?.findings ?? [];
@@ -575,6 +584,31 @@ function withOrphansFailed(r: Answer, orphans: string[]): Answer {
   if (!orphans.length) return r;
   const line = `screenshot ${orphans.join(', ')} belongs to no case`;
   return { ...r, status: 'fail', items: [...(r.items ?? []), `plan: ${line}`], found: [...(r.found ?? []), line] };
+}
+/**
+ * After a CI-only fix (#235): the last passing run's cases and the files changed since its head, so the Verifier runs
+ * again only the cases those files can touch. Null for a full run: no earlier proof, or a fix that was not CI's alone.
+ */
+async function reverifyScope(c: Card): Promise<{ from: string; earlier: CaseIn[]; prompt: string } | null> {
+  const from = c.reverifyFrom;
+  const file = path.join(evidenceDir(c.number), 'evidence.json');
+  if (!from || !fs.existsSync(file)) return null;
+  const earlier = ((JSON.parse(fs.readFileSync(file, 'utf8')) as { cases?: CaseIn[] }).cases ?? []).filter(
+    (k) => typeof k.id === 'string',
+  );
+  if (!earlier.length) return null;
+  const files = (await sh('git', ['diff', '--name-only', `${from}..HEAD`], c.worktree).catch(() => ''))
+    .split('\n')
+    .filter(Boolean);
+  const word = (v: unknown) => (typeof v === 'string' ? v : '');
+  const line = (k: CaseIn) => `- ${word(k.id)} (${word(k.check)}): ${word(k.text)}`;
+  const prompt = [
+    `\n\nThis Verify follows a fix made only for CI. Every case below passed on ${from.slice(0, 7)}. Since then these files changed:`,
+    files.length ? files.map((f) => `- ${f}`).join('\n') : '- none',
+    'Run again only the cases those files can affect (a test file named in a case, the code it covers, a screen it shows), plus every H case, and answer with only those cases. Every other case carries over as proven on that commit; the factory keeps it.',
+    `Cases of the last passing run:\n${earlier.map(line).join('\n')}`,
+  ].join('\n\n');
+  return { from, earlier, prompt };
 }
 /** A Verifier session with the dev stack up, asked once more if its answer has no cases. */
 async function verifierRun(c: Card, prompt: string, o: DevOptions = {}): Promise<Answer | null | undefined> {
@@ -932,6 +966,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     } else if (r.status === 'blockers') {
       const items = toFix(findings).length ? toFix(findings) : r.items || [];
       record('reviewer', `Sent it back with ${plural(items.length, 'blocker')} to fix.`, { card: c.number });
+      c.reverifyFrom = undefined; // a fix for the review, not only for CI: Verify runs in full
       await fix(c, items);
     } else await stop(c, 'review questions', r.questions || []);
   },
@@ -941,11 +976,16 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     c.stackFailed = false;
     if (c.answer) return ownerFix(c);
     const checks = await checksForChange(c);
-    const r = await verifierRun(
+    const again = await reverifyScope(c);
+    const asked = await verifierRun(
       c,
-      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${checks}\n\nEvidence folder: ${evidenceDir(c.number)}`,
+      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${checks}\n\nEvidence folder: ${evidenceDir(c.number)}${again?.prompt ?? ''}`,
     );
-    if (!r) return;
+    if (!asked) return;
+    c.reverifyFrom = undefined;
+    const r = again
+      ? { ...asked, cases: carryOver(again.earlier, (asked.cases ?? []) as CaseIn[], again.from) }
+      : asked;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
     const proof = evidenceRecord(c, r, specPath(c), new Date(), await changedFiles(c));
@@ -962,6 +1002,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       return fix(c, toFix(failing));
     }
     c.evidence = r.evidence;
+    c.verifiedHead = (await sh('git', ['rev-parse', 'HEAD'], c.worktree).catch(() => '')).trim() || undefined;
     move(c, 'handoff');
   },
   async journey(c) {
@@ -1227,6 +1268,8 @@ export async function ciFix(c: Card, items: string[], head: string, { count = tr
     );
     openRound(c, ['ci'], findings);
     c.reviewFrom = head || undefined;
+    // Only a CI fix narrows the next Verify; a review or Verifier finding in between brings back the full run.
+    c.reverifyFrom = c.verifiedHead;
     c.handoffRuns = []; // the branch changes: the hand-off workflows run again
     // Back in Review first, so a stop in the fix round is answered there like any other review fix.
     move(c, 'review');

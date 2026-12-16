@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { factory } from './fakes/factory.mjs';
+import { carryOver } from '../dist/evidence.js';
 
 const pr = (checks, extra = {}) => ({ state: 'OPEN', additions: 1, deletions: 0, changedFiles: 1, checks, ...extra });
 
@@ -260,4 +261,52 @@ test('#234 only a check that judged the code and failed is a fix round', () => {
   assert.equal(ciTrouble(pr(req.map(ok)), req), 'none');
   assert.equal(runIdOf({ detailsUrl: 'https://github.com/o/r/actions/runs/123/job/9' }), '123');
   assert.equal(runIdOf({ context: 'check', targetUrl: 'x' }), null);
+});
+
+test('#235 after a CI-only fix, Verify gets the earlier cases and runs only what changed; the rest carry over', async (t) => {
+  const two = {
+    ...pass,
+    cases: [
+      { id: 'H1', kind: 'happy', text: 'sorted', check: 'e2e', result: 'pass', proof: 'e2e passed' },
+      { id: 'E1', kind: 'edge', text: 'empty list', check: 'unit', result: 'pass', proof: 'unit passed' },
+    ],
+  };
+  const onlyH1 = {
+    ...pass,
+    cases: [{ id: 'H1', kind: 'happy', text: 'sorted', check: 'e2e', result: 'pass', proof: 'again' }],
+  };
+  const f = await factory({ ...script, verifier: [two, onlyH1] });
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  f.setGh((s) => (s.prs[7].checks = [{ name: 'e2e', conclusion: 'FAILURE', detailsUrl: 'https://ci/run/9' }]));
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(() => f.sessions().filter((s) => s.agent === 'verifier').length === 2, 20000);
+  await f.until('merge');
+  await f.api('POST', '/api/auto', { on: false });
+  const [first, second] = f.sessions().filter((s) => s.agent === 'verifier');
+  assert.doesNotMatch(first.prompt, /follows a fix made only for CI/);
+  assert.match(second.prompt, /This Verify follows a fix made only for CI\. Every case below passed on [0-9a-f]{7}/);
+  assert.match(second.prompt, /- E1 \(unit\): empty list/);
+  const ev = JSON.parse(fs.readFileSync(path.join(f.proj, '.factory/evidence/1/evidence.json'), 'utf8'));
+  assert.deepEqual(
+    ev.cases.map((k) => [k.id, k.proof, !!k.carriedFrom]),
+    [
+      ['H1', 'again', false],
+      ['E1', 'unit passed', true],
+    ],
+  );
+});
+
+test('#235 carryOver keeps the earlier order, replaces what ran again, and keeps the first commit a case was proven on', () => {
+  const earlier = [
+    { id: 'H1', proof: 'a' },
+    { id: 'E1', proof: 'b' },
+    { id: 'A1', proof: 'c', carriedFrom: 'oldsha1' },
+  ];
+  assert.deepEqual(carryOver(earlier, [{ id: 'E1', proof: 'new' }], 'abc1234'), [
+    { id: 'H1', proof: 'a', carriedFrom: 'abc1234' },
+    { id: 'E1', proof: 'new' },
+    { id: 'A1', proof: 'c', carriedFrom: 'oldsha1' },
+  ]);
 });

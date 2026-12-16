@@ -134,6 +134,13 @@ most 200 characters) saying why. A run with neither, on a change across several 
 
 **The code.** Find the few places in the change that decide the outcomes the cases prove: the rule that refuses, the function that counts, the handler that maps a result to a status. Keep each as a short excerpt with its file and one line on which cases it decides, and list those cases in `cases`: the report shows the excerpt once, with the first of them, and points the others to it. Give `file` as `path:first-last` so its lines are numbered. Three to five is enough; this is the code a reviewer would want next to the proof, not the whole diff. The `snippet` is the code itself, 3 to 15 lines copied from the change as they stand (`path:line` in `file`), never a sentence about it: the sentence goes in `why`.
 
+## Re-verify after a CI-only fix
+
+When the prompt says this Verify follows a fix made only for CI, it lists the files changed since the last passing
+run and that run's cases. Run again only the cases those files can affect (a test file a case names, the code it
+covers, a screen it shows), plus every `H` case, and answer with only those. Do not repeat the rest: the factory
+carries them over, marked with the commit they were proven on. When unsure whether a case is touched, run it.
+
 ## 4. Record
 
 For each case record:
