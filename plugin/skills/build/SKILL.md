@@ -31,7 +31,8 @@ Read the whole spec: why, boundaries, acceptance criteria, code map, tasks, QA m
 ## 2. Build one task at a time
 
 - Do the tasks in order. When one is done, tick its box in the spec (`- [x]`) and commit the code with it: `feat(<change>): <task>`.
-- Every QA matrix row whose check is `unit` or `component` is a test you write. Name the test after the row's id, for example `H1 shows all three sections`, so the Verifier can find it.
+- Every QA matrix row whose check is `unit`, `component` or `e2e` is a test you write. Name the test after the row's id, for example `H1 shows all three sections`, so the Verifier can find it.
+- Write e2e as journeys: at most one spec per feature, with the `e2e` rows as steps of it. A rule or state that a component test can assert is a component test, not an e2e one.
 - When a test disagrees with the spec, fix the code. Never bend the expectation to match the code. If the row itself is unclear, stop and ask (see step 4).
 - Match the code around you: its patterns, naming and helpers. Don't add an abstraction the spec didn't call for.
 
@@ -40,7 +41,8 @@ Read the whole spec: why, boundaries, acceptance criteria, code map, tasks, QA m
 - While building, run only the tests for the files you changed, plus the typecheck. Most runners have a way to do this, for example `vitest related --run <files>`, `jest --findRelatedTests <files>` or `pytest <paths>`.
 - Run the spec's verification commands and the project's verify commands once, at the end.
 - Don't rerun a suite that already passed on the same code.
-- Never run e2e or coverage, and never start the dev server or open the app in a browser. The Verifier and CI do that, unless a repo rule asks you for a check.
+- Run only the e2e specs you added or changed, through the project's verify command for them (one scoped to the e2e paths, for example `scripts/e2e-changed.sh`), and fix what fails before you hand off. A spec nobody ran is a guess, and CI is a slow place to find out. If the project has no such command, say so in the PR description.
+- Never run the whole e2e suite or coverage, and never start the dev server or open the app in a browser yourself. The Verifier and CI do that.
 
 ## 4. Stop instead of guessing
 

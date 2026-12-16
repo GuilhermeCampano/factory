@@ -69,3 +69,12 @@ test('the status report reads the live board first, says when it is not live, an
   for (const phase of ['Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done today', 'Inbox, next 3'])
     assert.ok(s.includes(`**${phase}**`) || s.includes(`\n${phase}\n`), phase);
 });
+
+test('#233 the Builder writes e2e rows as journeys and runs only the e2e specs it touched', () => {
+  const build = read('build');
+  assert.doesNotMatch(build, /Never run e2e/);
+  assert.match(build, /`unit`, `component` or `e2e` is a test you write/);
+  assert.match(build, /Run only the e2e specs you added or changed/);
+  assert.match(build, /Never run the whole e2e suite/);
+  assert.match(read('plan'), /the Builder writes `unit`, `component` and `e2e` tests/);
+});
