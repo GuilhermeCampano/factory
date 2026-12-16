@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { checkText, readFrontmatter, type Kind, type Problem } from './format.js';
 import { configProblems } from './settings.js';
 import { LOCAL_FILE, localKeysWarning, localProblems } from './localconfig.js';
-import { SETTINGS_FILE, skillsNote, skillsProblem } from './skills.js';
+import { SETTINGS_FILE, skillsNote, skillsProblem, staleNote } from './skills.js';
 import { factoryFolders, mediaProblems, type MediaConfig } from './media.js';
 
 export interface Result {
@@ -226,9 +226,12 @@ export function validate(
   // This machine's settings in factory.json still work: a note, not a problem.
   const note = config.includes('factory.json') ? localKeysWarning(readJsonQuiet(path.join(root, 'factory.json'))) : '';
   const noSkills = args.length ? '' : quiet(() => skillsNote(root));
+  // This machine's copy of the plugin, behind the pin: a note, never a problem (CI has none).
+  const stale = args.length ? '' : quiet(() => staleNote(root));
   const err = [
     ...(note ? [note] : []),
     ...(noSkills ? [noSkills] : []),
+    ...(stale ? [stale] : []),
     results.length
       ? `factory validate: ${results.length} file${results.length === 1 ? '' : 's'}, ${count ? `${count} problem${count === 1 ? '' : 's'} in ${bad.length}` : 'all right'}`
       : 'factory validate: no artifacts found',
