@@ -502,7 +502,14 @@ test('stuck at the hand-off: a message goes to the Builder, and an answer in wor
   assert.equal(c.stage, 'handoff');
   assert.match(c.waiting.questions[0].text, /F1: factory validate: docs\/deferred\/DW-3\.md/);
   // A message while no agent runs reaches the Builder, not the Verifier that ran last.
-  await f.api('POST', `/api/message?n=${String(c.number)}`, { text: 'Name the line in DW-3' });
+  // The stop shows before the stage has let go of the card; until then the board answers 409 "try again" (as the owner
+  // would, the test sends it again). Sent once and ignored, the message was lost and the test failed on CI.
+  let sent = null;
+  for (let i = 0; i < 100 && sent?.ok !== true; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 50));
+    sent = await f.api('POST', `/api/message?n=${String(c.number)}`, { text: 'Name the line in DW-3' });
+  }
+  assert.deepEqual(sent, { ok: true });
   // 20 s like the other pipeline waits: under the full suite's load on CI the resumed session took over 5 s to start.
   await f.eventually(() => f.sessions().filter((s) => s.agent === 'builder').length === 2, 20000);
   assert.equal(f.sessions().at(-1).agent, 'builder');
