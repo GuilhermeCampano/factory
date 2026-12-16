@@ -255,6 +255,26 @@ export const ANSWER = {
           gap: { type: 'string' }, // a partial case: the missing test or proof, by name
           group: { type: 'string' }, // what the person does, in a few words: the report groups cases by it
           learn: { type: 'string' }, // one line a reader learns from this case about how the app works
+          // A screenshot case next to its mockup (#238): each visible difference, intended (with the spec line) or a defect.
+          design: {
+            type: 'object',
+            required: ['ref', 'differences'],
+            properties: {
+              ref: { type: 'string' },
+              differences: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['text', 'verdict'],
+                  properties: {
+                    text: { type: 'string' },
+                    verdict: { type: 'string', enum: ['intended', 'defect'] },
+                    spec: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
           tests: {
             type: 'array',
             items: {

@@ -40,6 +40,7 @@ In this order. Optional sections are left out when empty, except where noted.
 | `## Boundaries` | yes | `- Always:` rules that must hold, `- Never:` what is out of scope or not to be done |
 | `## Acceptance criteria` | yes | `- AC<n> Given <state>, when <action>, then <result>` |
 | `## Code map` | yes | `` - `path` – <its role> `` for every file the change touches |
+| `## Design references` | when the story changes how a screen looks | one line per screen and width: `- <screen> (<phone, desktop or both>) → <ref>`, the ref a rendered frame's path, an artifact link or `#board-<name>`; or `- none: the owner confirms the layout`, with an `owner` QA row for it. The Builder and the Verifier get these lines |
 | `## Tasks` | yes | `` - [ ] <n> `path` – <action> – <why> ``; the Builder ticks each as it lands |
 | `## QA matrix` | yes | `- [ ] <id> <case> → <expected> (check: <check>)`, every category present (below) |
 | `## Verification` | yes | `` - `<command>` → <what passing looks like> `` |

@@ -74,6 +74,9 @@ updated: <today, YYYY-MM-DD>
 ## Code map
 - `path/to/file` – <its role in this change>
 
+## Design references
+- <screen> (<phone, desktop or both>) → <a rendered frame's path, an artifact link or `#board-<name>`>
+
 ## Tasks
 - [ ] 1 `path/to/file` – <action> – <why>
 
@@ -94,6 +97,7 @@ updated: <today, YYYY-MM-DD>
 - **Impact:** `high` if it touches any of the high-impact areas you were given, `medium` for any other change users can see, and `low` otherwise.
 - **Tasks:** one per file where you can. Group tightly coupled changes, and keep each one small enough to build and check on its own.
 - **Verification:** the project's verify commands, plus any targeted command that proves this change.
+- **Design references:** for a story that changes how a screen looks, name the approved frame or design board each screen follows, per screen and width, from what the epic, DESIGN or EXPERIENCE link. The Builder builds to them and the Verifier compares its screenshots with them. When no mockup exists, write `- none: the owner confirms the layout` and add an `owner` QA row for the layout: never assume the plan matches a design nobody drew.
 - **Delete a section that has nothing in it,** except the QA matrix.
 
 ## 4. The QA matrix

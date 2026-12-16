@@ -47,6 +47,7 @@ import { contextBlock, defaultSources } from './context.js';
 import { copyDesign, DESIGN_DIR, pullDesign } from './media.js';
 import { codesFor } from './slices.js';
 import { parseSpec } from './spec.js';
+import { designBlock, designDefects, mockupFlag } from './designrefs.js';
 import { backToPlanning } from './design.js';
 import { sliceCodes, splitQuestion } from './slicing.js';
 import { decidable } from './policy.js';
@@ -278,7 +279,7 @@ export async function fix(c: Card, items: string[], { count = true } = {}): Prom
   const r = await runAgent(
     c,
     'builder',
-    `${ctx(c)} PR #${c.pr}. Job: fix.\n\n${items.map((x) => `- ${x}`).join('\n')}\n\nVerify commands:\n${checks}`,
+    `${ctx(c)} PR #${c.pr}. Job: fix.\n\n${items.map((x) => `- ${x}`).join('\n')}\n\nVerify commands:\n${checks}${designFor(c, 'builder')}`,
     { resume: c.sessions.builder },
   );
   if (!r) return;
@@ -375,6 +376,18 @@ function sourcesFor(c: Card): string {
     .filter(Boolean)
     .map((b) => `\n\n${b}`)
     .join('');
+}
+
+/** The spec's Design references for the Builder or the Verifier, with where rendered frames live (#238). */
+function designFor(c: Card, role: 'builder' | 'verifier'): string {
+  const f = path.join(c.worktree, specPath(c));
+  const section = fs.existsSync(f) ? parseSpec(fs.readFileSync(f, 'utf8')).sections['Design references'] : undefined;
+  const block = designBlock(section, role);
+  if (!block) return '';
+  const frames = fs.existsSync(path.join(c.worktree, DESIGN_DIR))
+    ? `\nA path under \`${DESIGN_DIR}/\` is a rendered frame (not in git); a \`#board-<name>\` is a section of the app's design-system page.`
+    : '';
+  return `${block}${frames}`;
 }
 
 // With the `artifact` publisher and no page yet: the command the owner runs to publish it (ADR 0005).
@@ -882,6 +895,12 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     }
     // Said here, not on the stage change: an approval moves the card itself, and may land before this step returns.
     record('planner', `Wrote the spec${c.impact ? `, ${c.impact} impact` : ''}.`, { card: c.number });
+    const planned = path.join(c.worktree, specPath(c));
+    if (fs.existsSync(planned)) {
+      const spec = parseSpec(fs.readFileSync(planned, 'utf8'));
+      const flag = mockupFlag(spec.qa, spec.sections['Design references']);
+      if (flag) record('factory', flag, { card: c.number, kind: 'decision' });
+    }
     move(c, 'build');
   },
   async build(c) {
@@ -903,9 +922,13 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         ? await runAgent(
             c,
             'builder',
-            `${ctx(c)} Job: rebuild. The plan changed after you built: PR #${String(c.pr ?? '')} follows the old spec.\n\nVerify commands:\n${verify}`,
+            `${ctx(c)} Job: rebuild. The plan changed after you built: PR #${String(c.pr ?? '')} follows the old spec.\n\nVerify commands:\n${verify}${designFor(c, 'builder')}`,
           )
-        : await runAgent(c, 'builder', `${ctx(c)} Job: build.\n\nVerify commands:\n${verify}`);
+        : await runAgent(
+            c,
+            'builder',
+            `${ctx(c)} Job: build.\n\nVerify commands:\n${verify}${designFor(c, 'builder')}`,
+          );
     c.answer = null;
     if (!r) return;
     c.rebuild = false;
@@ -979,13 +1002,18 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const again = await reverifyScope(c);
     const asked = await verifierRun(
       c,
-      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${checks}\n\nEvidence folder: ${evidenceDir(c.number)}${again?.prompt ?? ''}`,
+      `${ctx(c)} PR #${c.pr}.\n\nVerify commands:\n${checks}\n\nEvidence folder: ${evidenceDir(c.number)}${designFor(c, 'verifier')}${again?.prompt ?? ''}`,
     );
     if (!asked) return;
     c.reverifyFrom = undefined;
-    const r = again
-      ? { ...asked, cases: carryOver(again.earlier, (asked.cases ?? []) as CaseIn[], again.from) }
+    // A screen that differs from its mockup, recorded as a defect, fails the run even when the Verifier said pass.
+    const defects = designDefects(asked.cases as Parameters<typeof designDefects>[0]);
+    const judged = defects.length
+      ? { ...asked, status: 'fail' as const, items: [...(asked.items ?? []), ...defects] }
       : asked;
+    const r = again
+      ? { ...judged, cases: carryOver(again.earlier, (judged.cases ?? []) as CaseIn[], again.from) }
+      : judged;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
     const proof = evidenceRecord(c, r, specPath(c), new Date(), await changedFiles(c));

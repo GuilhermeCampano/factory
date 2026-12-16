@@ -27,6 +27,8 @@ export interface ReportCase {
   proof?: string;
   /** The commit a case was proven on, when a re-verify after a CI-only fix did not run it again (#235). */
   carriedFrom?: string;
+  /** The screen next to its mockup (#238): each difference, intended or a defect. */
+  design?: { ref?: string; differences?: { text?: string; verdict?: string; spec?: string }[] };
   gap?: string;
   group?: string;
   learn?: string;
@@ -119,11 +121,21 @@ function caseCard(c: ReportCase, o: ReportOptions, own: Excerpt[], elsewhere: Ma
   const tests = (c.tests ?? []).filter((t) => t.file || t.name);
   const shared = [...elsewhere].filter(([x]) => x.cases?.includes(id)).map(([, first]) => first);
   const carried = c.carriedFrom ?? '';
+  const diffs = c.design?.differences ?? [];
+  const design = c.design?.ref
+    ? block(
+        `Against the mockup <code>${esc(c.design.ref)}</code>`,
+        diffs.length
+          ? `<ul>${diffs.map((d) => `<li><span class="tag${d.verdict === 'defect' ? ' nc' : ''}">${d.verdict === 'defect' ? 'Defect' : 'Intended'}</span> ${inline(d.text ?? '')}${d.spec ? ` <span class="sub">(${inline(d.spec)})</span>` : ''}</li>`).join('')}</ul>`
+          : '<p>No visible difference.</p>',
+      )
+    : '';
   const proof = [
     carried
       ? `<p><span class="tag nc">Carried over: proven on ${esc(carried.slice(0, 7))}, not run again after a CI-only fix</span></p>`
       : '',
     c.proof ? `<p>${inline(c.proof)}</p>` : '',
+    design,
     r === 'partial' && c.gap ? `<p class="gap"><strong>Gap:</strong> ${inline(c.gap)}</p>` : '',
     tests.length
       ? `<ul class="tests">${tests.map((t) => `<li><code>${esc(t.file ?? '')}${t.line ? `:${String(t.line)}` : ''}</code> ${esc(t.name ?? '')}</li>`).join('')}</ul>`

@@ -311,6 +311,28 @@
         },
         "dom": {
           "type": "string"
+        },
+        "design": {
+          "type": "object",
+          "description": "A screenshot case next to the mockup frame its screen follows: every visible difference, intended (with the spec line) or a defect",
+          "required": ["ref", "differences"],
+          "additionalProperties": false,
+          "properties": {
+            "ref": { "type": "string", "minLength": 1 },
+            "differences": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["text", "verdict"],
+                "additionalProperties": false,
+                "properties": {
+                  "text": { "type": "string", "minLength": 1 },
+                  "verdict": { "enum": ["intended", "defect"] },
+                  "spec": { "type": "string" }
+                }
+              }
+            }
+          }
         }
       },
       "allOf": [
