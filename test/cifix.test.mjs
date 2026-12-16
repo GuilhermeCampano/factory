@@ -261,6 +261,8 @@ test('#234 only a check that judged the code and failed is a fix round', () => {
   assert.equal(ciTrouble(pr(req.map(ok)), req), 'none');
   assert.equal(runIdOf({ detailsUrl: 'https://github.com/o/r/actions/runs/123/job/9' }), '123');
   assert.equal(runIdOf({ context: 'check', targetUrl: 'x' }), null);
+});
+
 test('#235 after a CI-only fix, Verify gets the earlier cases and runs only what changed; the rest carry over', async (t) => {
   const two = {
     ...pass,
