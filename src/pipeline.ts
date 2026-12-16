@@ -600,7 +600,8 @@ async function reverifyScope(c: Card): Promise<{ from: string; earlier: CaseIn[]
   const files = (await sh('git', ['diff', '--name-only', `${from}..HEAD`], c.worktree).catch(() => ''))
     .split('\n')
     .filter(Boolean);
-  const line = (k: CaseIn) => `- ${String(k.id)} (${String(k.check ?? '')}): ${String(k.text ?? '')}`;
+  const word = (v: unknown) => (typeof v === 'string' ? v : '');
+  const line = (k: CaseIn) => `- ${word(k.id)} (${word(k.check)}): ${word(k.text)}`;
   const prompt = [
     `\n\nThis Verify follows a fix made only for CI. Every case below passed on ${from.slice(0, 7)}. Since then these files changed:`,
     files.length ? files.map((f) => `- ${f}`).join('\n') : '- none',
