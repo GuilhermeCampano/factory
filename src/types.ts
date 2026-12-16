@@ -70,6 +70,8 @@ export interface Config {
     publish?: string[];
     artifact?: string;
     faults?: string[];
+    /** Committed screenshot baselines to show before / after when a PR changes them (src/baselines.ts). */
+    baselines?: { paths: string[]; exclude?: string[]; max?: number };
     /** The `s3` publisher's bucket and link (ADR 0007). */
     s3?: { bucket: string; baseUrl: string; prefix?: string; profile?: string; region?: string };
   };

@@ -183,6 +183,60 @@
         }
       },
       "description": "review findings still open; a case they name is partial, not pass"
+    },
+    "baselines": {
+      "type": "object",
+      "required": ["base", "head", "total", "pairs", "leftOut"],
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "type": "string",
+          "description": "the merge-base with the base branch the before images come from"
+        },
+        "head": {
+          "type": "string",
+          "description": "the PR head the after images come from"
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "every matching baseline the PR changes, shown or not"
+        },
+        "leftOut": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "how many were not shown, past the cap on pairs or on the images' size"
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "change"],
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "change": {
+                "enum": ["changed", "new", "removed"]
+              },
+              "before": {
+                "type": "string",
+                "pattern": "^baseline-\\d{2,3}-before\\.(png|jpe?g|webp)$"
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^baseline-\\d{2,3}-after\\.(png|jpe?g|webp)$"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "description": "Before / after (factory.json `evidence.baselines`): each screenshot baseline the PR changes, base next to head, written by the factory from git"
     }
   },
   "$defs": {

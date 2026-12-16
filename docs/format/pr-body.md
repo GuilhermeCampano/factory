@@ -23,7 +23,7 @@ no frontmatter or schema check.
 | `decision` | string | **Decision and trade-off**: why this approach, what was rejected |
 | `outOfScope` | strings | **Out of scope**, linked to the next card or deferred item |
 | `lookClosely` | `{ where, why }`, at most 3 | **Look closely here**, `file:line` and one line. Without it the review's open findings that name a place are used |
-| `beforeAfter` | string | **Before and after**: two screenshots for a UI change, an example request and response for an API change |
+| `beforeAfter` | string | **Before and after**: two screenshots for a UI change, an example request and response for an API change. When the PR changes screenshot baselines (factory.json `evidence.baselines`), the factory puts `<n> screens change: see Before / after in the evidence report.` first in this section |
 | `tryByHand` | strings | **Try it by hand**, 3 or 4 steps; shown only when a case is `for-you` |
 | `config` | strings | **Config, data and migrations**: a new env var, flag, table or schema change, its default and the deploy order |
 | `leftForLater` | strings | **Left for later**, linked deferred items |

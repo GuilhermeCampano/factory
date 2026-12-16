@@ -1,5 +1,6 @@
 // The evidence record (factory/evidence@1, docs/format/evidence.md) the factory writes from the Verifier's answer.
 import { diagramProblems } from './answer.js';
+import { isBaselineShot } from './baselines.js';
 import type { Answer, Card } from './types.js';
 
 /**
@@ -148,11 +149,12 @@ const IMAGE = /\.(png|jpe?g|webp)$/i;
 
 /**
  * The screenshots in an evidence folder that no case names: a round that proved its cases another way (e2e) leaves
- * the earlier round's pictures unnamed, and the page shows them apart instead of hiding them. Sorted by name.
+ * the earlier round's pictures unnamed, and the page shows them apart instead of hiding them. Sorted by name. The
+ * before / after images (src/baselines.ts) are the factory's own, never a case's, so they are not among them.
  */
 export function otherShots(files: string[], cases: { shots?: unknown }[]): string[] {
   const named = new Set(cases.flatMap((k) => (Array.isArray(k.shots) ? (k.shots as unknown[]) : [])));
-  return files.filter((f) => IMAGE.test(f) && !named.has(f)).sort();
+  return files.filter((f) => IMAGE.test(f) && !named.has(f) && !isBaselineShot(f)).sort();
 }
 
 /**

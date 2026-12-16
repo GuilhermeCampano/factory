@@ -153,7 +153,12 @@ targets and a release watcher.
       "profile": "my-app-evidence",
       "region": "eu-west-1"
     },
-    "faults": ["api: APP_FAKE_FAIL=translate makes the fake translation provider answer 503"]
+    "faults": ["api: APP_FAKE_FAIL=translate makes the fake translation provider answer 503"],
+    "baselines": {
+      "paths": ["web/e2e/**/*-snapshots/*.png"],
+      "exclude": ["web/e2e/**/design-system-*.png"],
+      "max": 40
+    }
   },
   "handoff": {
     "workflows": [
@@ -279,6 +284,10 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `evidence.s3.region` | string | `factory.json` | the bucket's AWS region, when the profile does not set it |
 | `evidence.artifact` | string | `factory.json` | the Claude artifact that holds the evidence pages, one page per card or feature |
 | `evidence.faults` | list of string | `factory.json` | how to make each fake provider fail on the dev stack, one line each (an env var, a header, a request), so the Verifier shows a refusal on the wire |
+| `evidence.baselines` | object | `factory.json` | the evidence report's Before / after: each baseline the PR changes, from the merge-base with the base branch next to the PR head's, phone screens first, computed from git; unset: no section |
+| `evidence.baselines.paths` | list of string | `factory.json` | globs of the committed screenshot baseline images, from the repo root, such as `web/e2e/**/*-snapshots/*.png` (required) |
+| `evidence.baselines.exclude` | list of string | `factory.json` | globs of baselines to leave out of Before / after, such as one huge design-system board |
+| `evidence.baselines.max` | integer | `factory.json` | the most pairs a report shows (default 40); the report says how many more were left out |
 | `notify` | object | `factory.json` | phone pushes (OPS-01): one ntfy message per stop and hand-off |
 | `notify.ntfy` | string | `factory.json` | the ntfy topic URL; the topic name is its password, so prefer FACTORY_NTFY_URL in the environment (it wins) |
 | `notify.boardUrl` | string | `factory.json` | the board as your phone reaches it (a tunnel or LAN address): the push gets an Open the board action |
