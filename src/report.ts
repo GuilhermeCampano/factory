@@ -25,6 +25,8 @@ export interface ReportCase {
   check?: string;
   result?: string;
   proof?: string;
+  /** The commit a case was proven on, when a re-verify after a CI-only fix did not run it again (#235). */
+  carriedFrom?: string;
   gap?: string;
   group?: string;
   learn?: string;
@@ -116,7 +118,11 @@ function caseCard(c: ReportCase, o: ReportOptions, own: Excerpt[], elsewhere: Ma
   const shots = shotsOf(c, o);
   const tests = (c.tests ?? []).filter((t) => t.file || t.name);
   const shared = [...elsewhere].filter(([x]) => x.cases?.includes(id)).map(([, first]) => first);
+  const carried = c.carriedFrom ?? '';
   const proof = [
+    carried
+      ? `<p><span class="tag nc">Carried over: proven on ${esc(carried.slice(0, 7))}, not run again after a CI-only fix</span></p>`
+      : '',
     c.proof ? `<p>${inline(c.proof)}</p>` : '',
     r === 'partial' && c.gap ? `<p class="gap"><strong>Gap:</strong> ${inline(c.gap)}</p>` : '',
     tests.length

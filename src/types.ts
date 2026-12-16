@@ -254,6 +254,10 @@ export interface Card {
   respecs?: number;
   /** After a CI fix: the head before it, so the Reviewer reviews only the commits since. */
   reviewFrom?: string;
+  /** The head the last passing Verify proved, so a CI-only fix re-verifies only what changed since (#235). */
+  verifiedHead?: string;
+  /** Set by a CI fix: the next Verify re-runs only the cases the commits since this head could touch. */
+  reverifyFrom?: string;
   /** The evidence page's link in the evidence artifact, once the owner published it (EVD-03). */
   evidenceUrl?: string;
   /** The newest uploaded run of the evidence report, with the `s3` publisher (ADR 0007). */

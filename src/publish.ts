@@ -33,12 +33,16 @@ export function caseSummary(e: Evidence): string {
   const forYou = ids('for-you'),
     byCi = ids('ci'),
     partial = ids('partial'),
+    carried = cases.filter((c) => !!c.carriedFrom).map((c) => cell(c.id, 12)),
     failed = ids('fail');
   return [
     // Counted from the cases, never copied from a score someone wrote.
     `**${cases.length ? scoreLine(scoreOf(cases)) : 'No score'}**${cases.length ? '' : ' (no cases were recorded)'}`,
     forYou.length ? `For you to check by hand: ${forYou.join(', ')}.` : '',
     byCi.length ? `Proven by the PR's CI checks: ${byCi.join(', ')}.` : '',
+    carried.length
+      ? `Carried over from the last passing run, not run again after a CI-only fix: ${carried.join(', ')}.`
+      : '',
     partial.length ? `Partial, a proof is missing: ${partial.join(', ')}.` : '',
     failed.length ? `Failing: ${failed.join(', ')}.` : '',
   ]

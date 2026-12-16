@@ -54,7 +54,7 @@ export function passedLine(s: Score | string | undefined): string {
   return `${String(s.pass)} / ${String(s.pass + s.partial + s.fail)} passed`;
 }
 
-interface CaseIn {
+export interface CaseIn {
   id?: unknown;
   result?: unknown;
   gap?: unknown;
@@ -234,4 +234,15 @@ export function faultsBlock(faults: string[] | undefined): string {
   return list.length
     ? `\n\nFailure switches, to show a refusal on the wire (use them on the dev stack only):\n${list.map((f) => `- ${f}`).join('\n')}`
     : '';
+}
+
+/**
+ * A re-verify after a CI-only fix (#235): the Verifier answered only the cases it ran again; every other case of the
+ * last passing run carries over, marked with the commit it was proven on. A case answered again replaces the old one.
+ */
+export function carryOver(earlier: CaseIn[], again: CaseIn[], from: string): CaseIn[] {
+  const ran = new Set(again.map((c) => c.id));
+  const kept = earlier.filter((c) => !ran.has(c.id)).map((c) => ({ ...c, carriedFrom: c.carriedFrom ?? from }));
+  const order = new Map(earlier.map((c, i) => [c.id, i]));
+  return [...again, ...kept].sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
 }
