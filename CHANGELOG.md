@@ -6,6 +6,7 @@ Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor v
 ## [Unreleased]
 
 ### Changed
+- The "stuck at the hand-off" test sends its message again until the board takes it: the stop shows before the stage loop lets go of the card, and the board answers 409 "try again" in that gap (long enough on a loaded CI runner), so the message sent once was lost.
 - The repo's standards reach the reviewers (#236): `review.add` lenses take `paths`, so a web standards lens runs only when the diff touches web files, and every review prompt names the repo's `context` truth docs and the repo lenses that run, for each lens to read. Each finding records the lens that raised it, written in the Review log as ` · lens: <name>`.
 - After a fix made only for CI, Verify runs again only the cases the changed files can touch, plus the happy path (#235). The factory carries the other cases over from the last passing run, marked `carriedFrom` with the commit they were proven on, and the report and PR say which. A review, Verifier or owner fix in between still brings back the full run.
 - The Builder writes the `e2e` rows (at most one journey per feature) and runs only the e2e specs it added or changed, through the project's scoped verify command, before handing off (#233). It no longer leaves e2e to CI, where Saolora found about 11 failures that one local run would have caught.
