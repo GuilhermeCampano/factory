@@ -25,7 +25,7 @@ test('a place with no line leaves `where` out and keeps the words', () => {
 // A wrapped `## Deferred items` entry (Prettier, an editor) may break between "taken" and "in": the hand-off read each
 // line alone, missed it, and stopped the card on "DW-121 is open … list it" with the item listed (saolora GLD-11/12).
 test('a deferred item wrapped onto the next line still counts as listed, taken in or left', async () => {
-  const { listed, missingFromSpec } = await import('../dist/deferred.js');
+  const { listed, missingFromSpec } = await import('../dist/deferredlist.js');
   const spec = [
     '## Code map',
     '- apps/web/e2e/glossary.spec.ts',
