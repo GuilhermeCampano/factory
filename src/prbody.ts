@@ -250,6 +250,8 @@ export interface BodyInput {
   cases?: QaCase[];
   /** The evidence report's link line, or the board/artifact line. */
   reportLine?: string;
+  /** With changed screenshot baselines: `3 screens change: see Before / after in the evidence report.` */
+  screens?: string;
   /** The review's open findings, used for "Look closely here" when the Builder named no places. */
   openFindings?: { text: string; where?: string }[];
   checks?: string;
@@ -292,7 +294,8 @@ export function prBody(i: BodyInput): string {
         .slice(0, MAX_LOOK)
         .map((f) => ({ where: text(f.where), why: text(f.text) }));
   if (look.length) out['Look closely here'] = bullets(look.map((l) => `\`${l.where}\`: ${l.why}`));
-  if (n.beforeAfter) out['Before and after'] = n.beforeAfter;
+  const beforeAfter = [i.screens ?? '', n.beforeAfter ?? ''].filter(Boolean).join('\n\n');
+  if (beforeAfter) out['Before and after'] = beforeAfter;
   if (n.decision) out['Decision and trade-off'] = n.decision;
   if (n.outOfScope?.length) out['Out of scope'] = bullets(n.outOfScope);
   if (n.tryByHand?.length && forYou.length)

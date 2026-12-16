@@ -3,6 +3,7 @@
 // library at all: a summary with an honest score, the diagrams, then one open card per case, grouped by what the
 // person does. Every value from the record is escaped; only highlight.js's spans and the diagram renderers' SVG are
 // markup, and a Verifier-written SVG is sanitised first (src/svgsafe.ts).
+import type { Baselines } from './baselines.js';
 import { renderDiagram, type Diagram } from './diagrams.js';
 import { resultOf, scoreOf, type Result } from './evidence.js';
 import { codeBlock, esc, firstLine, langOf, text, wireBlock } from './highlight.js';
@@ -60,6 +61,8 @@ export interface ReportRecord {
   noDiagram?: string;
   openFindings?: { text?: string; where?: string; cases?: string[] }[];
   otherShots?: string[];
+  /** The screenshot baselines the PR changes, base next to head (src/baselines.ts). */
+  baselines?: Baselines;
 }
 export interface ReportOptions {
   /** The address of a screenshot: the board's /api/shot, or a data: URI in a static copy. */
@@ -111,6 +114,47 @@ function dataOf(c: ReportCase): string {
     `The data, before and after${d.source ? ` <span class="why">${inline(d.source)}</span>` : ''}`,
     `<div class="pair">${wireBlock(d.before ?? '', `${c.id ?? ''}: before`)}${wireBlock(d.after ?? '', `${c.id ?? ''}: after`)}</div>`,
   );
+}
+
+/** One side of a before / after pair: the image, or why there is none. */
+function side(label: string, file: string, shot: string | undefined, none: string, o: ReportOptions): string {
+  const alt = `${label}: ${file}`;
+  const body = shot
+    ? `<button type="button" class="zoom" data-src="${esc(o.shot(shot))}" data-alt="${esc(alt)}" aria-label="Zoom: ${esc(alt)}"><img src="${esc(o.shot(shot))}" alt="${esc(alt)}" loading="lazy"></button>`
+    : `<p class="none">${esc(none)}</p>`;
+  return `<figure><figcaption class="label">${esc(label)}</figcaption>${body}</figure>`;
+}
+
+const CHANGE = { changed: '', new: 'New screen', removed: 'Removed' } as const;
+
+/** Before / after: each changed screenshot baseline from the base branch next to the PR's, phone screens first. */
+export function baselinesSection(b: Baselines | undefined, o: ReportOptions): string {
+  const pairs = b?.pairs ?? [];
+  if (!b || !pairs.length) return '';
+  const n = b.total;
+  const left = b.leftOut
+    ? ` ${String(b.leftOut)} more ${b.leftOut === 1 ? 'is' : 'are'} left out, past the cap on pairs or on the images' size.`
+    : '';
+  const at = b.base && b.head ? ` Base \`${b.base.slice(0, 7)}\`, PR head \`${b.head.slice(0, 7)}\`.` : '';
+  const items = pairs
+    .map((p) => {
+      const name = p.file.split('/').pop() ?? p.file;
+      const dir = p.file.slice(0, p.file.length - name.length);
+      const tag = CHANGE[p.change] ? ` <span class="tag nc">${CHANGE[p.change]}</span>` : '';
+      const note = p.note ? ` <span class="sub">(${esc(p.note)})</span>` : '';
+      const tooLarge = 'Too large to show';
+      return `<div class="bapair"><p class="baname"><code>${esc(name)}</code>${tag}${note}${dir ? ` <span class="sub">${esc(dir)}</span>` : ''}</p><div class="ba">${side(
+        'Before (base)',
+        p.file,
+        p.before,
+        p.change === 'new' ? 'New screen: no baseline on the base branch' : tooLarge,
+        o,
+      )}${side('After (PR)', p.file, p.after, p.change === 'removed' ? 'Removed by this PR' : tooLarge, o)}</div></div>`;
+    })
+    .join('');
+  return `<section aria-labelledby="beforeafter"><h2 id="beforeafter">Before / after</h2><p class="sub">${inline(
+    `${String(n)} screenshot baseline${n === 1 ? '' : 's'} ${n === 1 ? 'changes' : 'change'} in this PR, phone first.${at}${left}`,
+  )}</p>${items}</section>`;
 }
 
 /** One case: its title and result, one line on what it teaches, and its proof, open. */
@@ -249,6 +293,7 @@ ${cases.length ? `<div class="bar" role="group" aria-label="Show only the cases 
 <button type="button" class="btn" id="clear" hidden>Show all</button><button type="button" class="btn main" id="fold" aria-pressed="false">Collapse all</button></div>
 </section>
 ${diagrams ? `<section aria-labelledby="how"><h2 id="how">How it works</h2>${diagrams}</section>` : e.noDiagram ? `<section aria-labelledby="how"><h2 id="how">How it works</h2><p class="sub">No diagram: ${esc(e.noDiagram)}</p></section>` : ''}
+${baselinesSection(e.baselines, o)}
 <section aria-labelledby="cases" class="cases"><h2 id="cases">${grouped ? 'What the person does' : 'The cases'}</h2>
 ${cards}
 </section>

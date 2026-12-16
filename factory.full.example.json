@@ -99,7 +99,12 @@
       "profile": "my-app-evidence",
       "region": "eu-west-1"
     },
-    "faults": ["api: APP_FAKE_FAIL=translate makes the fake translation provider answer 503"]
+    "faults": ["api: APP_FAKE_FAIL=translate makes the fake translation provider answer 503"],
+    "baselines": {
+      "paths": ["web/e2e/**/*-snapshots/*.png"],
+      "exclude": ["web/e2e/**/design-system-*.png"],
+      "max": 40
+    }
   },
   "handoff": {
     "workflows": [

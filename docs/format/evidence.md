@@ -40,6 +40,7 @@ Evidence is JSON. Top level:
 | `diagrams` | no | array of diagrams | below: how the change works, in the shape that fits its architecture. The default for a change across components, routes, services or stores |
 | `noDiagram` | no | string, 1 to 200 characters | why there is no diagram, in one line. Given when `diagrams` is absent; the report shows it as "No diagram: …" under How it works. A change across several top-level areas (`apps/web` and `apps/api`, `infra`) with neither gets the `found` line "No diagram for a change across several areas" (a warning, never a failure) |
 | `openFindings` | no | array of `{ text, where, cases }` | review findings still open. A case they name cannot pass: the record makes it `partial`, with the finding as its gap |
+| `baselines` | no | `{ base, head, total, pairs, leftOut }` | Before / after, written by the factory from git, never by the Verifier, when factory.json `evidence.baselines` is set and the PR changes a matching screenshot baseline. `base` is the merge-base with the base branch, `head` the PR head; `total` counts every matching baseline the PR changes, `leftOut` those not shown (past `max`, default 40, or 24 MB of images). Each pair is `{ file, change, before, after, note }`: `change` is `changed`, `new` (no `before`) or `removed` (no `after`); `before` and `after` name the images copied into the folder as `baseline-<nn>-before.png` and `baseline-<nn>-after.png`; `note` says why a side over 3 MB is not shown. Phone and mobile screens come first, then the rest, by file name |
 
 A case:
 
@@ -64,7 +65,8 @@ A case:
 | `dom` | no | string | the accessibility or DOM snapshot of the state a case proves, for a case with no wire |
 
 A screenshot the run took that no case names is asked about once; if it still belongs to no case, the run fails.
-Pictures from an earlier round stay in the folder and show apart, under "Other screenshots".
+Pictures from an earlier round stay in the folder and show apart, under "Other screenshots". The `baseline-*` images are
+the factory's own: they are never a case's screenshot, never an orphan, and are replaced on every run.
 
 ## Diagrams
 

@@ -17,6 +17,7 @@ import {
   type Evidence,
 } from './publish.js';
 import { publishRun, s3Target } from './s3publish.js';
+import { baselineConfig, baselineShots, collectBaselines, screensLine } from './baselines.js';
 import { runAgent } from './runner.js';
 import { stop } from './stops.js';
 import { move } from './transitions.js';
@@ -435,7 +436,7 @@ function writeStaticPage(c: Card, record: Record<string, unknown>, dir = evidenc
     const shots: Record<string, string> = {};
     const cases = (record.cases ?? []) as { shots?: string[] }[];
     const others = otherShots(fs.readdirSync(dir), cases);
-    for (const f of [...cases.flatMap((k) => k.shots ?? []), ...others]) {
+    for (const f of [...cases.flatMap((k) => k.shots ?? []), ...others, ...baselineShots(record.baselines)]) {
       const t = type[(f.split('.').pop() ?? '').toLowerCase()];
       const file = path.join(dir, f);
       if (t && f === path.basename(f) && fs.existsSync(file))
@@ -449,6 +450,38 @@ function writeStaticPage(c: Card, record: Record<string, unknown>, dir = evidenc
   } catch (e) {
     emit(c.number, { kind: 'progress', text: `could not write the static evidence page: ${errText(e)}` });
   }
+}
+/**
+ * The record with Before / after (factory.json `evidence.baselines`, src/baselines.ts): the baselines the branch
+ * changes, read from git in the card's worktree and copied into its evidence folder. A git failure leaves the
+ * section out and says so; it never holds the card.
+ */
+async function withBaselines(c: Card, record: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const conf = baselineConfig(cfg.evidence?.baselines);
+  const rest = { ...record };
+  delete rest.baselines;
+  if (!conf) return rest;
+  try {
+    const b = await collectBaselines(c.worktree, `origin/${cfg.base}`, evidenceDir(c.number), conf);
+    return b ? { ...rest, baselines: b } : rest;
+  } catch (e) {
+    emit(c.number, { kind: 'progress', text: `could not read the changed screenshot baselines: ${errText(e)}` });
+    return rest;
+  }
+}
+/**
+ * After the hand-off workflows (a baseline refresh commits new images): Before / after read again from the new head,
+ * and the record, the page and the upload written again when the pairs changed.
+ */
+async function refreshBaselines(c: Card) {
+  if (!baselineConfig(cfg.evidence?.baselines)) return;
+  const e = readEvidence(c.number);
+  if (!e) return;
+  const next = await withBaselines(c, e);
+  if (JSON.stringify(next.baselines ?? null) === JSON.stringify(e.baselines ?? null)) return;
+  fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(next, null, 2));
+  writeStaticPage(c, next);
+  await publishReport(c, next);
 }
 // With the `s3` publisher: uploads this run's evidence and keeps the report's link for the PR. A failed upload clears
 // an earlier run's link, so the PR never points at older evidence than the board shows; the card goes on either way.
@@ -500,6 +533,11 @@ async function reportRules(c: Card, said: RuleNote[] = []) {
     emit(c.number, { kind: 'progress', text: `could not add the repo rules to the PR: ${errText(e)}` });
   }
 }
+/** The hand-off comment's Before / after line, when the PR changes screenshot baselines. */
+const screensAt = (c: Card) => {
+  const line = screensLine(readEvidence(c.number)?.baselines);
+  return line ? ` ${line}` : '';
+};
 /** What the PR description shows of the evidence report: its link, or where the proof is. */
 function reportLine(c: Card): string {
   if (c.evidenceReport) return `${REPORT_LINE} ${c.evidenceReport}`;
@@ -524,6 +562,7 @@ async function writePr(c: Card, o: { said?: RuleNote[]; ran?: WorkflowResult[] }
       notes: c.prBody,
       cases: e?.cases,
       reportLine: e ? reportLine(c) : '',
+      screens: screensLine(e?.baselines),
       openFindings: e?.openFindings,
       checks: checksSection({ rows: [], local: !!cfg.localCi, verified: c.prBody.verified, extra: ran }),
       rules: touchedRules(cfg.persistentFacts ?? [], said),
@@ -1037,7 +1076,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       : judged;
     c.verified = r.summary;
     fs.mkdirSync(evidenceDir(c.number), { recursive: true });
-    const proof = evidenceRecord(c, r, specPath(c), new Date(), await changedFiles(c));
+    const proof = await withBaselines(c, evidenceRecord(c, r, specPath(c), new Date(), await changedFiles(c)));
     fs.writeFileSync(path.join(evidenceDir(c.number), 'evidence.json'), JSON.stringify(proof, null, 2));
     writeStaticPage(c, proof);
     await publishReport(c, proof);
@@ -1180,6 +1219,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         }
       }
     const ran = c.handoffRuns ?? [];
+    if (ran.some((w) => w.files.length)) await refreshBaselines(c);
     const pr = String(c.pr);
     const start = await howCiStarts(c, ran);
     if (start === 'missing' && !skip) {
@@ -1226,7 +1266,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     await commentOnce(
       c.number,
       `ready:${pr}:${String(c.fixRounds)}`,
-      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${c.evidenceReport ? `\n\nEvidence report: ${c.evidenceReport}` : ''}${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}${publish}`,
+      `Factory · ready for you · PR #${pr}\n\nReviewed and verified (${c.fixRounds} fix rounds, $${c.cost.toFixed(2)}). Read the walkthrough on the PR and merge when CI is green.${screensAt(c)}${c.evidenceReport ? `\n\nEvidence report: ${c.evidenceReport}` : ''}${ran.length ? `\n\nHand-off workflows:\n${describeResults(ran)}` : ''}${publish}`,
     );
     emit(c.number, { kind: 'stop', text: `ready to merge · PR #${pr}` });
     move(c, 'merge');

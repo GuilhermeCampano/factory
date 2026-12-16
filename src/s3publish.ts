@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { baselineShots } from './baselines.js';
 import { otherShots } from './evidence.js';
 import { awsArgs, pointerPage, runId, s3Folders, s3Uploads, s3Url, type S3Target } from './publish.js';
 import { errText } from './types.js';
@@ -40,9 +41,13 @@ export async function publishRun(
   const cases = (record.cases ?? []) as { shots?: string[] }[];
   const named = cases.flatMap((k) => k.shots ?? []);
   const present = new Set(fs.readdirSync(dir));
-  const files = ['index.html', 'evidence.json', ...named, ...otherShots([...present], cases)].filter((f) =>
-    present.has(f),
-  );
+  const files = [
+    'index.html',
+    'evidence.json',
+    ...named,
+    ...otherShots([...present], cases),
+    ...baselineShots(record.baselines),
+  ].filter((f) => present.has(f));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-evidence-'));
   const pointer = path.join(tmp, 'index.html');
   fs.writeFileSync(pointer, pointerPage(n, run));
