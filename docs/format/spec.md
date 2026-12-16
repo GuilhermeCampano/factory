@@ -67,8 +67,9 @@ once the Builder's fix ends. A Verifier's failing checks and an owner's own fix 
 Each round has these lines:
 
 - `Reviewers:` `solo`, the lenses run (`blind, edge cases, verification gap, acceptance`), `verifier` or `owner`
-- `Findings:` then one line each: `- <id> [<bucket>] <finding> (<file>:<line>) → <verdict>`; `- none` when the
-  round found nothing. The `(<file>:<line>)` part is optional.
+- `Findings:` then one line each: `- <id> [<bucket>] <finding> (<file>:<line>) → <verdict> · lens: <lens>`; `- none`
+  when the round found nothing. The `(<file>:<line>)` and ` · lens: <lens>` parts are optional: the lens that raised
+  the finding, from the reviewer's answer.
   - The bucket is `blocker`, `question` (the owner decides), `nit`, `deferred` or `pre-existing`.
   - The id is the bucket's letter and its number in the round (`B1`, `Q1`, `N1`, `D1`, `P1`), `V<n>` for a
     Verifier's failing check, `O1` for an owner's fix instruction.

@@ -9,6 +9,8 @@ export interface Finding {
   text: string;
   where?: string;
   verdict: string;
+  /** The lens that raised it (#236), written after the verdict as ` · lens: <name>`. */
+  lens?: string;
   /** What would settle a deferred finding: kept for its deferred-work item, not written in the Review log. */
   settle?: string;
 }
@@ -102,13 +104,15 @@ export function readSpecLog(text: string, firstLine = 1): { log: SpecLog; proble
           bad(line, 'review-log', 'a finding is `- <id> [<bucket>] <finding> (<file>:<line>) → <verdict>`');
           continue;
         }
+        const tagged = / · lens: (.+)$/.exec(f[5] ?? '');
         r.findings.push({
           line,
           id: f[1] ?? '',
           bucket: f[2] ?? '',
           text: f[3] ?? '',
           ...(f[4] ? { where: f[4] } : {}),
-          verdict: f[5] ?? '',
+          verdict: tagged ? (f[5] ?? '').slice(0, tagged.index) : (f[5] ?? ''),
+          ...(tagged?.[1] ? { lens: tagged[1].trim() } : {}),
         });
       } else
         bad(
@@ -185,7 +189,10 @@ function schemaLines(log: SpecLog): Problem[] {
 // ---------- writing ----------
 export function renderRound(r: Round): string {
   const findings = r.findings.length
-    ? r.findings.map((f) => `- ${f.id} [${f.bucket}] ${f.text}${f.where ? ` (${f.where})` : ''} → ${f.verdict}`)
+    ? r.findings.map(
+        (f) =>
+          `- ${f.id} [${f.bucket}] ${f.text}${f.where ? ` (${f.where})` : ''} → ${f.verdict}${f.lens ? ` · lens: ${f.lens}` : ''}`,
+      )
     : ['- none'];
   return [
     `### Round ${r.round} · ${r.date}`,

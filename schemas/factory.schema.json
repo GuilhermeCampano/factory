@@ -384,6 +384,11 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "a Markdown file in the repo the lens follows"
+              },
+              "paths": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "description": "globs from the repo root: the lens runs only when the diff touches one (none: always)"
               }
             }
           },

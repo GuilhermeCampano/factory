@@ -382,6 +382,7 @@ export const ANSWER = {
           text: { type: 'string' },
           where: { type: 'string' }, // file:line
           settle: { type: 'string' }, // a deferred or pre-existing finding: what would close it
+          lens: { type: 'string' }, // the lens that raised it, as the lens list names it (`solo` for a solo review)
         },
       },
     },

@@ -37,9 +37,16 @@ export const awsGuidanceApplies = (aws: AwsGuidanceConfig | undefined, files: st
 export interface ReviewConfig {
   /** Lenses to leave out, by id. */
   off?: string[];
-  /** The repo's own lenses: a name and a Markdown file in the repo the reviewer follows, like the shipped ones. */
-  add?: { name: string; file: string }[];
+  /**
+   * The repo's own lenses: a name and a Markdown file in the repo the reviewer follows, like the shipped ones. With
+   * `paths`, a lens runs only when the diff touches one of them (a web standards lens on `apps/web/**`).
+   */
+  add?: { name: string; file: string; paths?: string[] }[];
 }
+
+/** Whether a repo lens runs on this diff: always without paths, else when a changed file matches one. */
+const addedApplies = (a: { paths?: string[] }, files: string[] | undefined) =>
+  !a.paths?.length || !files || files.some((f) => a.paths?.some((g) => matches(f, g)));
 export interface Lens {
   name: string;
   /** Under the skill's `reviewers/` for a shipped lens; from the repo root for an added one. */
@@ -48,12 +55,20 @@ export interface Lens {
   when: string;
 }
 
-export function lensesFor(review: ReviewConfig | undefined, aws = false): Lens[] {
+/** The lenses for a diff. `files` are the changed files; without them every repo lens counts (the skill's own list). */
+export function lensesFor(review: ReviewConfig | undefined, aws = false, files?: string[]): Lens[] {
   const off = new Set(review?.off ?? []);
   return [
     ...LENSES.filter((l) => !off.has(l.id)).map((l) => ({ name: l.name, file: l.file, repo: false, when: l.when })),
     ...(aws ? [{ ...AWS_LENS, repo: false }] : []),
-    ...(review?.add ?? []).map((a) => ({ name: a.name, file: a.file, repo: true, when: 'always' })),
+    ...(review?.add ?? [])
+      .filter((a) => addedApplies(a, files))
+      .map((a) => ({
+        name: a.name,
+        file: a.file,
+        repo: true,
+        when: a.paths?.length ? `because the diff touches ${a.paths.join(', ')}` : 'always',
+      })),
   ];
 }
 /** The lens ids factory.json names that the skill doesn't have. */
@@ -61,9 +76,9 @@ export const unknownLenses = (review: ReviewConfig | undefined) =>
   (review?.off ?? []).filter((id) => !LENSES.some((l) => l.id === id));
 
 /** What the Reviewer is told about its lenses, when factory.json changes them; nothing when it doesn't. */
-export function lensPrompt(review: ReviewConfig | undefined, aws = false): string {
+export function lensPrompt(review: ReviewConfig | undefined, aws = false, files?: string[]): string {
   if (!review?.off?.length && !review?.add?.length && !aws) return '';
-  const list = lensesFor(review, aws)
+  const list = lensesFor(review, aws, files)
     .map(
       (l) =>
         `- ${l.name}: \`${l.repo ? l.file : `reviewers/${l.file}`}\`${l.repo ? ' (from the repo root)' : ''}, ${l.when}`,
@@ -122,4 +137,15 @@ export function plainReview(clean: boolean, reviewers: 'solo' | string[], findin
     n('pre-existing') && `${count(n('pre-existing'), 'older problem')} noted, not from this change`,
   ].filter(Boolean);
   return `${who} found no blockers${extra.length ? `; ${extra.join(', ')}` : ''}.`;
+}
+
+/**
+ * The repo's standards for every lens (#236): its truth docs from factory.json `context` (archive left out) and the
+ * files of the repo lenses that run. Reviewers otherwise see only the diff and their lens file, so a rule the repo
+ * wrote down (an effect cleans up, a boto3 client sets retries) never reaches them. Nothing when there are none.
+ */
+export function standardsPrompt(truth: string[], lenses: Lens[]): string {
+  const docs = [...new Set([...truth, ...lenses.filter((l) => l.repo).map((l) => l.file)])];
+  if (!docs.length) return '';
+  return `\n\nThe repo's standards, for every lens (pass this list to each reviewer): ${docs.map((d) => `\`${d}\``).join(', ')}. Read the parts that bear on the diff. A finding that breaks a written rule cites it (file and heading); one the docs settle otherwise is not a finding.`;
 }
