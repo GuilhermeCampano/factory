@@ -2,7 +2,7 @@
 import { record } from './activity.js';
 import { commentOnce, gh, label, repo } from './github.js';
 import { stop } from './stops.js';
-import { emit, save } from './state.js';
+import { emit, live, save } from './state.js';
 import { move } from './transitions.js';
 import { errText, type Card, type Epic, type Feature } from './types.js';
 import type { GhPr } from './snapshot.js';
@@ -174,10 +174,14 @@ export async function closeFeature(c: Card): Promise<void> {
 
 /**
  * A card's issue was closed on GitHub while the card was in flight, without its PR merging: the card pauses (no agent
- * runs for a closed issue) and says so on the issue, once. Reopening the issue leaves it paused for the owner to Run.
+ * runs for a closed issue: one at work is stopped, and a stop it was about to make is not made) and says so on the
+ * issue, once. The board leaves it out unless its PR is still open. Reopening the issue brings it back, paused for the
+ * owner to Run.
  */
 export async function issueClosed(c: Card, open: Set<number>, merged: boolean): Promise<void> {
-  const inFlight = c.stage !== 'done' && c.stage !== 'split';
+  // A journey run again after its fix cards merged runs on the feature the factory closed itself (closeFeature).
+  const rerun = c.stage === 'journey' && !!c.journey?.reranFor?.length;
+  const inFlight = c.stage !== 'done' && c.stage !== 'split' && !rerun;
   if (open.has(c.number)) {
     if (c.closedAt) {
       c.closedAt = undefined;
@@ -191,6 +195,12 @@ export async function issueClosed(c: Card, open: Set<number>, merged: boolean): 
   c.paused = true;
   const wasWaiting = !!c.waiting;
   c.waiting = null;
+  const run = live.get(c.number);
+  if (run) {
+    run.keep = false;
+    run.input.end();
+    await run.q?.interrupt().catch(() => {});
+  }
   save();
   record('factory', 'Its issue was closed on GitHub, so the card is paused.', { card: c.number, kind: 'error' });
   try {

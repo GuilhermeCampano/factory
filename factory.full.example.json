@@ -82,6 +82,10 @@
     "allow": ["web/e2e/**/*-snapshots/**", "web/public/**"],
     "store": "none"
   },
+  "lanes": {
+    "light": ["docs/**", "README.md", "CHANGELOG.md", ".factory-version"],
+    "noVerify": ["apps/web/e2e/**", "apps/api/tests/**", ".github/**", "factory.json", "CLAUDE.md", ".claude/**"]
+  },
   "awsGuidance": {
     "paths": ["apps/api/**", "infra/**"]
   },

@@ -17,6 +17,8 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'review', to: 'review', when: 'blockers fixed' },
   { from: 'verify', to: 'review', when: 'verify failed, fix pushed' },
   { from: 'verify', to: 'handoff', when: 'every case passed' },
+  // A change only to `lanes` paths (src/lanes.ts): docs skip Review and Verify, tests and CI skip Verify.
+  { from: 'review', to: 'handoff', when: 'a lane skips Verify: docs only, or reviewed tests and CI only' },
   { from: 'handoff', to: 'merge', when: 'PR marked ready for the owner' },
   { from: 'handoff', to: 'review', when: '`factory validate` failed on the branch: fix pushed' },
   { from: 'merge', to: 'done', when: 'the owner merged the PR' },

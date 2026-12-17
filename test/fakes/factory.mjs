@@ -62,7 +62,17 @@ export async function factory(
   if (local) fs.writeFileSync(path.join(proj, 'factory.local.json'), JSON.stringify(local));
   fs.writeFileSync(
     path.join(proj, 'factory.json'),
-    JSON.stringify({ repo: 'me/app', base: 'main', verify: ['npm test'], maxFixRounds, inboxLabel, ...config }),
+    // Lanes off: the fake Builders stand for a code change by touching README.md, which the shipped light lane would
+    // send past Review and Verify. test/lanes.test.mjs passes `lanes: {}` for the factory's own.
+    JSON.stringify({
+      repo: 'me/app',
+      base: 'main',
+      verify: ['npm test'],
+      maxFixRounds,
+      inboxLabel,
+      lanes: { light: [], noVerify: [] },
+      ...config,
+    }),
   );
   for (const command of seed) execFileSync('sh', ['-c', command], { cwd: proj });
   git(proj, 'add', '.');

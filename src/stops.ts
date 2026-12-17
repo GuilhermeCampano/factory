@@ -23,6 +23,8 @@ export async function stop(
   kind: Waiting['kind'] = 'questions',
   extra: Pick<Waiting, 'epic'> = {},
 ) {
+  // Its issue was closed while an agent was at work: nobody is asked anything about a closed issue (src/sync.ts).
+  if (c.closedAt) return;
   // Agents sometimes letter their own options ("(a) …"); the board and the comment add the letters.
   questions = questions.map((q) => ({
     ...q,
