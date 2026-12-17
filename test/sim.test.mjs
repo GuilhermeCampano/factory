@@ -24,6 +24,7 @@ test('the simulator moves a code card through every stage and a docs card past R
     },
   );
   t.after(f.close);
+  t.after(() => fs.rmSync(path.dirname(sim), { recursive: true, force: true }));
   await f.run(1);
   await f.run(2);
   const one = await f.until('merge', 1);

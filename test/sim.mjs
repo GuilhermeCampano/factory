@@ -99,6 +99,7 @@ const timer = setInterval(async () => {
 const stop = async () => {
   clearInterval(timer);
   await f.close();
+  fs.rmSync(dir, { recursive: true, force: true });
   process.exit(0);
 };
 process.on('SIGINT', stop);
