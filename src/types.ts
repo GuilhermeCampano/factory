@@ -9,6 +9,7 @@ import type { Watch } from './watch.js';
 import type { LocalCi } from './localci.js';
 import type { LocalCiRun } from './localcirun.js';
 import type { PrBodyNotes } from './prbody.js';
+import type { Lane, Lanes } from './lanes.js';
 export interface LineStop {
   at: number;
   watchId: string;
@@ -79,6 +80,8 @@ export interface Config {
   media?: { maxKb?: number; allow?: string[]; store?: 'none' | 's3' };
   /** The Reviewer's lenses: shipped ones to leave out, by id, and the repo's own (src/lenses.ts). */
   review?: { off?: string[]; add?: { name: string; file: string }[] };
+  /** Paths whose changes skip Review and Verify (`light`) or Verify only (`noVerify`); unset: the factory's (src/lanes.ts). */
+  lanes?: Lanes;
   /** The API, data and infrastructure paths whose changes are checked against AWS guidance; unset or empty: off (src/lenses.ts). */
   awsGuidance?: { paths?: string[] };
   /** Standing rules every build follows and its PR reports on (Saolora's visual check, its localisation rule). */
@@ -284,6 +287,8 @@ export interface Card {
   pr?: number;
   review?: string;
   verified?: string;
+  /** The lane its change took when it last reached Review (src/lanes.ts); unset for the full way. */
+  lane?: Exclude<Lane, 'full'>;
   evidence?: string;
   diff?: { added: number; removed: number; files: number };
   checks?: Check[];

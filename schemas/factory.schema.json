@@ -427,6 +427,23 @@
         }
       }
     },
+    "lanes": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "shorter ways through the pipeline for changes that touch only these paths; a list replaces the factory's own, and an empty list turns that lane off (`factory validate`, the hand-off workflows and CI still run for every lane)",
+      "properties": {
+        "light": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "globs from the repo root: a change only to these skips Review and Verify (default: docs/**, README.md, CHANGELOG.md, CONTRIBUTING.md, LICENSE, .factory-version)"
+        },
+        "noVerify": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "globs from the repo root: a change only to these and light paths is reviewed but skips Verify (default: test folders and files, e2e/, .github/, factory.json, CLAUDE.md, AGENTS.md, .claude/)"
+        }
+      }
+    },
     "awsGuidance": {
       "type": "object",
       "additionalProperties": false,

@@ -118,8 +118,17 @@ export function summary(i: Item) {
   };
 }
 
+/** A card whose issue was closed before it merged (src/sync.ts), with no PR left to settle: it leaves the board, and
+ * its epic counts the story as closed. Reopening the issue brings it back. */
+export function closedAway(c: Card | undefined): boolean {
+  return !!c?.closedAt && c.stage !== 'done' && c.stage !== 'split' && !c.pr;
+}
+
 export function boardView() {
-  const cards = [...inboxCards(), ...issues.filter((i) => state.cards[i.number])].map(summary);
+  const cards = [
+    ...inboxCards(),
+    ...issues.filter((i) => state.cards[i.number] && !closedAway(state.cards[i.number])),
+  ].map(summary);
   const oldDone = cards
     .filter((c) => c.column === 'Done')
     .sort((a, b) => b.doneAt - a.doneAt)

@@ -316,6 +316,8 @@ test('an issue closed while its card is in flight pauses the card, says so once,
   const c = await f.until((x) => x.paused && !x.waiting);
   await f.api('POST', '/api/auto', { on: false });
   assert.equal(c.stage, 'plan');
+  const onBoard = async () => (await f.api('GET', '/api/board')).cards.some((x) => x.number === 1);
+  assert.equal(await onBoard(), false, 'a closed issue with no PR leaves the board');
   await f.eventually(() => f.comments().some((b) => b.startsWith('Factory · paused: the issue was closed')));
   await f.eventually(() => !f.ghState().issues[0].labels.includes('factory:needs-human'));
   assert.equal(f.comments().filter((b) => b.startsWith('Factory · paused')).length, 1);
@@ -325,6 +327,27 @@ test('an issue closed while its card is in flight pauses the card, says so once,
   await f.eventually(async () => /reopened/.test(JSON.stringify(await f.api('GET', '/api/activity'))));
   await f.api('POST', '/api/auto', { on: false });
   assert.equal((await f.card()).paused, true);
+  assert.equal(await onBoard(), true, 'reopened, it is back on the board');
+});
+
+// Saolora AIS-08: the owner answered "cancelled here" and closed the issue; the Planner the answer started went on,
+// and its stop put the needs-you label back on the closed issue.
+test('an agent at work when its issue closes is stopped, asks nothing, and Run does not start it again', async (t) => {
+  const f = await factory({ planner: [{ status: 'blocked', summary: '?', hang: true, questions: [] }] });
+  t.after(f.close);
+  await f.run();
+  await f.eventually(async () => (await f.card()).working);
+  f.setGh((s) => (s.issues[0].closed = true));
+  await f.api('POST', '/api/auto', { on: true });
+  await f.eventually(() => f.comments().some((b) => b.startsWith('Factory · paused: the issue was closed')));
+  await f.eventually(async () => !(await f.card()).working);
+  await f.api('POST', '/api/auto', { on: false });
+  const c = await f.card();
+  assert.equal(c.waiting, null, 'no stop on a closed issue');
+  assert.ok(!f.comments().some((b) => b.startsWith('Factory · needs you')));
+  assert.ok(!f.ghState().issues[0].labels.includes('factory:needs-human'));
+  await f.run();
+  assert.equal(f.sessions().filter((s) => s.agent === 'planner').length, 1, 'Run starts no agent for a closed issue');
 });
 
 test('a card that stops on an error comments once with the needs-you label, and Run takes the label off', async (t) => {

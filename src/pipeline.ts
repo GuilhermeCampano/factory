@@ -88,6 +88,7 @@ import {
   standardsPrompt,
 } from './lenses.js';
 import { readSpecLog } from './speclog.js';
+import { laneNote, laneOf } from './lanes.js';
 import {
   ACCEPT,
   choices,
@@ -556,7 +557,9 @@ async function writePr(c: Card, o: { said?: RuleNote[]; ran?: WorkflowResult[] }
     const current = await gh('pr', 'view', pr, ...repo, '--json', 'body', '-q', '.body');
     const e = readEvidence(c.number) as (Evidence & { openFindings?: { text: string; where?: string }[] }) | null;
     const said = o.said ?? c.ruleNotes;
-    const ran = o.ran?.length ? `### Hand-off workflows\n\n${describeResults(o.ran)}` : '';
+    const ran = [laneNote(c.lane), o.ran?.length ? `### Hand-off workflows\n\n${describeResults(o.ran)}` : '']
+      .filter(Boolean)
+      .join('\n\n');
     const body = prBody({
       issue: c.number,
       notes: c.prBody,
@@ -594,7 +597,7 @@ export async function refreshChecks(c: Card, pr: { head?: string; checks: GhChec
       sha: pr.head,
       local: !!cfg.localCi,
       verified: c.prBody.verified,
-      extra: ran.trim(),
+      extra: [laneNote(c.lane), ran.trim()].filter(Boolean).join('\n\n'),
     });
     await gh('pr', 'edit', n, ...repo, '--body', putSection(body, 'Checks', section));
     c.checksShown = key;
@@ -1013,12 +1016,28 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   },
   async review(c) {
     if (c.answer) return ownerFix(c);
+    // A change only to light paths (docs, the pin) skips Review and Verify; one only to those and noVerify paths
+    // (tests, CI, agent config) is reviewed and skips Verify (src/lanes.ts). Judged again each time, so a fix that
+    // leaves those paths takes the whole way.
+    const files = await changedFiles(c);
+    const lane = laneOf(files, cfg.lanes, [specPath(c), 'docs/deferred/**']);
+    c.lane = lane === 'full' ? undefined : lane;
+    if (lane === 'light') {
+      c.reviewFrom = undefined;
+      c.review = laneNote(lane);
+      c.verified = laneNote(lane);
+      record('factory', 'Skipped Review and Verify: the change touches only `lanes.light` paths.', { card: c.number });
+      move(c, 'handoff');
+      return;
+    }
     // After a CI fix only the new commits need a review: the rest passed an earlier round.
     const only = c.reviewFrom
       ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`
       : '';
-    const evidence = `\n\nEvidence page, once the Verifier has run: http://localhost:${String(cfg.port)}/evidence?n=${String(c.number)}`;
-    const files = await changedFiles(c);
+    const evidence =
+      lane === 'noVerify'
+        ? ''
+        : `\n\nEvidence page, once the Verifier has run: http://localhost:${String(cfg.port)}/evidence?n=${String(c.number)}`;
     const aws = awsGuidanceApplies(cfg.awsGuidance, files);
     const standards = standardsPrompt(truthDocs(c), lensesFor(cfg.review, aws, files));
     const r = await runAgent(
@@ -1045,7 +1064,13 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     c.review = plainReview(r.status === 'clean' || nothingLeft, reviewersOf(r), findings);
     if (r.status === 'clean' || nothingLeft) {
       await closeRound(c, 'nothing');
-      move(c, 'verify');
+      if (lane === 'noVerify') {
+        c.verified = laneNote(lane);
+        record('factory', 'Skipped Verify: the change touches only `lanes.noVerify` and `lanes.light` paths.', {
+          card: c.number,
+        });
+        move(c, 'handoff');
+      } else move(c, 'verify');
     } else if (r.status === 'blockers') {
       const items = toFix(findings).length ? toFix(findings) : r.items || [];
       record('reviewer', `Sent it back with ${plural(items.length, 'blocker')} to fix.`, { card: c.number });
@@ -1382,6 +1407,8 @@ export async function ciFix(c: Card, items: string[], head: string, { count = tr
 export const afterStage: ((c: Card, was: Stage) => void)[] = [];
 export async function drive(n: number) {
   if (driving.has(n) || live.has(n)) return;
+  // A closed issue runs no agent: reopening it clears the mark (src/sync.ts), and Run carries on from there.
+  if (state.cards[n]?.closedAt) return;
   driving.add(n);
   const c = card(n);
   c.paused = false;
