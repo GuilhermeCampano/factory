@@ -158,7 +158,10 @@ export function fontsCss(): string {
         weights.map((w) =>
           fs
             .readFileSync(path.join(fontDir(pkg), `${w}.css`), 'utf8')
-            .replaceAll('url(./files/', `url(/vendor/fonts/${pkg}/`),
+            .replaceAll('url(./files/', `url(/vendor/fonts/${pkg}/`)
+            // Served from this machine, the fonts arrive at once: wait for them instead of swapping, so text never
+            // reflows and moves the header and board a moment after the first paint.
+            .replaceAll('font-display: swap', 'font-display: block'),
         ),
       )
       .join('\n');
@@ -171,6 +174,14 @@ export function fontFile(pathname: string): string | null {
   if (!pkg || !name || !(pkg in FONT_PACKAGES)) return null;
   const file = path.join(fontDir(pkg), 'files', name);
   return fs.existsSync(file) ? file : null;
+}
+/** The page with the repo's name already in its header, so the header does not move when the board first loads. */
+export function withRepo(page: string, repo: string): string {
+  const safe = repo.replace(/[^\w./-]/g, '');
+  return page.replace(
+    '<a class="repo" id="repo" target="_blank" rel="noopener" title="Open the repo on GitHub"></a>',
+    `<a class="repo" id="repo" target="_blank" rel="noopener" title="Open the repo on GitHub" href="https://github.com/${safe}">${safe}</a>`,
+  );
 }
 export const STATIC: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
@@ -575,7 +586,8 @@ export async function handle(req: http.IncomingMessage, res: http.ServerResponse
   if (asset) {
     const [file, type] = asset;
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }); // a factory update shows on the next load
-    return res.end(fs.readFileSync(path.join(HERE, 'public', file)));
+    const body = fs.readFileSync(path.join(HERE, 'public', file));
+    return res.end(file === 'index.html' ? withRepo(body.toString('utf8'), cfg.repo) : body);
   }
   const vendor = VENDOR[url.pathname];
   if (vendor) {

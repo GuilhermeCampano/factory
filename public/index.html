@@ -2343,6 +2343,11 @@
         gap: 12px 0;
         margin-top: 0;
       }
+      /* Before the first read the crew is empty: hold its height (one row of tiles, two on a tablet, none on a phone) so
+     the board below does not drop when the tiles arrive. */
+      .crew:empty {
+        min-height: 99px;
+      }
       .turnpill {
         flex: none;
         white-space: nowrap;
@@ -2685,6 +2690,9 @@
         .crew {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
+        .crew:empty {
+          min-height: 210px;
+        }
       }
       @media (max-width: 720px) {
         .top {
@@ -2825,7 +2833,10 @@
           transform: translateX(100%);
         }
       }
+      /* As tall as a crew tile (crewEl), so the board does not move when the real tiles replace these. */
       .skplate {
+        box-sizing: border-box;
+        min-height: 99px;
         display: flex;
         align-items: center;
         gap: 12px;
@@ -2980,6 +2991,11 @@
         align-items: flex-end;
         gap: 16px 24px;
         flex-wrap: wrap;
+      }
+      /* The title takes the row and the links wrap below it when there is no room: with no basis the title shrank to
+     one word a line on a phone. */
+      .ephead > .grow {
+        flex: 1 1 24rem;
       }
       .emeta {
         display: flex;
@@ -3162,7 +3178,7 @@
         background: var(--well2);
         z-index: -1;
       }
-      /* The Architecture tab: the legend, the diagram with Enlarge, then Data and Contracts side by side */
+      /* The Architecture tab: the legend, the diagram with Enlarge, then Data and Contracts */
       .legend {
         list-style: none;
         margin: 0;
@@ -3211,11 +3227,15 @@
         right: 12px;
         bottom: 12px;
       }
+      /* Data above Contracts, each the full width: side by side, a table of four columns ran under the contracts. A
+     table still wider than the page (a phone) scrolls in its own box. */
       .dc {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+        display: flex;
+        flex-direction: column;
         gap: 32px;
-        align-items: start;
+      }
+      .dcdata {
+        overflow-x: auto;
       }
       table.datat {
         width: 100%;
@@ -4161,6 +4181,11 @@
     </style>
   </head>
   <body>
+    <script>
+      // Opened straight on a page (Activity, Epics, an epic, Deploy, Settings): hide the board before the first paint,
+      // so it is not drawn empty and then pushed out by the page (a layout shift on every such load).
+      if (/^#\/(epics?\b|activity|settings|deploy(?!\/log))/.test(location.hash)) document.body.classList.add('paged');
+    </script>
     <header class="top">
       <div class="brand">
         <h1><a href="#/">Factory</a></h1>
@@ -4626,17 +4651,25 @@
                 ),
               ),
             ),
-            job?.progress &&
+            // The progress row is always there, hidden while the agent has none, so a tile keeps its height when an
+            // agent starts or finishes and the board below never jumps (seen in `npm run sim`).
+            h(
+              'span',
+              {
+                style: `display: flex; align-items: center; gap: 12px${job?.progress ? '' : '; visibility: hidden'}`,
+                'aria-hidden': job?.progress ? undefined : 'true',
+              },
               h(
                 'span',
-                { style: 'display: flex; align-items: center; gap: 12px' },
-                h('span', { class: `bar grow ${A.k}` }, h('i', { style: `width: ${pct(job?.progress)}` })),
-                h(
-                  'strong',
-                  { class: 'num', style: 'font-size: 14px; min-width: 40px; text-align: right' },
-                  `${job.progress.done}/${job.progress.total}`,
-                ),
+                { class: `bar grow ${A.k}` },
+                h('i', { style: `width: ${job?.progress ? pct(job.progress) : '0%'}` }),
               ),
+              h(
+                'strong',
+                { class: 'num', style: 'font-size: 14px; min-width: 40px; text-align: right' },
+                job?.progress ? `${job.progress.done}/${job.progress.total}` : '0/0',
+              ),
+            ),
           ),
         );
       }
@@ -8744,7 +8777,14 @@
         const data = v.data
           ? h(
               'section',
-              { class: 'stack', style: 'gap: 12px; min-width: 0' },
+              // A wide table scrolls in this box on a phone: a region the keyboard can reach to scroll it.
+              {
+                class: 'stack dcdata',
+                style: 'gap: 12px; min-width: 0',
+                tabindex: '0',
+                role: 'region',
+                'aria-label': 'Data',
+              },
               h('h3', {}, 'Data'),
               h(
                 'table',
