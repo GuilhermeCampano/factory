@@ -42,6 +42,7 @@ export async function factory(
     local = null, // factory.local.json, this machine's settings (gitignored), when set
     env = {},
     seed = [], // shell commands run in the repo before its first commit, e.g. files the base branch holds
+    port: fixedPort, // a port to serve on (npm run sim); a free one when unset
   } = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-pipe-'));
@@ -92,7 +93,7 @@ export async function factory(
     agentLog = path.join(tmp, 'agents.jsonl');
   fs.writeFileSync(scriptFile, JSON.stringify(script));
   fs.writeFileSync(agentLog, '');
-  let port = await freePort();
+  let port = fixedPort ?? (await freePort());
   const start = () =>
     spawn(process.execPath, ['--import', path.join(FAKES, 'register.mjs'), SERVER, proj], {
       env: {

@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { simAnswer } from './sim.mjs';
 
 const agentsDir = path.join(import.meta.dirname, '../../agents');
 const bodies = Object.fromEntries(
@@ -142,7 +143,23 @@ export function query({ prompt, options }) {
     );
     addCost(session, 0, !options?.resume);
     yield { type: 'system', subtype: 'init', session_id: session };
-    const answer = next(agent);
+    // `npm run sim` (FAKE_SIM): the simulator's crew answers from the card, showing each step as a tool call first.
+    const answer = process.env.FAKE_SIM ? simAnswer(agent, text) : next(agent);
+    for (const s of answer.steps ?? []) {
+      if (stopped) break;
+      yield {
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: {
+          content: [{ type: 'tool_use', id: `t${String(Math.random()).slice(2, 8)}`, name: s.name, input: s.input }],
+        },
+      };
+      if (s.run) await bash(agent, s.run, options);
+      await new Promise((r) => {
+        const t = setTimeout(r, s.ms);
+        wake = () => (clearTimeout(t), r());
+      });
+    }
     for (const command of answer.run ?? []) await bash(agent, command, options);
     // A planner that answers `ready` has written its spec, as the real one does: a valid v1 spec, unless its
     // `run` wrote one already or the answer says `spec: false`.
@@ -178,7 +195,7 @@ export function query({ prompt, options }) {
           duration_ms: 1000,
           total_cost_usd: total,
           modelUsage,
-          ...(answer.talk === undefined ? { structured_output: answer } : {}),
+          ...(answer.talk === undefined ? { structured_output: { ...answer, steps: undefined } } : {}),
         };
     // The server ends its prompt after a result; drain it so the session closes the way a real one does.
     for (;;) if ((await it.next()).done) break;
