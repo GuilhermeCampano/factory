@@ -170,7 +170,7 @@ test('a live update patches the board in place, and keeps a half-written message
   };
   try {
     await page.goto(f.url);
-    const rows = page.locator('#cols .row, #crew .row');
+    const rows = page.locator('#pipes .row, #crew .row');
     await expect(page.locator('#nav-c2')).toBeVisible();
     const count = await rows.count();
     expect(count).toBeGreaterThan(2);
@@ -182,7 +182,7 @@ test('a live update patches the board in place, and keeps a half-written message
     expect(await page.locator('#nav-c2').evaluate((a) => a.matches(':hover'))).toBe(true);
 
     // The side menu too: a message half written to the Planner stays through an update.
-    await page.locator('#nav-c1').click();
+    await page.goto(f.url + '/#/card/1');
     const side = page.locator('#side');
     await side.getByRole('button', { name: 'Show the session, plan and evidence' }).click();
     await side.locator('#msg').fill('keep the old heading');
@@ -194,11 +194,13 @@ test('a live update patches the board in place, and keeps a half-written message
   }
 });
 
-test('a card opens from the board and Esc closes it', async ({ page }) => {
+test('a row opens in place, its card opens from there, and Esc closes it', async ({ page }) => {
   const f = await stoppedBoard();
   try {
     await page.goto(f.url);
     await page.locator('#nav-c2').click();
+    await expect(page.locator('#nav-c2')).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('[data-n="2"]').getByRole('link', { name: 'Open the card' }).click();
     const side = page.locator('#side');
     await expect(side).toBeVisible();
     await expect(side).toContainText('Refunds');
@@ -310,7 +312,7 @@ test('a GitHub error says how to fix it, and the board loads once gh works', asy
     const note = page.locator('#boardnote');
     await expect(note.getByRole('alert')).toContainText('GitHub didn’t let Factory read me/app');
     await expect(note).toContainText('gh auth login');
-    await expect(page.locator('#cols')).toBeHidden();
+    await expect(page.locator('#pipes')).toBeHidden();
     await expect(page.locator('#keyhints')).toContainText('Try again');
     await expectNoAxeViolations(page);
     f.setGh((s) => delete s.failing);
@@ -584,11 +586,11 @@ test('a card stays short (code, one-line title, progress) and its screenshots op
     await page.goto(f.url);
     const card = page.locator('[data-n="1"]');
     // Only the code, the title on one line (whole in its tooltip) and the progress: what the agent does shows once open.
-    await expect(card.locator('.ctitle')).toHaveCSS('white-space', 'nowrap');
-    await expect(card.locator('.ctitle')).toHaveAttribute('title', /.+/);
+    await expect(card.locator('.pp-ptitle strong')).toHaveCSS('white-space', 'nowrap');
+    await expect(card.locator('.pp-ptitle strong')).toHaveAttribute('title', /.+/);
     await expect(card.locator('img')).toHaveCount(0);
     await expect(card).not.toContainText('last:');
-    await card.locator('a').first().click();
+    await page.goto(f.url + '/#/card/1');
     const side = page.locator('#side');
     await side.getByRole('button', { name: 'Show the session, plan and evidence' }).click();
     await expect(side.locator('.strip img')).toHaveCount(2);
@@ -611,40 +613,12 @@ test('a card stays short (code, one-line title, progress) and its screenshots op
   }
 });
 
-test('a phone shows one station at a time, picked from the track or by swiping', async ({ page }, info) => {
-  test.skip(info.project.name !== 'phone', 'the station track is the phone board');
-  const f = await stoppedBoard();
-  try {
-    await page.goto(f.url);
-    const track = page.getByRole('navigation', { name: 'Stations' });
-    await expect(track.locator('[aria-current]')).toContainText('Inbox');
-    await expect(page.locator('#crew')).toBeHidden();
-    const shown = (name) =>
-      page.locator('#boardmain').evaluate((box, n) => {
-        const sec = box.querySelector(`#cols > section[aria-label="${n}"]`);
-        return Math.abs(box.scrollLeft - sec.offsetLeft) < 2;
-      }, name);
-    await track.getByRole('button', { name: /^Plan/ }).click();
-    await expect.poll(() => shown('Plan')).toBe(true);
-    await expect(track.locator('[aria-current]')).toContainText('Plan');
-    await expect(page.locator('#cols > section[aria-label="Plan"] .stagent')).toContainText('Planner');
-    // A swipe to the next station lights it in the track.
-    await page.locator('#boardmain').evaluate((box) => {
-      box.scrollTo({ left: box.scrollLeft + box.clientWidth, behavior: 'instant' });
-    });
-    await expect(track.locator('[aria-current]')).toContainText('Build');
-    await expectNoAxeViolations(page);
-  } finally {
-    f.close();
-  }
-});
-
 test('every line of the card under the cursor stays readable', async ({ page }) => {
   const f = await stoppedBoard();
   try {
     await page.goto(f.url);
-    await expect(page.locator('[data-n="1"] .ctitle')).toBeVisible();
-    for (const n of await page.locator('#cols .row a[id^="nav-c"]').evaluateAll((as) => as.map((a) => a.id))) {
+    await expect(page.locator('[data-n="1"] .pp-ptitle')).toBeVisible();
+    for (const n of await page.locator('#pipes .row a[id^="nav-c"]').evaluateAll((as) => as.map((a) => a.id))) {
       // The cursor is drawn by class, so it shows on a phone too, where nothing has focus.
       await page.evaluate((id) => {
         globalThis.document.querySelectorAll('.row.on').forEach((r) => r.classList.remove('on'));
@@ -658,38 +632,22 @@ test('every line of the card under the cursor stays readable', async ({ page }) 
   }
 });
 
-test('↑↓ stay in a station and pair an agent with its own, ←→ go to the next station', async ({ page }, info) => {
+test('↑↓ go from row to row, and Enter opens the row under the cursor', async ({ page }, info) => {
   test.skip(info.project.name === 'phone', 'keyboard journeys are for desktop');
-  // Two cards in the Inbox, one in Plan beside the first: ↓ from Plan used to slip down-left into the Inbox.
-  const f = await factory(
-    { planner: [highImpactPlan], ...rest },
-    { issues: [...issues, { number: 3, title: 'PAY-03: Payout schedule', labels: [] }] },
-  );
-  await f.run();
-  await f.stopped('approve the plan');
+  const f = await stoppedBoard();
   try {
     await page.goto(f.url);
     const at = () => page.evaluate(() => globalThis.document.activeElement?.id);
-    const inbox = await page
-      .locator('#cols > section[aria-label="Inbox"] a[id^="nav-c"]')
-      .evaluateAll((as) => as.map((a) => a.id));
-    expect(inbox).toHaveLength(2);
-    await page.locator(`#${inbox[0]}`).focus();
+    const rows = await page.locator('#pipes a[id^="nav-c"]').evaluateAll((as) => as.map((a) => a.id));
+    expect(rows.length).toBeGreaterThan(1);
+    await page.locator(`#${rows[0]}`).focus();
     await page.keyboard.press('ArrowDown');
-    expect(await at()).toBe(inbox[1]);
-    await page.keyboard.press('ArrowDown'); // the Inbox ends here: the cursor stays, not off into Plan
-    expect(await at()).toBe(inbox[1]);
-    await page.keyboard.press('ArrowLeft'); // nothing left of the Inbox
-    expect(await at()).toBe(inbox[1]);
-    await page.keyboard.press('ArrowRight');
-    expect(await at()).toBe('nav-c1');
-    await page.keyboard.press('ArrowDown'); // Plan has one card: ↓ stays in Plan
-    expect(await at()).toBe('nav-c1');
-    await page.keyboard.press('ArrowUp'); // a Plan card goes up to the Planner
-    expect(await at()).toBe('nav-a-planner');
-    await page.keyboard.press('ArrowDown'); // and the Planner comes back down to Plan
-    expect(await at()).toBe('nav-c1');
-    await expect(page.locator('.row.on a[id^="nav-"]')).toHaveAttribute('id', 'nav-c1');
+    expect(await at()).toBe(rows[1]);
+    await page.keyboard.press('ArrowUp');
+    expect(await at()).toBe(rows[0]);
+    await expect(page.locator('.row.on a[id^="nav-"]')).toHaveAttribute('id', rows[0]);
+    await page.keyboard.press('Enter');
+    await expect(page.locator(`#${rows[0]}`)).toHaveAttribute('aria-expanded', 'true');
   } finally {
     f.close();
   }
@@ -700,7 +658,7 @@ test('the Menu keeps its size from tile to tile, and the page keys work in it', 
   const f = await stoppedBoard();
   try {
     await page.goto(f.url);
-    await expect(page.locator('#cols .row').first()).toBeVisible();
+    await expect(page.locator('#pipes .row').first()).toBeVisible();
     await page.keyboard.press('m');
     const menu = page.locator('#launcher');
     await expect(menu).toBeVisible();
@@ -770,13 +728,10 @@ test('a click on empty space puts the cursor away, and an arrow key brings it ba
   try {
     await page.goto(f.url);
     await page.locator('#nav-c2').click();
-    await expect(page.locator('#side')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#side')).toBeHidden();
-    await expect(page.locator('.row.on a')).toHaveAttribute('id', 'nav-c2');
-    // The empty space at the foot of a station is nothing to click on.
-    const cols = await page.locator('#cols').boundingBox();
-    await page.mouse.click(cols.x + cols.width - 40, cols.y + cols.height - 40);
+    await expect(page.locator('.row.on a[id^="nav-"]')).toHaveAttribute('id', 'nav-c2');
+    // The board's empty space beside the rows is nothing to click on.
+    const pipes = await page.locator('#pipes').boundingBox();
+    await page.mouse.click(pipes.x - 40, pipes.y + 40);
     await expect(page.locator('.row.on')).toHaveCount(0);
     // A live update draws the board again: the cursor stays away.
     await page.evaluate(() => globalThis.dispatchEvent(new Event('resize')));
@@ -792,8 +747,7 @@ test('the side menu scrolls in a square box: its slant stays on the still edge',
   test.skip(info.project.name === 'phone', 'the phone side menu has no slant');
   const f = await stoppedBoard();
   try {
-    await page.goto(f.url);
-    await page.locator('#nav-c1').click();
+    await page.goto(f.url + '/#/card/1');
     const body = page.locator('#side .sbody');
     await expect(body).toBeVisible();
     // Nothing that scrolls reaches the slant: the scroll box starts right of the slant's widest point (102px).
@@ -902,7 +856,7 @@ test('a card copies the command that takes an agent’s session over in Claude C
   }
 });
 
-test('with a gate, Gate A and Gate B are stations, a card shows the lines the Builder got, and How it works says why', async ({
+test('with a gate, a row shows Gate A and Gate B in its workflow, a card shows the lines the Builder got, and How it works says why', async ({
   page,
 }) => {
   const failing = 'for i in $(seq 1 200); do echo "  ok $i"; done; echo "src/a.ts:3:1 error: wrong"; exit 1';
@@ -919,10 +873,11 @@ test('with a gate, Gate A and Gate B are stations, a card shows the lines the Bu
     await f.run();
     await f.until((c) => c.gate?.state === 'fail');
     await page.goto(f.url + '/#/');
-    const gateA = page.getByRole('region', { name: 'Gate A' });
-    await expect(gateA).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Gate B' })).toBeVisible();
-    await expect(gateA.getByText('Script', { exact: true })).toBeVisible();
+    const row = page.getByRole('button', { name: /PAY-01/ });
+    await expect(row.getByRole('img')).toHaveAttribute('aria-label', /Gate A failed/);
+    await row.click();
+    await expect(page.getByRole('group', { name: 'Gate A' })).toBeVisible();
+    await expect(page.locator('.pp-wf')).toContainText('Gate B');
     await page.goto(f.url + '/#/card/1');
     const box = page.locator('.gbox').first();
     await expect(box).toContainText('Sent to the Builder');
@@ -939,7 +894,7 @@ test('with a gate, Gate A and Gate B are stations, a card shows the lines the Bu
   }
 });
 
-test('Pipelines shows a row per card grouped by what it needs, and a row opens in place on its workflow', async ({
+test('The board shows a row per card grouped by what it needs, and a row opens in place on its workflow', async ({
   page,
 }) => {
   const failing = 'echo "src/a.ts:3:1 error: wrong"; exit 1';
@@ -968,8 +923,6 @@ test('Pipelines shows a row per card grouped by what it needs, and a row opens i
     await f.run();
     await f.until((c) => c.gate?.state === 'fail');
     await page.goto(f.url + '/#/');
-    await page.getByRole('button', { name: 'Pipelines' }).click();
-    await expect(page.locator('#cols')).toBeHidden();
     const row = page.getByRole('button', { name: /PAY-01/ });
     await expect(row).toHaveAttribute('aria-expanded', 'false');
     await expect(row.getByRole('img')).toHaveAttribute('aria-label', /Gate A failed/);
@@ -981,17 +934,12 @@ test('Pipelines shows a row per card grouped by what it needs, and a row opens i
     await expect(page.locator('.pp-pfail pre')).toContainText('src/a.ts:3:1 error: wrong');
     await expect(page.getByRole('link', { name: /Full log/ })).toHaveAttribute('href', '/api/gate-log?n=1');
     await expectNoAxeViolations(page);
-    // The view sticks across loads, and V switches back.
-    await page.reload();
-    await expect(page.getByRole('button', { name: 'Pipelines' })).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press('v');
-    await expect(page.locator('#cols')).toBeVisible();
   } finally {
     f.close();
   }
 });
 
-test('a card Gate A stopped reruns only its failed checks from Pipelines, and passes with no Builder', async ({
+test('a card Gate A stopped reruns only its failed checks from its row, and passes with no Builder', async ({
   page,
 }) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rerun-'));
@@ -1023,7 +971,6 @@ test('a card Gate A stopped reruns only its failed checks from Pipelines, and pa
     await f.run();
     await f.stopped('Gate A failed 2 times in a row');
     await page.goto(f.url + '/#/');
-    await page.getByRole('button', { name: 'Pipelines' }).click();
     await page.getByRole('button', { name: /PAY-01/ }).click();
     await expect(page.getByText(/Only API tests runs again/)).toBeVisible();
     fs.writeFileSync(path.join(dir, 'up'), '');
