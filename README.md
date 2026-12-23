@@ -48,7 +48,7 @@ flowchart TD
 | **Plan** | The Planner writes a spec (criteria, tasks, a QA matrix), rates its impact, takes the small decisions itself and logs them, and asks you only the rest, each with a recommended answer. A high-impact plan waits for your approval. |
 | **Build** | The Builder works in its own git worktree, one task at a time with a test for each, reviews its own diff, and opens a draft PR. |
 | **Gate A** | Optional. The factory runs your checks on the new head itself; a failure sends the Builder only the failing lines, never the whole log. Flaky checks are retried, not sent back, and **Rerun failed** runs only the checks that failed. |
-| **Review** | Reviewers in parallel (blind, edge cases, acceptance, structure, plus your own lenses) send back real blockers only, and post one walkthrough for you with a diagram of the change. |
+| **Review** | Reviewers in parallel (blind, acceptance, one for your standards and structure, and edge cases on high-impact cards) send back real blockers only, and post one walkthrough for you with a diagram of the change. |
 | **Verify** | The Verifier starts your dev stack on free ports and proves every criterion in a browser at phone and desktop widths, or with the request and answer for an API. |
 | **Gate B and Merge** | The PR's CI (GitHub Actions or a local run) on the exact head; red CI and conflicts go back to the Builder. Then you merge. |
 | **Deploy** | One click per target: what ships, a confirm, a health check, the version it runs, and a rollback. |
@@ -96,7 +96,7 @@ Needs Node 22, `gh auth login` and Claude Code signed in. The first run writes a
 
 ## Status
 
-Version 1.1.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
+Version 1.2.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
 
 ## Docs
 

@@ -11,7 +11,7 @@ export const LENSES = [
     id: 'edge-cases',
     name: 'edge cases',
     file: 'edge-cases.md',
-    when: 'always; it ends with the deletion and claims checks',
+    when: 'it ends with the deletion and claims checks',
   },
   { id: 'acceptance', name: 'acceptance', file: 'acceptance.md', when: 'always' },
   { id: 'structure', name: 'structure', file: 'structure.md', when: 'only on a diff over the solo threshold' },
@@ -37,8 +37,8 @@ export interface ReviewConfig {
   /** Lenses to leave out, by id. */
   off?: string[];
   /**
-   * The repo's own lenses: a name and a Markdown file in the repo the reviewer follows, like the shipped ones. With
-   * `paths`, a lens runs only when the diff touches one of them (a web standards lens on `apps/web/**`).
+   * The repo's own lenses: a name and a Markdown file in the repo. One reviewer follows all that apply, with
+   * structure. With `paths`, a file counts only when the diff touches one of them (web standards on `apps/web/**`).
    */
   add?: { name: string; file: string; paths?: string[] }[];
 }
@@ -46,28 +46,56 @@ export interface ReviewConfig {
 /** Whether a repo lens runs on this diff: always without paths, else when a changed file matches one. */
 const addedApplies = (a: { paths?: string[] }, files: string[] | undefined) =>
   !a.paths?.length || !files || files.some((f) => a.paths?.some((g) => matches(f, g)));
-export interface Lens {
-  name: string;
-  /** Under the skill's `reviewers/` for a shipped lens; from the repo root for an added one. */
+export interface LensFile {
+  /** Under the skill's `reviewers/` for a shipped file; from the repo root for one of the repo's own. */
   file: string;
   repo: boolean;
   when: string;
 }
+/** One reviewer: its name and the files it follows. Only the standards lens follows more than one. */
+export interface Lens {
+  name: string;
+  files: LensFile[];
+}
 
-/** The lenses for a diff. `files` are the changed files; without them every repo lens counts (the skill's own list). */
-export function lensesFor(review: ReviewConfig | undefined, aws = false, files?: string[]): Lens[] {
+/**
+ * Whether the panel can leave out the edge-case lens: the Builder already ran it on this change before the PR (its round
+ * in the spec's Review log says so), and the card's impact is known and not high.
+ */
+export const edgeCasesCovered = (impact: string | undefined, rounds: Round[]) =>
+  (impact === 'low' || impact === 'medium') &&
+  rounds.some(
+    (r) => r.reviewers !== 'solo' && r.reviewers.some((n) => n === 'builder: edge cases' || n === 'builder: solo'),
+  );
+
+/**
+ * The lenses for a diff. `files` are the changed files; without them every repo lens counts (the skill's own list).
+ * The repo's own lenses and structure are one reviewer: they all ask whether the code is clean and in the right place,
+ * and a reviewer for each read the same diff again to find little. `covered` leaves edge cases out (edgeCasesCovered).
+ */
+export function lensesFor(review: ReviewConfig | undefined, aws = false, files?: string[], covered = false): Lens[] {
   const off = new Set(review?.off ?? []);
+  const shipped = LENSES.filter((l) => !off.has(l.id) && !(covered && l.id === 'edge-cases')).map((l) => ({
+    id: l.id,
+    lens: { name: l.name, files: [{ file: l.file, repo: false, when: l.when }] },
+  }));
+  const own: LensFile[] = (review?.add ?? [])
+    .filter((a) => addedApplies(a, files))
+    .map((a) => ({
+      file: a.file,
+      repo: true,
+      when: `${a.name}, ${a.paths?.length ? `because the diff touches ${a.paths.join(', ')}` : 'always'}`,
+    }));
+  const structure = shipped.find((s) => s.id === 'structure')?.lens;
+  const standards: Lens[] = own.length
+    ? [{ name: structure ? 'standards and structure' : 'standards', files: [...own, ...(structure?.files ?? [])] }]
+    : structure
+      ? [structure]
+      : [];
   return [
-    ...LENSES.filter((l) => !off.has(l.id)).map((l) => ({ name: l.name, file: l.file, repo: false, when: l.when })),
-    ...(aws ? [{ ...AWS_LENS, repo: false }] : []),
-    ...(review?.add ?? [])
-      .filter((a) => addedApplies(a, files))
-      .map((a) => ({
-        name: a.name,
-        file: a.file,
-        repo: true,
-        when: a.paths?.length ? `because the diff touches ${a.paths.join(', ')}` : 'always',
-      })),
+    ...shipped.filter((s) => s.id !== 'structure').map((s) => s.lens),
+    ...standards,
+    ...(aws ? [{ name: AWS_LENS.name, files: [{ file: AWS_LENS.file, repo: false, when: AWS_LENS.when }] }] : []),
   ];
 }
 /** The lens ids factory.json names that the skill doesn't have. */
@@ -77,17 +105,21 @@ export const unknownLenses = (review: ReviewConfig | undefined) =>
 /** Lenses the skill no longer ships (#236): `verification-gap` became part of acceptance. Turning one off is a no-op. */
 export const RETIRED = ['verification-gap'];
 
-/** What the Reviewer is told about its lenses, when factory.json changes them; nothing when it doesn't. */
-export function lensPrompt(review: ReviewConfig | undefined, aws = false, files?: string[]): string {
-  if (!review?.off?.length && !review?.add?.length && !aws) return '';
-  const list = lensesFor(review, aws, files)
-    .map(
-      (l) =>
-        `- ${l.name}: \`${l.repo ? l.file : `reviewers/${l.file}`}\`${l.repo ? ' (from the repo root)' : ''}, ${l.when}`,
+/** What the Reviewer is told about its lenses, when they differ from the skill's list; nothing when they don't. */
+export function lensPrompt(review: ReviewConfig | undefined, aws = false, files?: string[], covered = false): string {
+  const off = (review?.off ?? []).filter((id) => LENSES.some((l) => l.id === id));
+  const skipped = covered && !off.includes('edge-cases');
+  if (!off.length && !review?.add?.length && !aws && !skipped) return '';
+  const name = (f: LensFile) =>
+    `\`${f.repo ? f.file : `reviewers/${f.file}`}\`${f.repo ? ' (from the repo root)' : ''}, ${f.when}`;
+  const list = lensesFor(review, aws, files, covered)
+    .map((l) =>
+      l.files.length === 1 && l.files[0]
+        ? `- ${l.name}: ${name(l.files[0])}`
+        : `- ${l.name}: one reviewer that follows all of these files\n${l.files.map((f) => `  - ${name(f)}`).join('\n')}`,
     )
     .join('\n');
-  const off = (review?.off ?? []).filter((id) => LENSES.some((l) => l.id === id));
-  return `\n\nLenses for this repo (factory.json \`review\`), instead of the skill's list:\n${list}${off.length ? `\nTurned off: ${off.join(', ')}.` : ''}`;
+  return `\n\nLenses for this PR, instead of the skill's list (one reviewer per lens):\n${list}${off.length ? `\nTurned off: ${off.join(', ')}.` : ''}${skipped ? '\nLeft out of the panel: edge cases, which the Builder ran before the PR. A solo review still takes that angle.' : ''}`;
 }
 
 /**
@@ -166,7 +198,7 @@ export function lensCounts(
  * wrote down (an effect cleans up, a boto3 client sets retries) never reaches them. Nothing when there are none.
  */
 export function standardsPrompt(truth: string[], lenses: Lens[]): string {
-  const docs = [...new Set([...truth, ...lenses.filter((l) => l.repo).map((l) => l.file)])];
+  const docs = [...new Set([...truth, ...lenses.flatMap((l) => l.files.filter((f) => f.repo).map((f) => f.file))])];
   if (!docs.length) return '';
   return `\n\nThe repo's standards, for every lens (pass this list to each reviewer): ${docs.map((d) => `\`${d}\``).join(', ')}. Read the parts that bear on the diff. A finding that breaks a written rule cites it (file and heading); one the docs settle otherwise is not a finding.`;
 }

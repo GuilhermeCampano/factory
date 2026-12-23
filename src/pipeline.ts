@@ -34,6 +34,7 @@ import { checkText } from './format.js';
 import { missingFromSpec, readItems } from './deferred.js';
 import {
   closeRound,
+  reviewLogOf,
   numbered,
   openRound,
   recordRunResult,
@@ -86,6 +87,7 @@ import type { GhCheck } from './snapshot.js';
 import {
   awsGuidanceApplies,
   awsPlanPrompt,
+  edgeCasesCovered,
   lensPrompt,
   lensesFor,
   lensCounts,
@@ -93,7 +95,6 @@ import {
   settledIn,
   standardsPrompt,
 } from './lenses.js';
-import { readSpecLog } from './speclog.js';
 import { laneNote, laneOf } from './lanes.js';
 import {
   ACCEPT,
@@ -1071,9 +1072,15 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (r.status === 'respec') return sendBack(c, r.summary, r.findings);
     if (r.status !== 'built' && r.status !== 'fixed') return stop(c, `build ${r.status}`, r.questions || []);
     // The Builder's own review before the PR: what it patched, deferred or posted, as a round in the spec's Review log.
-    if (r.findings?.length) {
-      openRound(c, reviewersOf(r), numbered(r.findings));
-      await closeRound(c, 'the Builder patched its own findings before opening the PR');
+    // One that found nothing is a round too (once): it tells the Reviewer the edge cases were traced (src/lenses.ts).
+    const ownReview = (rs: 'solo' | string[]) => rs !== 'solo' && rs.some((n) => n.startsWith('builder: '));
+    const firstOwn = ownReview(reviewersOf(r)) && !reviewLogOf(c).some((x) => ownReview(x.reviewers));
+    if (r.findings?.length || firstOwn) {
+      openRound(c, reviewersOf(r), numbered(r.findings ?? []));
+      await closeRound(
+        c,
+        r.findings?.length ? 'the Builder patched its own findings before opening the PR' : 'nothing',
+      );
     }
     if (!(await qaTestsWritten(c))) return;
     // A Builder that sent `prBody` gets the whole description in the layout (docs/format/pr-body.md) now, and the
@@ -1201,18 +1208,19 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
         ? ''
         : `\n\nEvidence page, once the Verifier has run: http://localhost:${String(cfg.port)}/evidence?n=${String(c.number)}`;
     const aws = awsGuidanceApplies(cfg.awsGuidance, files);
-    const standards = standardsPrompt(truthDocs(c), lensesFor(cfg.review, aws, files));
+    const earlier = reviewLogOf(c);
+    // The Builder's own review already traced the edge cases: only a high-impact card has them traced twice.
+    const covered = edgeCasesCovered(c.impact, earlier);
+    const standards = standardsPrompt(truthDocs(c), lensesFor(cfg.review, aws, files, covered));
     const r = await runAgent(
       c,
       'reviewer',
-      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review, aws, files)}${standards}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
+      `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review, aws, files, covered)}${standards}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
     );
     if (!r) return;
     c.reviewFrom = undefined;
     c.reviewFixes = undefined;
     // A finding an earlier round settled (fixed, rejected with a reason, logged) is not raised again (src/lenses.ts).
-    const specFile = path.join(c.worktree, specPath(c));
-    const earlier = fs.existsSync(specFile) ? (readSpecLog(fs.readFileSync(specFile, 'utf8')).log.reviewLog ?? []) : [];
     const settled = (r.findings || []).filter((f) => settledIn(earlier, f));
     if (settled.length)
       record(

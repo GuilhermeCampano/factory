@@ -423,7 +423,7 @@
               }
             }
           },
-          "description": "the repo's own lenses, each a reviewer that follows the file"
+          "description": "the repo's own standards: one reviewer follows every file that applies, together with structure"
         }
       }
     },

@@ -1,6 +1,6 @@
 {
   "name": "factory",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A crew of Claude Code agents that turns GitHub issues into merged PRs, on a local board",
   "license": "MIT",
   "private": true,
