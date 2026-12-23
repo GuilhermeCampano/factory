@@ -56,6 +56,8 @@ import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
 import { gateItems, gateOf, passLine, passedOn } from './gate.js';
 import { gateLogFor, runGate } from './gaterun.js';
+import { conflictItem, settledLine } from './conflicts.js';
+import { mergeBase } from './mergebase.js';
 import { describeStack, isStack, startStack, type DevServer, type Running } from './devstack.js';
 import { agentEnv } from './limits.js';
 import { runWorkflow } from './workflows.js';
@@ -1039,6 +1041,35 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (passedOn(c.gate, head)) {
       c.gateRounds = 0;
       return move(c, 'review');
+    }
+    // Step a: the base moved on? Merge it in first, so the checks judge what will be merged. Conflicts a
+    // `conflicts` rule settles are settled by it; any other conflict is the Builder's (a gate round).
+    if (gate.mergeBase) {
+      const m = await mergeBase(c);
+      if (m.ok && m.settled.length)
+        record('factory', `Gate A: ${settledLine(cfg.base, m.settled)}`, { card: c.number });
+      else if (m.ok && m.merged) emit(c.number, { kind: 'progress', text: `Gate A: merged ${cfg.base} in` });
+      if (!m.ok && m.left.length) {
+        c.gateRounds = (c.gateRounds ?? 0) + 1;
+        record(
+          'factory',
+          `Gate A: ${cfg.base} conflicts with the branch in ${plural(m.left.length, 'file')} no rule settles.`,
+          {
+            card: c.number,
+            kind: 'error',
+          },
+        );
+        if (c.gateRounds > gate.maxRounds)
+          return stop(c, `Gate A failed ${plural(c.gateRounds, 'time')} in a row`, [
+            {
+              text: `${conflictItem(cfg.base, m.left)}\n\nReply "fixed" once you resolved it on the branch.`,
+              options: [],
+            },
+          ]);
+        return fix(c, [conflictItem(cfg.base, m.left)], { count: false });
+      }
+      if (!m.ok)
+        emit(c.number, { kind: 'progress', text: `Gate A could not merge ${cfg.base}: ${m.why ?? 'unknown'}` });
     }
     const files = await changedFiles(c);
     await scopedSetup(c, files);

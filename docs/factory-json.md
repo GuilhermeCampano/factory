@@ -194,8 +194,23 @@ targets and a release watcher.
     "maxLines": 150,
     "maxRounds": 2,
     "timeoutMin": 20,
-    "strays": true
+    "strays": true,
+    "mergeBase": true
   },
+  "conflicts": [
+    {
+      "paths": ["web/e2e/**/*-snapshots/*.png"],
+      "take": "base"
+    },
+    {
+      "paths": ["web/.size-limit.json"],
+      "take": "base"
+    },
+    {
+      "paths": ["CHANGELOG.md"],
+      "take": "both"
+    }
+  ],
   "localCi": {
     "run": "scripts/ci-local.sh --post all",
     "timeoutMin": 60
@@ -454,4 +469,9 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `gate.maxRounds` | integer | `factory.json` | how many times in a row Gate A may send a card back to the Builder before it stops for you (default 2) |
 | `gate.timeoutMin` | number | `factory.json` | minutes one check may run before it is stopped and counts as failing (default 20) |
 | `gate.strays` | boolean | `factory.json` | fail when the Builder left files uncommitted or untracked in the worktree (default true) |
+| `gate.mergeBase` | boolean | `factory.json` | merge the base branch into the card's branch before the checks when it moved, settling conflicts by the `conflicts` rules; a conflict no rule settles goes back to the Builder (default true) |
+| `conflicts` | list of objects | `factory.json` | Mechanical conflicts: when the factory merges the base branch into a card's branch (Gate A, or a conflicting PR in Merge), a conflict in a file that matches a rule is settled by it, with no agent. A conflict in any other file is a real code conflict and goes to the Builder |
+| `conflicts[].paths` | list of string | `factory.json` | globs of the files this rule settles (required) |
+| `conflicts[].take` | "base" \| "branch" \| "both" | `factory.json` | base: the base branch's version (then regenerate it with `run`); branch: the card's version; both: every line from both sides (a changelog, a list) (required) |
+| `conflicts[].run` | string | `factory.json` | a command run in the worktree once the files are settled, such as one that regenerates them; {files} is replaced by the settled files, shell-quoted |
 | `requiredChecks` | list of string | `factory.json` | check names that must pass on a handed-over PR; a failing one sends it back to the Builder (default: every check) |
