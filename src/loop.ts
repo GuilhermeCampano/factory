@@ -34,6 +34,8 @@ export function inboxCards() {
         !state.cards[i.number] &&
         !isEpic(i) &&
         !isFeature(i) &&
+        // A split parent stands for its slices (src/slices.ts): the label says so on a machine with no saved card for it.
+        !i.labels.includes('factory:split') &&
         i.trusted &&
         (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)),
     )

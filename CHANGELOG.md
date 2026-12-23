@@ -5,6 +5,10 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ## [Unreleased]
 
+### Fixed
+
+- A story the Planner split (label `factory:split`) is no longer an Inbox card on a machine that has no saved card for it, such as a fresh clone or a cleared `.factory/`. It showed under "No epic" and Auto could have built it again, though its slices stand for it.
+
 ## [1.1.0] - 2026-12-23
 
 A tidier board, the release watch with charts, and no agent tiles.
