@@ -20,8 +20,7 @@ Prints the board once and exits, sized to the terminal (`--width <n>` to choose,
   before Merge): `✓` done, `✕` failed, `!` yours, `●` an agent or a gate at it now, `‖` held. A step still to come
   keeps its shape: `○` an agent's, `□` a gate's ($0), `◇` yours. From 90 columns each mark is followed by its step's
   letter (`✓P─✓B─✕GA─○R─○V─□GB─◇M`). A card waiting for another names it by code and title. A key under the board says
-  so;
-- the crew: who works on what.
+  so.
 
 It holds up from 80 columns. With the board off it reads `.factory/state.json` instead and says, in yellow, that this is
 the last state the board saved and when. That file has the cards the crew took, not the Inbox (that lives on GitHub:
@@ -60,7 +59,6 @@ Done · 4
  PAY-00  Stripe keys                         ✓─✓─✓─✓─✓
   and 1 more
 ────────────────────────────────────────────────────────────────────────────────
-Crew: planner ● BOOK-03 · builder ● BOOK-02, PAY-05 · reviewer ● PAY-02 · verif…
 ✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you
 ```
 
