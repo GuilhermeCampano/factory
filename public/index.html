@@ -684,32 +684,20 @@
         border-radius: 16px;
         background: var(--card);
       }
-      /* The step letters over the chain: each sits over its shape (14 px, 14 px of line between) */
-      .pp-cols {
-        display: grid;
-        grid-template-columns: 84px minmax(0, 1fr) minmax(0, 300px);
-        gap: 14px;
-        padding: 8px 18px 6px;
-        border-bottom: 1px solid var(--well);
+      /* The letter of the step a card is at or stuck on, right after its shape */
+      .pp-pltr {
+        margin: 0 2px 0 4px;
+        font-size: 12px;
+        font-weight: 800;
+        line-height: 1;
         color: var(--sub);
-        font-size: 11px;
-        font-weight: 700;
       }
-      .pp-steps {
-        display: flex;
+      .pp-pltr.pp-sf,
+      .pp-pltr.pp-sy {
+        color: var(--red);
       }
-      .pp-steps span {
-        display: flex;
-        justify-content: center;
-        width: 14px;
-        overflow: visible;
-        white-space: nowrap;
-      }
-      .pp-steps span + span {
-        margin-left: 14px;
-      }
-      .pp-colnext {
-        text-align: right;
+      .pp-pltr.pp-sn {
+        color: var(--ink);
       }
       /* Bands inside Working: Needs you first (amber), then In progress */
       .pp-band {
@@ -1507,7 +1495,6 @@
           grid-column: 1 / -1;
           text-align: left;
         }
-        .pp-cols,
         .pp-ghint {
           display: none;
         }
@@ -5398,6 +5385,7 @@
         if (c.working || c.gate?.state === 'running') return 'n';
         return 'w';
       }
+      const LETTERED = new Set(['n', 'f', 'y', 'h', 'w']);
       const STEP_SAYS = { d: 'done', n: 'working', f: 'failed', y: 'yours', h: 'held', w: 'waiting', '': 'to come' };
       function chainEl(c) {
         const steps = pipeSteps();
@@ -5412,6 +5400,10 @@
           steps.map((n, i) => [
             i ? h('i', { class: `pp-pl${states[i - 1] === 'd' && states[i] ? ' pp-d' : ''}` }) : null,
             h('i', { class: `pp-pn ${shapeOf(n)} pp-s${states[i] || 't'}`, title: n }),
+            // Only the step the card is at, or stuck on, says its letter: the rest of the line reads at a glance.
+            c.column !== 'Done' && LETTERED.has(states[i])
+              ? h('b', { class: `pp-pltr pp-s${states[i]}`, 'aria-hidden': 'true' }, stepLetter(n))
+              : null,
           ]),
         );
       }
@@ -5683,17 +5675,6 @@
           h(
             'div',
             { class: 'pp-pbox' },
-            h(
-              'div',
-              { class: 'pp-cols', 'aria-hidden': 'true' },
-              h('span', {}, 'Ticket'),
-              h(
-                'span',
-                { class: 'pp-steps' },
-                steps.map((n) => h('span', {}, stepLetter(n))),
-              ),
-              h('span', { class: 'pp-colnext' }, 'Next'),
-            ),
             needs ? band(' pp-need', `Needs you · ${needs}`) : null,
             mine.map((c) => pipeRow(c, 'you')),
             stops.map(deployRow),

@@ -20,8 +20,8 @@ Prints the board once and exits, sized to the terminal (`--width <n>` to choose,
 - each row: the code, the title on one line, the card's pipeline, then what it says (what you do, or what is happening).
   The pipeline is one mark per step (Plan, Build, Review, Verify, Merge; with `gate` on, Gate A after Build and Gate B
   before Merge): `✓` done, `✕` failed, `!` yours, `●` an agent or a gate at it now, `‖` held. A step still to come
-  keeps its shape: `○` an agent's, `□` a gate's ($0), `◇` yours. From 90 columns each mark is followed by its step's
-  letter (`✓P─✓B─✕GA─○R─○V─□GB─◇M`). A card waiting for another names it by code and title. A key under the board says
+  keeps its shape: `○` an agent's, `□` a gate's ($0), `◇` yours. The step the card is at, or stuck on, is followed by its
+  letter (`✓─✓─✕GA─○─○─□─◇`), the rest stand alone. A card waiting for another names it by code and title. A key under the board says
   so.
 
 It holds up from 80 columns. With the board off it reads `.factory/state.json` instead and says, in yellow, that this is
@@ -29,27 +29,27 @@ the last state the board saved and when. That file has the cards the crew took, 
 `/factory:status` reads it there).
 
 ```
-me/app · 5 need you · 10 working · Auto on · $18.40 of $30 today · 7/8 in flight
+me/app · 5 need you · 10 working · Auto on · $18.40 of $30 today · 7… live 10:34
 ────────────────────────────────────────────────────────────────────────────────
 Working · 10
  Needs you · 5
- PAY-04  Split payouts between two shop own… !─○─○─○─◇  Approve the plan
- BOOK-04 Wishlist                            ✓─✕─○─○─◇  Stopped: npm test exits…
- BOOK-06 Search by author                    ✓─✓─✓─!─◇  Answer 2 questions
- PAY-03  Payout schedule                     ✓─✓─✓─✓─!  Merge PR #13
+ PAY-04  Split payouts between two shop o… !P─○─○─○─◇   Approve the plan
+ BOOK-04 Wishlist                          ✓─✕B─○─○─◇   Stopped: npm test exits…
+ BOOK-06 Search by author                  ✓─✓─✓─!V─◇   Answer 2 questions
+ PAY-03  Payout schedule                   ✓─✓─✓─✓─!M   Merge PR #13
  ! Web production: deploy failed, roll back or keep it
  In progress · 5
- BOOK-03 Order history                       ●─○─○─○─◇  Writing the spec
- BOOK-02 Checkout flow with saved addresses  ✓─●─○─○─◇  Tasks 2 of 5
- PAY-05  Payout schedule settings page       ✓─●─○─○─◇  Tasks 0 of 3
- PAY-02  Refunds                             ✓─✓─●─○─◇  The diff against the sp…
- PAY-10  Payout emails                       ✓─✓─✓─✓─◇  PR #22 · CI red, the cr…
+ BOOK-03 Order history                     ●P─○─○─○─◇   Writing the spec
+ BOOK-02 Checkout flow with saved address… ✓─●B─○─○─◇   Tasks 2 of 5
+ PAY-05  Payout schedule settings page     ✓─●B─○─○─◇   Tasks 0 of 3
+ PAY-02  Refunds                           ✓─✓─●R─○─◇   The diff against the sp…
+ PAY-10  Payout emails                     ✓─✓─✓─✓─◇M   PR #22 · CI red, the cr…
 
 Waiting · 1
- PAY-09  Payouts journey                     ✓─✓─✓─○─◇  In line for the verifier
+ PAY-09  Payouts journey                   ✓─✓─✓─○V─◇   In line for the verifier
 
 Inbox · 5
- BOOK-01 Catalogue page
+ BOOK-01 Catalogue page                                 Next up
  BOOK-05 Gift wrapping at checkout                      Waits for BOOK-02 Check…
  PAY-06  Receipts by email
  PAY-07  Currency per shop

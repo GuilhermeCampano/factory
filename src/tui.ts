@@ -238,7 +238,8 @@ export function chain(b: Board, c: BoardCard, frame?: number): { marks: string[]
 }
 /** The running step turns, a braille spinner, while `factory board --watch` redraws; printed once it is a still ●. */
 const SPIN = ['●', '⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'].slice(1);
-/** Each step's letter after its mark (✓P ✓B ✕GA): Plan, Build, Gate A, Review, Verify, Gate B, Merge. */
+/** A step's letter, after its mark only where the card is now or stuck (✓─✓─✕GA─○─○): Plan, Build, Gate A, Review,
+ * Verify, Gate B, Merge. The other steps stand alone, so a row reads at a glance. */
 export const LETTER: Record<string, string> = {
   Plan: 'P',
   Build: 'B',
@@ -248,8 +249,8 @@ export const LETTER: Record<string, string> = {
   'Gate B': 'GB',
   Merge: 'M',
 };
-/** The letters fit from 90 columns; narrower, the marks stand alone. */
-export const LETTERS_FROM = 90;
+/** The states that carry their step's letter: the step a card is at (now, waiting its turn, held) or stuck on. */
+const LETTERED = new Set(['n', 'f', 'y', 'h', 'w']);
 const MARK_STYLE: Record<string, Style[]> = {
   d: ['green'],
   f: ['red', 'bold'],
@@ -592,9 +593,8 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
 
   // Each row: code, title (cut with …), the pipeline, what it says. The pipeline lines up in one column.
   const steps = stepsOf(b);
-  const letters = W >= LETTERS_FROM;
-  const chainW =
-    steps.length * 2 - 1 + (letters ? steps.reduce((t, n) => t + chars(LETTER[n] ?? n[0] ?? '').length, 0) : 0);
+  // Room for one letter of two characters (GA), so the pipelines line up whichever step is lettered.
+  const chainW = steps.length * 2 - 1 + 2;
   const codeW = Math.min(10, Math.max(4, ...b.cards.map((c) => chars(label(c)).length))) + 1;
   const saysW = Math.max(14, Math.min(36, Math.floor(W * 0.3)));
   const titleW = Math.max(8, W - 1 - codeW - 1 - chainW - 2 - saysW);
@@ -605,17 +605,19 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     const lift: Style[] = o.flash?.has(c.number) && !sel ? ['flash', 'bold'] : [];
     const head = paint(on, ' ' + fit(label(c), codeW) + fit(c.title, titleW) + ' ', ...dim, ...inv, ...lift);
     const { marks, states } = chain(b, c, o.frame);
+    let plainW = 0;
     const line = marks
       .map((m, i) => {
         const st = states[i] ?? '';
         const joint = i
           ? paint(on, '─', ...(states[i - 1] === 'd' && st ? (['green'] as Style[]) : (['dim'] as Style[])))
           : '';
-        const letter = letters ? (LETTER[steps[i] ?? ''] ?? '') : '';
+        const letter = LETTERED.has(st) && g !== 'done' ? (LETTER[steps[i] ?? ''] ?? '') : '';
+        plainW += (i ? 1 : 0) + chars(m + letter).length;
         return joint + paint(on, m + letter, ...(MARK_STYLE[st] ?? []));
       })
       .join('');
-    const pipe = g === 'inbox' ? ' '.repeat(chainW) : line;
+    const pipe = g === 'inbox' ? ' '.repeat(chainW) : line + ' '.repeat(Math.max(0, chainW - plainW));
     const says = paint(
       on,
       '  ' + fit(saysOf(c, b), saysW).trimEnd(),
@@ -717,7 +719,7 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     paint(
       on,
       fit(
-        `✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you${letters && gated ? ' · GA, GB: the gates' : ''}`,
+        `✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you${gated ? ' · GA, GB: the gates' : ''}`,
         W,
       ),
       'dim',
