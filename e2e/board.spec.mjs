@@ -908,10 +908,7 @@ test('with a gate, Gate A and Gate B are stations, a card shows the lines the Bu
   const f = await factory(
     {
       planner: [{ ...highImpactPlan, impact: 'low' }],
-      builder: [
-        { status: 'built', summary: 'Built it.', pr: 3 },
-        { hang: true },
-      ],
+      builder: [{ status: 'built', summary: 'Built it.', pr: 3 }, { hang: true }],
       reviewer: [],
       verifier: [],
     },
