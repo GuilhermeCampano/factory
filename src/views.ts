@@ -25,6 +25,7 @@ export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', '
 export const COLUMN: Record<Stage, string> = {
   plan: 'Plan',
   build: 'Build',
+  gate: 'Review', // the board's own Gate A station comes with its UI
   review: 'Review',
   verify: 'Verify',
   handoff: 'Merge',
@@ -103,6 +104,8 @@ export function summary(i: Item) {
     sliceIssues: c?.sliceIssues || [],
     ci: c?.ci || null,
     conflicting: !!c?.conflicting,
+    // Gate A's latest run (ADR 0009): each check's result and, on a failure, the lines the Builder was sent.
+    gate: c?.gate ?? null,
     // On the owner's desk to merge only once CI passed on the latest commit and the branch merges cleanly.
     ready: c?.stage === 'merge' && mergeReady(c.ci, c.conflicting ? 'CONFLICTING' : undefined),
     checks: c?.checks || [],

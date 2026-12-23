@@ -5,7 +5,8 @@ import { record } from './activity.js';
 import { ciKey, ciTrouble, latestChecks, runIdOf } from './cifix.js';
 import { cfg, sh } from './config.js';
 import { gh } from './github.js';
-import { localCiBusy, retryLocalCi } from './localcirun.js';
+import { gateOf } from './gate.js';
+import { localCiBusy, localCiFailing, retryLocalCi } from './localcirun.js';
 import { ciFix } from './pipeline.js';
 import type { GhPr } from './snapshot.js';
 import { emit, save } from './state.js';
@@ -64,6 +65,9 @@ export async function handleRed(c: Card, pr: GhPr, problems: string[], local: bo
   }
   c.ciSent = key;
   save();
+  // With local CI the log is on this machine: the Builder gets its failing lines, not a link to read it all.
+  const lines = local && trouble === 'failing' ? localCiFailing(head, gateOf(cfg.gate)?.maxLines) : null;
+  if (lines) problems = [...problems, lines];
   if (trouble === 'infra') {
     record(
       'factory',

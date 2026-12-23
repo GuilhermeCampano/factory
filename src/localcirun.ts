@@ -8,6 +8,7 @@ import { record } from './activity.js';
 import { DATA, cfg, sh } from './config.js';
 import { gh } from './github.js';
 import { expand, unreported } from './localci.js';
+import { failingLines } from './gate.js';
 import { inMainCheckout } from './pipeline.js';
 import { emit, save, state } from './state.js';
 import { errText } from './types.js';
@@ -167,4 +168,22 @@ async function markUnreported(sha: string, code: number | null): Promise<string[
       `description=${why}`,
     ).catch(() => '');
   return missed;
+}
+
+/**
+ * Gate B's failing lines for the Builder (ADR 0009): the local CI log of a red head, cut to the lines that say what
+ * failed, with the log's path. The Builder never reads the whole log unless these are not enough. Null when there is
+ * no log for the head.
+ */
+export function localCiFailing(sha: string, max = 150): string | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(logFileFor(sha), 'utf8');
+  } catch {
+    return null;
+  }
+  const lines = failingLines(text, max);
+  if (!lines.length) return null;
+  const all = text.split('\n').length;
+  return `Gate B (local CI) failed on ${sha.slice(0, 7)}. ${lines.length < all ? `The ${String(lines.length)} failing lines of its ${String(all)}` : 'Its output'}:\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n\nThe whole log is \`${logFileFor(sha)}\`: read it only if the lines above are not enough.`;
 }

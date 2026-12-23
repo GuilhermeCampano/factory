@@ -13,6 +13,13 @@ export interface Transition {
 export const TRANSITIONS: readonly Transition[] = [
   { from: 'plan', to: 'build', when: 'plan ready, or the owner approved it' },
   { from: 'build', to: 'review', when: 'built, PR open' },
+  // Gate A (src/gate.ts, ADR 0009), when factory.json has `gate`: the factory runs the checks itself before Review.
+  { from: 'build', to: 'gate', when: 'built, PR open: Gate A runs the checks' },
+  { from: 'gate', to: 'review', when: 'Gate A passed' },
+  { from: 'gate', to: 'gate', when: 'Gate A failed: the failing lines went to the Builder, fix pushed' },
+  { from: 'review', to: 'gate', when: 'blockers fixed: Gate A again' },
+  { from: 'verify', to: 'gate', when: 'verify failed, fix pushed: Gate A again' },
+  { from: 'handoff', to: 'gate', when: 'a fix the owner asked for, pushed: Gate A again' },
   { from: 'review', to: 'verify', when: 'review clean' },
   { from: 'review', to: 'review', when: 'blockers fixed' },
   { from: 'verify', to: 'review', when: 'verify failed, fix pushed' },
@@ -25,6 +32,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'plan', to: 'split', when: 'the owner approved a split: one issue per slice' },
   // The owner can merge the PR at any time; the card follows.
   { from: 'build', to: 'done', when: 'the owner merged the PR early' },
+  { from: 'gate', to: 'done', when: 'the owner merged the PR early' },
   { from: 'review', to: 'done', when: 'the owner merged the PR early' },
   { from: 'verify', to: 'done', when: 'the owner merged the PR early' },
   { from: 'handoff', to: 'done', when: 'the owner merged the PR early' },
@@ -34,6 +42,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: 'merge', to: 'verify', when: 'the owner asked to verify again' },
   // The epic's plan changed mid-flight (src/change.ts): the owner asked for the card to be planned again.
   { from: 'build', to: 'plan', when: 'the plan changed, or the Builder sent the spec back' },
+  { from: 'gate', to: 'plan', when: 'the plan changed: plan it again' },
   { from: 'review', to: 'plan', when: 'the plan changed: plan it again' },
   { from: 'verify', to: 'plan', when: 'the plan changed: plan it again' },
   { from: 'handoff', to: 'plan', when: 'the plan changed: plan it again' },

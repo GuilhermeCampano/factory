@@ -54,6 +54,8 @@ import { sliceCodes, splitQuestion } from './slicing.js';
 import { decidable } from './policy.js';
 import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
+import { gateItems, gateOf, passLine, passedOn } from './gate.js';
+import { gateLogFor, runGate } from './gaterun.js';
 import { describeStack, isStack, startStack, type DevServer, type Running } from './devstack.js';
 import { agentEnv } from './limits.js';
 import { runWorkflow } from './workflows.js';
@@ -275,6 +277,9 @@ export function ownerFix(c: Card) {
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+/** Where a Builder round goes next: Gate A when factory.json has `gate`, else straight to Review (as before ADR 0009). */
+const afterBuild = (): Stage => (gateOf(cfg.gate) ? 'gate' : 'review');
+
 export async function fix(c: Card, items: string[], { count = true } = {}): Promise<void> {
   if (count && c.fixRounds >= cfg.maxFixRounds)
     return stop(c, `stuck after ${c.fixRounds} fix rounds`, [
@@ -296,7 +301,7 @@ export async function fix(c: Card, items: string[], { count = true } = {}): Prom
   if (r.status === 'fixed' || r.status === 'built') {
     await closeRound(c, r.summary, r.rejected);
     record('builder', `Fixed what was sent back (round ${String(c.fixRounds)}).`, { card: c.number });
-    move(c, 'review');
+    move(c, afterBuild());
   } else await stop(c, `fix ${r.status}`, r.questions || []);
 }
 
@@ -1012,7 +1017,60 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       if (r.rules) c.ruleNotes = r.rules;
       await writePr(c);
     } else if (!c.prBody) await reportRules(c, r.rules);
-    move(c, 'review');
+    move(c, afterBuild());
+  },
+  // Gate A (ADR 0009): the deterministic checks, run by the factory with no agent. A pass is one line; a failure sends
+  // the Builder only the failing lines, and the whole log stays in a file.
+  async gate(c) {
+    const gate = gateOf(cfg.gate);
+    if (c.answer) {
+      // The owner answered a gate stop: "fixed" or "retry" runs the gate again on the branch as it is now; other words
+      // go to the Builder as a fix, with one more gate round after it.
+      const a = c.answer;
+      await followBranch(c);
+      c.gateRounds = gate?.maxRounds ?? 0;
+      if (!/^\s*(fixed|retry)\b/i.test(a)) return ownerFix(c);
+      c.answer = null;
+    }
+    // The gate was taken out of factory.json while the card waited: on to Review, as without one.
+    if (!gate) return move(c, 'review');
+    const head = (await sh('git', ['rev-parse', 'HEAD'], c.worktree).catch(() => '')).trim();
+    // A head that already passed never runs again (a restart, a review fix that changed nothing).
+    if (passedOn(c.gate, head)) {
+      c.gateRounds = 0;
+      return move(c, 'review');
+    }
+    const files = await changedFiles(c);
+    await scopedSetup(c, files);
+    const run = await runGate(c, gate, files);
+    if (run.state === 'pass') {
+      c.gateRounds = 0;
+      record('factory', passLine(run), { card: c.number });
+      return move(c, 'review');
+    }
+    const failing = run.checks.filter((k) => k.result === 'fail');
+    const what = [
+      failing.length ? plural(failing.length, 'failing check') : '',
+      run.strays?.length ? plural(run.strays.length, 'uncommitted file') : '',
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    c.gateRounds = (c.gateRounds ?? 0) + 1;
+    const items = gateItems(run, gateLogFor(c.number, run.sha));
+    if (c.gateRounds > gate.maxRounds)
+      return stop(c, `Gate A failed ${plural(c.gateRounds, 'time')} in a row`, [
+        {
+          text: `Gate A still fails on ${run.sha.slice(0, 7)} after ${plural(gate.maxRounds, 'fix round')}:\n\n${items.join('\n\n')}\n\nReply with what the Builder should do, or fix it on the branch yourself and reply "fixed".`,
+          options: [],
+        },
+      ]);
+    record(
+      'factory',
+      `Gate A failed on ${run.sha.slice(0, 7)} (${what}): sent the Builder ${plural(run.sent ?? 0, 'line')} of ${plural(run.logLines ?? 0, 'line')} of log.`,
+      { card: c.number, kind: 'error' },
+    );
+    // Not a fix round: the gate has its own count (`gate.maxRounds`), so review and verify keep theirs.
+    await fix(c, items, { count: false });
   },
   async review(c) {
     if (c.answer) return ownerFix(c);
@@ -1401,7 +1459,7 @@ export async function ciFix(c: Card, items: string[], head: string, { count = tr
     driving.delete(c.number);
     broadcast({ type: 'board' });
   }
-  if (c.stage === 'review' && !c.waiting && !c.paused) void drive(c.number);
+  if ((c.stage === 'review' || c.stage === 'gate') && !c.waiting && !c.paused) void drive(c.number);
 }
 /** Called after a card moves on from a stage: the loop takes the next card once the planner is free (src/loop.ts). */
 export const afterStage: ((c: Card, was: Stage) => void)[] = [];

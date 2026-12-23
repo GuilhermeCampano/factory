@@ -1,4 +1,5 @@
 // The records the factory reads and keeps, shared by every module.
+import type { GateConfig, GateRun } from './gate.js';
 import type { EffortLevel, PermissionMode, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Finding } from './speclog.js';
 import type { CheckEntry } from './checks.js';
@@ -43,6 +44,8 @@ export interface Config {
   handoff?: { workflows?: HandoffWorkflow[]; ci?: string };
   /** Local CI (src/localci.ts): the factory runs this command for each handed-over PR's head instead of waiting on Actions. */
   localCi?: LocalCi;
+  /** Gate A (src/gate.ts, ADR 0009): checks the factory runs itself between Build and Review. Unset: Build goes straight to Review. */
+  gate?: GateConfig;
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;
@@ -168,7 +171,8 @@ export interface Waiting {
   /** Comments from people not in `owners` that were seen and ignored (createdAt + login), so each is logged once. */
   ignored?: string[];
 }
-export type Stage = 'plan' | 'build' | 'review' | 'verify' | 'handoff' | 'merge' | 'done' | 'split' | 'journey';
+export type Stage =
+  'plan' | 'build' | 'gate' | 'review' | 'verify' | 'handoff' | 'merge' | 'done' | 'split' | 'journey';
 /** A feature's journey run (src/journey.ts): the card is the feature issue, and it never builds anything. */
 export interface Journey {
   feature: number;
@@ -300,6 +304,10 @@ export interface Card {
   ci?: 'failing' | 'passing' | 'pending';
   /** The PR conflicts with the base branch (GitHub's mergeable state). */
   conflicting?: boolean;
+  /** Gate A's latest run on this card (src/gate.ts): its head, each check's result and the lines the Builder was sent. */
+  gate?: GateRun;
+  /** How many times in a row Gate A sent the card back; back to 0 when it passes. */
+  gateRounds?: number;
   doneAt?: number;
 }
 export interface State {

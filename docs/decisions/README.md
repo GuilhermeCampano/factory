@@ -12,5 +12,6 @@ Each file records one decision that shapes the factory: the context, what was de
 | [0006](0006-preact-board.md) | The board's views are Preact components, with no build step | Proposed, 2026-12-10 |
 | [0007](0007-s3-evidence.md) | Evidence reports can go to an S3 bucket, uploaded by the factory with the AWS CLI | Proposed, 2026-12-12 |
 | [0008](0008-images-out-of-git.md) | Rendered mockups and screenshots stay out of git | Proposed, 2026-12-12 |
+| [0009](0009-gates.md) | Two gates the factory runs itself: Gate A before Review, Gate B before you merge | Proposed, 2026-12-23 |
 
 New records take the next number and this layout: Status, Context, Decision, Consequences, and the options considered.

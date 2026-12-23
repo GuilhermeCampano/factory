@@ -9,8 +9,14 @@ with an error on the board instead of leaving it in a stage the pipeline never p
 stateDiagram-v2
   [*] --> plan: issue taken
   [*] --> journey: a feature's last story merged
-  state "build, review, verify, handoff" as box0 {
+  state "build, gate, review, verify, handoff" as box0 {
     build --> review: built, PR open
+    build --> gate: built, PR open: Gate A runs the checks
+    gate --> review: Gate A passed
+    gate --> gate: Gate A failed: the failing lines went to the Builder, fix pushed
+    review --> gate: blockers fixed: Gate A again
+    verify --> gate: verify failed, fix pushed: Gate A again
+    handoff --> gate: a fix the owner asked for, pushed: Gate A again
     review --> verify: review clean
     review --> review: blockers fixed
     verify --> review: verify failed, fix pushed
@@ -25,6 +31,7 @@ stateDiagram-v2
   merge --> review: CI failed or the base conflicts: fix pushed
   merge --> verify: the owner asked to verify again
   build --> plan: the plan changed, or the Builder sent the spec back
+  gate --> plan: the plan changed: plan it again
   review --> plan: the plan changed: plan it again
   verify --> plan: the plan changed: plan it again
   handoff --> plan: the plan changed: plan it again
@@ -43,6 +50,12 @@ it is not a transition. Fix rounds are capped by `maxFixRounds` in factory.json.
 | --- | --- | --- |
 | plan | build | plan ready, or the owner approved it |
 | build | review | built, PR open |
+| build | gate | built, PR open: Gate A runs the checks |
+| gate | review | Gate A passed |
+| gate | gate | Gate A failed: the failing lines went to the Builder, fix pushed |
+| review | gate | blockers fixed: Gate A again |
+| verify | gate | verify failed, fix pushed: Gate A again |
+| handoff | gate | a fix the owner asked for, pushed: Gate A again |
 | review | verify | review clean |
 | review | review | blockers fixed |
 | verify | review | verify failed, fix pushed |
@@ -53,12 +66,14 @@ it is not a transition. Fix rounds are capped by `maxFixRounds` in factory.json.
 | merge | done | the owner merged the PR |
 | plan | split | the owner approved a split: one issue per slice |
 | build | done | the owner merged the PR early |
+| gate | done | the owner merged the PR early |
 | review | done | the owner merged the PR early |
 | verify | done | the owner merged the PR early |
 | handoff | done | the owner merged the PR early |
 | merge | review | CI failed or the base conflicts: fix pushed |
 | merge | verify | the owner asked to verify again |
 | build | plan | the plan changed, or the Builder sent the spec back |
+| gate | plan | the plan changed: plan it again |
 | review | plan | the plan changed: plan it again |
 | verify | plan | the plan changed: plan it again |
 | handoff | plan | the plan changed: plan it again |
