@@ -683,6 +683,17 @@
       .pp-prow + .pp-prow {
         border-top: 1px solid var(--well);
       }
+      .deskrow {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px 12px 20px;
+      }
+      .deskrow .pp-psays {
+        max-width: 180px;
+        text-align: right;
+      }
       .pp-prow.row {
         padding-left: 0;
       }
@@ -983,6 +994,29 @@
       @media (max-width: 720px) {
         .board {
           padding: 12px;
+        }
+        .deskrow {
+          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-areas: 't k' 's r';
+          gap: 8px 10px;
+          padding: 12px 14px 12px 18px;
+          border-radius: 22px;
+        }
+        .deskrow .pp-ptitle {
+          grid-area: t;
+        }
+        .deskrow .ticket {
+          grid-area: k;
+          justify-self: end;
+          align-self: start;
+        }
+        .deskrow .pp-psays {
+          grid-area: s;
+          max-width: none;
+          text-align: left;
+        }
+        .deskrow .ring {
+          grid-area: r;
         }
         .pp-phead {
           grid-template-columns: minmax(0, 1fr) auto;
@@ -5245,6 +5279,7 @@
 
       // Everything on Your turn: the cards that wait on you, and the failed deploys you haven't set aside (OPS-08).
       const turnCount = () => board.cards.filter(onDesk).length + (board.deployStops?.length || 0);
+      // A card on Your turn: the same row as the board's (code, title, its whole pipeline), then what you do.
       function deskEl(c) {
         const w = c.waiting;
         const title = !w ? `Merge PR #${c.pr}` : w.kind === 'approve' ? 'Approve the plan' : w.title;
@@ -5254,17 +5289,10 @@
           `#/card/${c.number}`,
           h(
             'span',
-            { class: 'pill plate', style: 'align-items: center; gap: 12px; padding: 12px 16px 12px 24px' },
-            h(
-              'span',
-              { class: 'grow' },
-              h('strong', { style: 'display: block; font-size: 18px; line-height: 1.25' }, title),
-              h(
-                'span',
-                { class: 'sub cut', style: 'display: block; font-size: 14px' },
-                `#${c.number} ${c.title}${c.impact ? `, ${c.impact} impact` : ''}`,
-              ),
-            ),
+            { class: 'pill plate deskrow' },
+            h('span', { class: 'ticket' }, c.code || `#${c.number}`),
+            h('span', { class: 'pp-ptitle' }, h('strong', { class: 'cut', title: c.title }, c.title), chainEl(c)),
+            h('span', { class: 'pp-psays pp-yours' }, title.charAt(0).toUpperCase() + title.slice(1)),
             h('span', { class: 'ring', 'aria-hidden': 'true' }, glyph),
           ),
         );
