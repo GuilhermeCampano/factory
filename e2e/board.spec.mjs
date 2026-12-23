@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { factory } from '../test/fakes/factory.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const highImpactPlan = {
@@ -985,6 +986,50 @@ test('Pipelines shows a row per card grouped by what it needs, and a row opens i
     await expect(page.getByRole('button', { name: 'Pipelines' })).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('v');
     await expect(page.locator('#cols')).toBeVisible();
+  } finally {
+    f.close();
+  }
+});
+
+test('a card Gate A stopped reruns only its failed checks from Pipelines, and passes with no Builder', async ({
+  page,
+}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rerun-'));
+  const f = await factory(
+    {
+      planner: [{ ...highImpactPlan, impact: 'low' }],
+      builder: [
+        { status: 'built', summary: 'Built it.', pr: 3 },
+        { status: 'fixed', summary: 'Tried.' },
+      ],
+      reviewer: [{ status: 'clean', summary: 'No blockers.' }],
+      verifier: rest.verifier,
+    },
+    {
+      issues,
+      env: { GATE_MARK: dir },
+      config: {
+        gate: {
+          checks: [
+            { run: 'test -f "$GATE_MARK/up" || { echo "src/api.ts:9:1 error: down"; exit 1; }', name: 'API tests' },
+          ],
+          retries: 0,
+          maxRounds: 1,
+        },
+      },
+    },
+  );
+  try {
+    await f.run();
+    await f.stopped('Gate A failed 2 times in a row');
+    await page.goto(f.url + '/#/');
+    await page.getByRole('button', { name: 'Pipelines' }).click();
+    await page.getByRole('button', { name: /PAY-01/ }).click();
+    await expect(page.getByText(/Only API tests runs again/)).toBeVisible();
+    fs.writeFileSync(path.join(dir, 'up'), '');
+    await page.getByRole('button', { name: 'Rerun failed' }).click();
+    await f.until('merge');
+    expect(f.sessions().filter((s) => s.agent === 'builder').length).toBe(2);
   } finally {
     f.close();
   }
