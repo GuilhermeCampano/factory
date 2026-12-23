@@ -56,7 +56,8 @@ import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
 import { builderNote, gateItems, gateOf, notInGate, passLine, passedOn, verifierNote } from './gate.js';
 import { gateLogFor, runGate } from './gaterun.js';
-import { conflictItem, settledLine } from './conflicts.js';
+import { conflictItem, rulesOf, settledLine } from './conflicts.js';
+import { holdLine, sharedWith } from './hold.js';
 import { mergeBase } from './mergebase.js';
 import { describeStack, isStack, startStack, type DevServer, type Running } from './devstack.js';
 import { agentEnv } from './limits.js';
@@ -296,6 +297,48 @@ async function gateHead(c: Card): Promise<string> {
   if (since == null) return head;
   const own = (f: string) => f === specPath(c) || f.startsWith('docs/deferred/');
   return since.split('\n').filter(Boolean).every(own) ? ran : head;
+}
+
+const AHEAD: Stage[] = ['gate', 'review', 'verify', 'handoff', 'merge'];
+/** The files each card already building or further on changes, or will: its diff and its spec's code map. */
+async function inFlightFiles(c: Card) {
+  const out: { number: number; files: string[] }[] = [];
+  for (const k of Object.values(state.cards)) {
+    if (k.number === c.number || k.closedAt || !(AHEAD.includes(k.stage) || (k.stage === 'build' && k.buildStarted)))
+      continue;
+    const files = fs.existsSync(k.worktree) ? [...(await changedFiles(k)), ...codeMapPaths(k)] : [];
+    out.push({ number: k.number, files });
+  }
+  return out;
+}
+/**
+ * Waits while a card in flight changes a file this card's code map names (ADR 0009), checking again every
+ * FACTORY_HOLD_POLL_MS (30 s). False when the card was paused or stopped meanwhile: the stage ends without building.
+ */
+async function holdWhileShared(c: Card): Promise<boolean> {
+  const mine = codeMapPaths(c);
+  if (!mine.length) return true;
+  const poll = Number(process.env.FACTORY_HOLD_POLL_MS) || 30_000;
+  let said = '';
+  for (;;) {
+    const held = sharedWith(mine, await inFlightFiles(c), rulesOf(cfg.conflicts));
+    if (!held.length) break;
+    const line = holdLine(held);
+    c.heldBy = held.map((h) => h.number);
+    if (line !== said) {
+      record('factory', line, { card: c.number });
+      emit(c.number, { kind: 'progress', text: line });
+      said = line;
+    }
+    save();
+    broadcast({ type: 'board' });
+    await new Promise((r) => setTimeout(r, poll));
+    if (c.paused || c.waiting || c.stage !== 'build' || c.closedAt) return false;
+  }
+  if (c.heldBy?.length)
+    record('factory', 'Nothing in flight shares its files any more: building it.', { card: c.number });
+  c.heldBy = undefined;
+  return true;
 }
 
 /** Where a Builder round goes next: Gate A when factory.json has `gate`, else straight to Review (as before ADR 0009). */
@@ -998,6 +1041,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       const tooBig = sizeProblem(tasks, cfg.maxTasks);
       if (tooBig) return sendBack(c, tooBig);
     }
+    // A card sharing files with one already building waits for it to merge (factory.json `holdSharedFiles`).
+    if (!c.answer && !c.rebuild && !c.buildStarted && cfg.holdSharedFiles && !(await holdWhileShared(c))) return;
+    c.buildStarted = true;
     // Scoped setup the plan calls for (the code map names the paths), before the Builder needs it.
     await scopedSetup(c, codeMapPaths(c));
     const verify = `${describe(checksOf(cfg.verify))}${builderNote(gateOf(cfg.gate))}${rulesPrompt(cfg.persistentFacts ?? [])}`;

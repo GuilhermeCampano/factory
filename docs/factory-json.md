@@ -197,6 +197,7 @@ targets and a release watcher.
     "strays": true,
     "mergeBase": true
   },
+  "holdSharedFiles": true,
   "conflicts": [
     {
       "paths": ["web/e2e/**/*-snapshots/*.png"],
@@ -474,4 +475,5 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `conflicts[].paths` | list of string | `factory.json` | globs of the files this rule settles (required) |
 | `conflicts[].take` | "base" \| "branch" \| "both" | `factory.json` | base: the base branch's version (then regenerate it with `run`); branch: the card's version; both: every line from both sides (a changelog, a list) (required) |
 | `conflicts[].run` | string | `factory.json` | a command run in the worktree once the files are settled, such as one that regenerates them; {files} is replaced by the settled files, shell-quoted |
+| `holdSharedFiles` | boolean | `factory.json` | hold a card before Build while a card already building or further on changes a file its spec's code map names, so stories that share files are built one after the other (files a `conflicts` rule settles don't count; default false) |
 | `requiredChecks` | list of string | `factory.json` | check names that must pass on a handed-over PR; a failing one sends it back to the Builder (default: every check) |

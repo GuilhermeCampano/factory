@@ -49,6 +49,8 @@ export interface Config {
   gate?: GateConfig;
   /** Rules that settle conflicts in some files when the base is merged in (src/conflicts.ts); any other conflict is the Builder's. */
   conflicts?: ConflictRule[];
+  /** Hold a card before Build while a card in flight changes a file its code map names (src/hold.ts). Default off. */
+  holdSharedFiles?: boolean;
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;
@@ -311,6 +313,10 @@ export interface Card {
   gate?: GateRun;
   /** How many times in a row Gate A sent the card back; back to 0 when it passes. */
   gateRounds?: number;
+  /** The Builder started on this card (so cards that share its files wait for it: `holdSharedFiles`). */
+  buildStarted?: boolean;
+  /** The cards in flight it waits for before Build, because they change the same files. */
+  heldBy?: number[];
   doneAt?: number;
 }
 export interface State {

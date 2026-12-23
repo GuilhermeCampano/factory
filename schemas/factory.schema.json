@@ -1013,6 +1013,10 @@
       },
       "description": "Mechanical conflicts: when the factory merges the base branch into a card's branch (Gate A, or a conflicting PR in Merge), a conflict in a file that matches a rule is settled by it, with no agent. A conflict in any other file is a real code conflict and goes to the Builder"
     },
+    "holdSharedFiles": {
+      "type": "boolean",
+      "description": "hold a card before Build while a card already building or further on changes a file its spec's code map names, so stories that share files are built one after the other (files a `conflicts` rule settles don't count; default false)"
+    },
     "requiredChecks": {
       "type": "array",
       "items": {
