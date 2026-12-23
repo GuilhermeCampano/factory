@@ -5,7 +5,7 @@
 You write the idea, the UX and the architecture, and click merge and deploy. The crew plans, builds, reviews and verifies each GitHub issue as a pull request, so you read proof instead of re-testing the change yourself. It runs on Claude Code and drives [Saolora](https://github.com/GuilhermeCampano/saolora).
 
 ![The board: the crew at the top, what waits on you on the right, and a row per card](docs/screenshots/board.png)
-<sub>The board in the browser, with sample data. The same board runs in a terminal (`factory board --watch`, [terminal guide](docs/terminal.md)).</sub>
+<sub>The board in the browser, with sample data: one row per card, its whole pipeline as a line of steps (circle an agent, square a script, diamond you), grouped into Your turn, Working, Waiting, Inbox and Done. The terminal draws the same rows (`factory board --watch`, [terminal guide](docs/terminal.md)).</sub>
 
 ## What you do, what the crew does
 
@@ -47,7 +47,7 @@ flowchart TD
 | **Inbox** | Your open issues, in your order (`P0`–`P3` or drag). With Auto on, the crew takes the next one whenever it is free, up to `maxInFlight` cards at once. |
 | **Plan** | The Planner writes a spec (criteria, tasks, a QA matrix), rates its impact, takes the small decisions itself and logs them, and asks you only the rest, each with a recommended answer. A high-impact plan waits for your approval. |
 | **Build** | The Builder works in its own git worktree, one task at a time with a test for each, reviews its own diff, and opens a draft PR. |
-| **Gate A** | Optional. The factory runs your checks on the new head itself; a failure sends the Builder only the failing lines, never the whole log. Flaky checks are retried, not sent back. |
+| **Gate A** | Optional. The factory runs your checks on the new head itself; a failure sends the Builder only the failing lines, never the whole log. Flaky checks are retried, not sent back, and **Rerun failed** runs only the checks that failed. |
 | **Review** | Reviewers in parallel (blind, edge cases, acceptance, structure, plus your own lenses) send back real blockers only, and post one walkthrough for you with a diagram of the change. |
 | **Verify** | The Verifier starts your dev stack on free ports and proves every criterion in a browser at phone and desktop widths, or with the request and answer for an API. |
 | **Gate B and Merge** | The PR's CI (GitHub Actions or a local run) on the exact head; red CI and conflicts go back to the Builder. Then you merge. |
