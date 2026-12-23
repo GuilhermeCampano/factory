@@ -418,7 +418,17 @@ const watchRec = (hours, extra) => ({
   sources: [],
   ...extra,
 });
-const ck = (name, before, after, status, unit) => ({ name, before, after, status, ...(unit ? { unit } : {}) });
+const ck = (name, before, after, status, unit, series) => ({
+  name,
+  before,
+  after,
+  status,
+  ...(unit ? { unit } : {}),
+  ...(series ? { series } : {}),
+});
+// A sparkline's points: 12 steps around a level, the same every run.
+const wave = (level, n = 12, amp = 0.12) =>
+  Array.from({ length: n }, (_, i) => Math.round(level * (1 + amp * Math.sin(i * 1.7))));
 const watches = [
   watchRec(72, { status: 'waiting' }),
   watchRec(24, {
@@ -436,7 +446,10 @@ const watches = [
         status: 'ok',
         note: '',
         links: [],
-        checks: [ck('New errors', 2, 2, 'ok'), ck('Pageviews', 1840, 1910, 'ok')],
+        checks: [
+          ck('New errors', 2, 2, 'ok'),
+          ck('Pageviews', 1840, 1910, 'ok', '', { before: wave(153), after: wave(159) }),
+        ],
       },
       {
         id: 'aws',
@@ -444,7 +457,14 @@ const watches = [
         status: 'problem',
         note: '',
         links: [],
-        checks: [ck('Alarms', 0, 0, 'ok'), ck('Lambda errors', 3, 41, 'problem'), ck('p95', 410, 430, 'ok', ' ms')],
+        checks: [
+          ck('Alarms', 0, 0, 'ok'),
+          ck('Lambda errors', 3, 41, 'problem', '', {
+            before: [0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0],
+            after: [0, 1, 2, 3, 4, 3, 5, 6, 4, 5, 4, 4],
+          }),
+          ck('p95', 410, 430, 'ok', ' ms', { before: wave(410, 12, 0.04), after: wave(430, 12, 0.04) }),
+        ],
       },
     ],
   }),

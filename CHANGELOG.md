@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ### Added
 
+- Charts in the release watch. A check can carry its points over each window (`series: { before, after }`, at most 48 each; a command source may print them, and the AWS source now reads each metric in about 12 steps too). An opened release row draws them: bars for a count, a line for a rate, a time or money, before in grey and after in green or red, with the top of the scale and each side's number on the chart. Rows that read clean open on a click too. The terminal draws them as blocks (`▁▂▃│▅▆█`).
 - The release watch on the board: a strip above the cards says how many releases the watcher reads, how many need you, and a pill per release (`API r9 · Lambda errors 3 → 41`, `Web r14 · 1 h at 12:20`). A click or **W** opens a row per release with its windows, what it reads as, and a problem's summary, numbers and a way to the Deploy page. A release leaves the strip a day after its last window. In `factory board --watch`, the same line sits under the header and `w` opens the rows (the board's page moved to `b`).
 - Release numbers: each good deploy gets its target's release number (r1, r2, …); a commit that already shipped to the target keeps its number, so staging to production and a rollback name the same release.
 

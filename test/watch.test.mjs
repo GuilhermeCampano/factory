@@ -7,7 +7,17 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cardComment, checkWatch, judge, parseSourceOut, plan, releaseRows, resultOf, watched } from '../dist/watch.js';
+import {
+  cardComment,
+  checkWatch,
+  judge,
+  parseSourceOut,
+  plan,
+  releaseRows,
+  resultOf,
+  seriesOf,
+  watched,
+} from '../dist/watch.js';
 import { releaseNumber } from '../dist/deploy.js';
 import { factory } from './fakes/factory.mjs';
 
@@ -363,4 +373,16 @@ test('a problem asks the read-only watcher which card caused it; each card is to
   assert.equal(view.targets[0].envs[0].sha, view.recent[0].sha);
   const acts = (await f.api('GET', '/api/activity?kind=error')).map((a) => a.text);
   assert.ok(acts.some((a) => /^Watch, 1 s after API production \w{7}: problem\. Errors went from 1 to 30/.test(a)));
+});
+
+test("a check's chart points: numbers only, oldest first, at most 48 a window; a script can send them", () => {
+  assert.equal(seriesOf(undefined), undefined);
+  assert.equal(seriesOf({ before: [1], after: [] }), undefined); // one point draws nothing
+  assert.deepEqual(seriesOf({ before: [1, 'x', null, 2], after: [3, Infinity] }), { before: [1, 2], after: [3] });
+  assert.equal(seriesOf({ before: Array.from({ length: 60 }, (_, i) => i), after: [] }).before.length, 48);
+  const r = parseSourceOut(
+    { id: 's', name: 'S' },
+    JSON.stringify({ checks: [{ name: 'Errors', before: 1, after: 2, series: { before: [1, 1], after: [2, 2] } }] }),
+  );
+  assert.deepEqual(r.checks[0].series, { before: [1, 1], after: [2, 2] });
 });

@@ -20,6 +20,7 @@ import {
   renderBoard,
   renderCard,
   statusLine,
+  sparkLine,
   watchLines,
   wrap,
 } from '../dist/tui.js';
@@ -396,8 +397,14 @@ test('the release watch: one line with a pill per release; w opens a row per rel
   assert.match(open, /API r3 +abcdef1 +✓1h─!24h─○72h +Lambda errors 3 → 41/);
   assert.match(open, /PAY-01 Card charge · out \d\d:\d\d/);
   assert.match(open, /Watcher: Errors rose on POST \/v1\/charges\./);
-  assert.match(open, /AWS · Lambda errors: 3 → 41/);
-  assert.doesNotMatch(open, /p95/); // only the numbers that went wrong
+  assert.match(open, /AWS · Lambda errors +3 → 41/);
+  assert.match(open, /AWS · p95 +410 ms → 430 ms/); // every number the sources read
   assert.match(open, /Web r13 +abcdef1 +·1h +A newer release replaced it\./);
   assert.deepEqual(watchLines([], 120, false, true), []);
+});
+
+test('a sparkline in blocks: before and after on one scale from zero', () => {
+  assert.equal(sparkLine(undefined), null);
+  assert.deepEqual(sparkLine({ before: [0, 0], after: [7, 7] }), ['▁▁', '██']);
+  assert.deepEqual(sparkLine({ before: [0, 7], after: [] }), ['▁█', '']);
 });

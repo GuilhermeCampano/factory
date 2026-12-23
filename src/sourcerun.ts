@@ -12,6 +12,7 @@ import {
   day,
   logsQuery,
   metricQueries,
+  stepValues,
   posthogCheck,
   posthogQueries,
   touched,
@@ -20,7 +21,7 @@ import {
   type PosthogOpts,
   type Window,
 } from './sources.js';
-import { judge, type Check, type Link, type Source, type SourceResult, type Verdict } from './watch.js';
+import { judge, seriesOf, type Check, type Link, type Source, type SourceResult, type Verdict } from './watch.js';
 import { errText } from './types.js';
 
 const run = promisify(execFile);
@@ -143,8 +144,8 @@ async function awsSource(s: Source, o: AwsOpts, w: Window, files: string[]): Pro
             isoS(b),
           ],
           ms,
-        )) as { MetricDataResults?: { Id: string; Values?: number[] }[] } | null;
-        return new Map((out?.MetricDataResults ?? []).map((r) => [r.Id, r.Values ?? []]));
+        )) as { MetricDataResults?: { Id: string; Values?: number[]; Timestamps?: string[] }[] } | null;
+        return new Map((out?.MetricDataResults ?? []).map((r) => [r.Id, r]));
       });
       for (const m of mine) {
         // No datapoint means nothing happened for a count, but no reading for a duration or a rate.
@@ -154,11 +155,16 @@ async function awsSource(s: Source, o: AwsOpts, w: Window, files: string[]): Pro
             : m.stat === 'Sum'
               ? 0
               : null;
+        const series = seriesOf({
+          before: stepValues(before.get(`${m.id}_s`)),
+          after: stepValues(after.get(`${m.id}_s`)),
+        });
         checks.push({
           name: m.name,
-          before: val(before.get(m.id)),
-          after: val(after.get(m.id)),
+          before: val(before.get(m.id)?.Values),
+          after: val(after.get(m.id)?.Values),
           ...(m.unit ? { unit: m.unit } : {}),
+          ...(series ? { series } : {}),
           ...m.shape,
           link: `https://${region}.console.aws.amazon.com/cloudwatch/home?region=${region}#metricsV2`,
         });

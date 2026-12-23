@@ -53,7 +53,11 @@ export interface Check {
   drop?: number;
   link?: string;
   note?: string;
+  /** The points over each window, oldest first, for the board's sparkline (at most SERIES_MAX each). */
+  series?: { before: number[]; after: number[] };
 }
+/** A sparkline needs no more points than this per window. */
+export const SERIES_MAX = 48;
 export interface Link {
   title: string;
   url: string;
@@ -237,6 +241,17 @@ export function judge(c: Check): Verdict {
  *    "links"?: [{ "title", "url" }], "note"? }`, or `{ "unchecked": "why" }` when it could not read.
  * Anything else, or an answer with no checks, is unchecked: a source that can't say is never taken as healthy.
  */
+/** A source's points for a sparkline: two lists of finite numbers, oldest first, cut to the newest SERIES_MAX. */
+export function seriesOf(v: unknown): Check['series'] | undefined {
+  const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const list = (x: unknown) =>
+    (Array.isArray(x) ? (x as unknown[]) : [])
+      .filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+      .slice(-SERIES_MAX);
+  const before = list(o.before),
+    after = list(o.after);
+  return before.length + after.length > 1 ? { before, after } : undefined;
+}
 export function parseSourceOut(s: Source, out: string): SourceResult {
   const base = { id: s.id, name: s.name, checks: [], links: [], note: '' };
   let j: unknown;
@@ -263,6 +278,8 @@ export function parseSourceOut(s: Source, out: string): SourceResult {
     const link = safeUrl(c.link);
     if (link) check.link = link;
     if (typeof c.note === 'string') check.note = c.note.slice(0, 300);
+    const series = seriesOf(c.series);
+    if (series) check.series = series;
     return [{ ...check, status: judge(check) }];
   });
   const links = (Array.isArray(o.links) ? (o.links as unknown[]) : []).flatMap((r) => {
@@ -373,6 +390,7 @@ export interface ReleaseRow {
     before: number | null;
     after: number | null;
     unit?: string;
+    series?: Check['series'];
     status: Verdict;
   }[];
   links: Link[];
@@ -437,6 +455,7 @@ export function releaseRows(watches: Watch[], deploys: Deploy[], now: number): R
             before: c.before,
             after: c.after,
             ...(c.unit ? { unit: c.unit } : {}),
+            ...(c.series ? { series: c.series } : {}),
             status: c.status,
           })),
         ) ?? [],
