@@ -52,6 +52,7 @@ export const GRID = ['Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
 const STAGE_COLUMN: Record<string, string> = {
   plan: 'Plan',
   build: 'Build',
+  gate: 'Review',
   review: 'Review',
   verify: 'Verify',
   journey: 'Verify',

@@ -175,6 +175,27 @@ targets and a release watcher.
     ],
     "ci": "ci.yml"
   },
+  "gate": {
+    "checks": [
+      {
+        "run": "npm --prefix web run typecheck && npm --prefix web run lint && npm --prefix web run build",
+        "paths": ["web/**"]
+      },
+      {
+        "run": "npm --prefix web test -- --coverage",
+        "paths": ["web/**", "api/openapi.json"]
+      },
+      {
+        "run": "cd api && uv run ruff check && uv run mypy && uv run pytest",
+        "paths": ["api/**"]
+      }
+    ],
+    "retries": 2,
+    "maxLines": 150,
+    "maxRounds": 2,
+    "timeoutMin": 20,
+    "strays": true
+  },
   "localCi": {
     "run": "scripts/ci-local.sh --post all",
     "timeoutMin": 60
@@ -424,4 +445,13 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `localCi` | object | `factory.json` | Local CI, for when GitHub Actions can't run: the factory runs this command on its own machine for each handed-over PR's head and counts only commit statuses toward requiredChecks. The command posts one commit status per required check; one it leaves unreported is marked an error |
 | `localCi.run` | string | `factory.json` | the command, run in a clean detached checkout of the head; placeholders {sha} {branch} {pr}, also in FACTORY_SHA, FACTORY_BRANCH, FACTORY_PR (required) |
 | `localCi.timeoutMin` | number | `factory.json` | minutes before the run is stopped and its unreported checks become errors (default 60) |
+| `gate` | object | `factory.json` | Gate A: checks the factory runs itself, with no agent, between Build and Review (ADR 0009). A pass costs no tokens; a failure sends the Builder only the failing lines. Unset: a card goes from Build straight to Review |
+| `gate.checks` | list of string or object | `factory.json` | the commands Gate A runs in the card's worktree after each Builder round, in order; an entry with paths runs only when the change touches them (required) |
+| `gate.checks[].run` | string | `factory.json` | the command, run from the repo root in the card’s worktree (required) |
+| `gate.checks[].paths` | list of string | `factory.json` | globs: runs only when the change touches one |
+| `gate.retries` | integer | `factory.json` | how often a failing check runs again before it counts as failing; one that passes on a rerun is marked flaky and does not go back to the Builder (default 2) |
+| `gate.maxLines` | integer | `factory.json` | the most failing lines the Builder is sent for one failing run, all checks together; the whole log stays in .factory/log/ (default 150) |
+| `gate.maxRounds` | integer | `factory.json` | how many times in a row Gate A may send a card back to the Builder before it stops for you (default 2) |
+| `gate.timeoutMin` | number | `factory.json` | minutes one check may run before it is stopped and counts as failing (default 20) |
+| `gate.strays` | boolean | `factory.json` | fail when the Builder left files uncommitted or untracked in the worktree (default true) |
 | `requiredChecks` | list of string | `factory.json` | check names that must pass on a handed-over PR; a failing one sends it back to the Builder (default: every check) |

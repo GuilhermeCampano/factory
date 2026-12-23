@@ -6,7 +6,7 @@ import type { AgentName, Stage } from './types.js';
  * The stages a card is in flight in: taken from the Inbox and not yet merged or split. A card waiting for you counts; a
  * card whose issue was closed outside it (`closedAt`, src/sync.ts) does not: no agent will work on it again.
  */
-export const IN_FLIGHT: readonly Stage[] = ['plan', 'build', 'review', 'verify', 'handoff', 'merge'];
+export const IN_FLIGHT: readonly Stage[] = ['plan', 'build', 'gate', 'review', 'verify', 'handoff', 'merge'];
 /** How many cards an agent works on at once when factory.json's `crew` doesn't say. */
 export const DEFAULT_LIMIT = 1;
 /** The most cards one agent may work on together: each runs in its own worktree, but they share the machine and the budget. */

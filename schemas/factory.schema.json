@@ -940,6 +940,46 @@
       },
       "description": "Local CI, for when GitHub Actions can't run: the factory runs this command on its own machine for each handed-over PR's head and counts only commit statuses toward requiredChecks. The command posts one commit status per required check; one it leaves unreported is marked an error"
     },
+    "gate": {
+      "type": "object",
+      "required": ["checks"],
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/check"
+          },
+          "description": "the commands Gate A runs in the card's worktree after each Builder round, in order; an entry with paths runs only when the change touches them"
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "how often a failing check runs again before it counts as failing; one that passes on a rerun is marked flaky and does not go back to the Builder (default 2)"
+        },
+        "maxLines": {
+          "type": "integer",
+          "minimum": 10,
+          "description": "the most failing lines the Builder is sent for one failing run, all checks together; the whole log stays in .factory/log/ (default 150)"
+        },
+        "maxRounds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "how many times in a row Gate A may send a card back to the Builder before it stops for you (default 2)"
+        },
+        "timeoutMin": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "minutes one check may run before it is stopped and counts as failing (default 20)"
+        },
+        "strays": {
+          "type": "boolean",
+          "description": "fail when the Builder left files uncommitted or untracked in the worktree (default true)"
+        }
+      },
+      "description": "Gate A: checks the factory runs itself, with no agent, between Build and Review (ADR 0009). A pass costs no tokens; a failure sends the Builder only the failing lines. Unset: a card goes from Build straight to Review"
+    },
     "requiredChecks": {
       "type": "array",
       "items": {

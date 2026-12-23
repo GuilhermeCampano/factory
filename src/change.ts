@@ -11,7 +11,7 @@ import { move } from './transitions.js';
 import type { Card, Item } from './types.js';
 
 /** Stages a change can stop: the card holds work that is not merged yet. */
-const IN_FLIGHT = new Set(['plan', 'build', 'review', 'verify', 'handoff', 'merge']);
+const IN_FLIGHT = new Set(['plan', 'build', 'gate', 'review', 'verify', 'handoff', 'merge']);
 
 /** The change that should stop `c` now: its issue names one the card has not stopped for yet. */
 export function pendingChange(c: Card, issue: Item | undefined): string | null {

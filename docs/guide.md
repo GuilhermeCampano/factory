@@ -99,9 +99,10 @@ Every move between stations is in one transition table; [docs/pipeline.md](pipel
 |---|---|---|
 | Plan | Planner (Opus, high) | `factory:plan` writes the spec to `docs/specs/<code>-<slug>.md` (`issue-<n>-<slug>` without a code): acceptance criteria, tasks, a QA matrix; rates the impact |
 | Build | Builder (Opus, medium) | `factory:build`: routes by the spec's `status` (a stopped build carries on at the first unticked task), one task at a time, a test per unit or component row, then its own review (edge cases with a claims and deletion check, verification gaps) before a draft PR: it patches the plain findings itself and the round goes into the spec's Review log; it also fixes what review and verify send back |
+| Gate A | none: a script | with factory.json `gate`, the factory runs the checks itself after every Builder round; a failure sends the Builder only the failing lines (see Gate A and Gate B below). Without `gate` the card goes straight to Review |
 | Review | Reviewer (Sonnet, high) | `factory:review`: reviewers in parallel (blind; edge cases, ending with a deletion check and a claims check of what the PR says against the diff; acceptance against the spec, including whether each QA row's test would fail if the row broke; structure (responsibility, coupling, names) on a diff over 150 lines). It checks every finding itself against earlier rounds in the spec's Review log, so a settled finding isn't raised again, and sends back only the real blockers; posts nits, and one walkthrough for you per PR (edited in place on later rounds): what the change is for with a Mermaid diagram of its flow, the concerns in reading order, where to look closely, and how to test it by hand, linking the evidence page. factory.json `review` turns lenses off (`"off": ["structure"]`) or adds the repo's own (`"add": [{ "name": "i18n", "file": "docs/review/i18n.md" }]`) |
 | Verify | Verifier (Sonnet, medium) | `factory:verify`: proves every criterion and QA case with the proof its check names, in a browser at phone and desktop widths when the UI changed; the score goes into the PR, and every case with its proof, screenshots, requests and answers, and the data before and after onto the card's evidence page (`/evidence?n=<n>`), with the code that decides the outcomes |
-| Merge | You | the server has marked the PR ready; you merge on GitHub, and the card moves to Done. The spec stays in `docs/specs/` as the record |
+| Merge | You | Gate B, the project's CI, runs on the handed-over head; the server has marked the PR ready; you merge on GitHub, and the card moves to Done. The spec stays in `docs/specs/` as the record |
 
 **Stops** (a `Factory · needs you` comment plus the `factory:needs-human` label):
 - plan questions
@@ -223,6 +224,15 @@ A workflow that commits pushes with `GITHUB_TOKEN`, and GitHub starts no `pull_r
 Before any of that, the hand-off runs `factory validate` on the branch: the spec, and every factory artifact the branch adds or changes. A problem goes back to the Builder as a fix round (reviewers `factory validate`), so a PR is never marked ready with an artifact the repo's own validate job rejects. A spec from before v1, on a card resumed across the upgrade, is carried up to v1 first.
 
 **What stops a card.** The Planner sorts each open point as an ambiguity, contradiction, risk, scope or design question. On a low-impact card whose questions are all ambiguities, each with a recommended option, the factory takes the recommendations (the spec is already written on them), posts them as a `Factory · decisions taken` comment and builds. A contradiction, risk, scope or design question stops the card whatever its impact, and so does any question on a medium or high impact plan.
+
+### Gate A and Gate B: checks the factory runs itself
+
+Two gates sit in the pipeline, and no agent runs either of them ([ADR 0009](decisions/0009-gates.md)):
+
+- **Gate A, between Build and Review.** With `gate` in factory.json (`{ "checks": ["npm run typecheck", "npm run lint", { "run": "npm test -- --coverage", "paths": ["web/**"] }] }`), every Builder round goes to the `gate` station first. The factory runs the checks in the card's worktree, one card at a time, and keeps every line they print in `.factory/log/gate-<card>-<sha>.log`. A pass is one line in the activity and costs no tokens. A failure sends the Builder only the failing lines (at most `maxLines`, default 150) and the log's path, so it never reads the whole log. A check that fails and then passes when run again (`retries`, default 2) is marked flaky instead of being sent back. Files left uncommitted fail the gate (`strays`). After `maxRounds` failures in a row (default 2) the card stops for you: reply `fixed` or `retry` to run the gate again, or say what the Builder should do. A head that passed is never run again.
+- **Gate B, before you merge.** The project's CI on the handed-over PR (GitHub Actions, or `localCi` below): the full suite, once per head. A red head goes back to the Builder; with `localCi`, with the failing lines of its log.
+
+Put the fast, deterministic checks in Gate A (types, lint, format, build, size and bundle limits, unit tests with their coverage floor, the changed e2e specs) and leave the slow full e2e suite to Gate B. Without `gate`, Build goes straight to Review as before.
 
 ### Local CI: when GitHub Actions can't run
 
