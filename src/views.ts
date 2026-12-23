@@ -19,9 +19,25 @@ import { mergeReady } from './cifix.js';
 import { turnDeploys } from './deployer.js';
 import { turnWatch } from './watcher.js';
 import { takeOvers } from './takeover.js';
+import { gateOf } from './gate.js';
+import { describe, checksOf } from './checks.js';
 
 // ---------- what the page reads ----------
 export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
+/** With Gate A on (ADR 0009) both gates are stations of their own: Gate A after Build, Gate B before Merge. */
+export const GATE_COLUMNS = ['Inbox', 'Plan', 'Build', 'Gate A', 'Review', 'Verify', 'Gate B', 'Merge', 'Done'];
+export const columnsNow = () => (gateOf(cfg.gate) ? GATE_COLUMNS : COLUMNS);
+/**
+ * The station a card shows in. With the gates on, a card in `gate` is in Gate A, and a handed-over card is in Gate B
+ * until CI passed on its latest commit and it merges cleanly: only then is it in Merge, yours to merge.
+ */
+export function columnOf(c: Card): string {
+  if (!gateOf(cfg.gate)) return COLUMN[c.stage] || 'Plan';
+  if (c.stage === 'gate') return 'Gate A';
+  if (c.stage === 'handoff') return 'Gate B';
+  if (c.stage === 'merge') return mergeReady(c.ci, c.conflicting ? 'CONFLICTING' : undefined) ? 'Merge' : 'Gate B';
+  return COLUMN[c.stage] || 'Plan';
+}
 export const COLUMN: Record<Stage, string> = {
   plan: 'Plan',
   build: 'Build',
@@ -87,7 +103,7 @@ export function summary(i: Item) {
     size: triageOf(i.labels).size,
     type: triageOf(i.labels).type,
     waitsFor: c ? [] : i.waitsFor || [],
-    column: c ? COLUMN[c.stage] || 'Plan' : 'Inbox',
+    column: c ? columnOf(c) : 'Inbox',
     stage: c?.stage || null,
     agent: run?.agent || c?.queuedFor || null,
     working: !!run,
@@ -165,7 +181,9 @@ export function boardView() {
       untriaged: inboxCards().filter(untriaged).length,
       last: lastTable,
     },
-    columns: COLUMNS,
+    columns: columnsNow(),
+    // The gates (ADR 0009): what each runs, for the board's station heads and its "How the pipeline works" panel.
+    gates: gatesView(),
     crew: CREW.map((name) => {
       const ns = busy[name];
       const n = ns[0];
@@ -292,5 +310,28 @@ export function cardView(n: number) {
     diff: c.diff || null,
     // Each agent's session, to take over in Claude Code; blocked while that agent works on the card.
     takeOver: takeOvers(c, (a) => busy[a].includes(n), fs.existsSync(c.worktree)),
+  };
+}
+
+/** What the board says about the gates: Gate A's checks and limits, and how Gate B runs (null with no gate). */
+export function gatesView() {
+  const g = gateOf(cfg.gate);
+  if (!g) return null;
+  return {
+    a: {
+      checks: describe(g.checks).split('\n'),
+      maxLines: g.maxLines,
+      retries: g.retries,
+      maxRounds: g.maxRounds,
+      mergeBase: g.mergeBase,
+      conflictRules: (cfg.conflicts ?? []).length,
+    },
+    b: {
+      local: !!cfg.localCi,
+      run: cfg.localCi?.run ?? null,
+      required: cfg.requiredChecks ?? [],
+    },
+    holdSharedFiles: !!cfg.holdSharedFiles,
+    verify: describe(checksOf(cfg.verify)).split('\n').filter(Boolean),
   };
 }

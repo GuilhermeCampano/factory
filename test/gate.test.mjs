@@ -159,3 +159,11 @@ test('with a gate, the Builder is told which checks it runs and to test only wha
   );
   assert.equal(verifierNote(g, passed, 'h2'), '');
 });
+
+test('a failure on the last line keeps just that and its context, not the tail of passing lines', () => {
+  const log = [...Array.from({ length: 200 }, (_, i) => `  ok ${i}`), 'src/a.ts:3:1 error: wrong'].join('\n');
+  const out = failingLines(log, 150);
+  assert.ok(out.includes('src/a.ts:3:1 error: wrong'));
+  assert.ok(!out.includes('  ok 100'));
+  assert.ok(out.length < 10, `${out.length} lines`);
+});

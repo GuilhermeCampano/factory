@@ -685,6 +685,123 @@
       .colnone {
         padding: 4px 0 0 16px;
       }
+      /* Who does each station's work (ADR 0009): an agent (costs tokens), a script (costs nothing) or you. */
+      .kind {
+        display: inline-block;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: var(--well);
+        color: var(--sub2);
+        font-size: 11px;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+      .kind.script {
+        background: var(--okbg);
+        color: var(--live);
+      }
+      .kind.you {
+        background: var(--redbg);
+        color: var(--red);
+      }
+      /* A gate's station: dashed, so it reads as a checkpoint between the agents' stations, not one of them. */
+      .cols > section.gatecol {
+        background: transparent;
+        box-shadow: inset 0 0 0 2px var(--lane);
+        outline: 2px dashed var(--well2);
+        outline-offset: -2px;
+      }
+      .gico {
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: var(--okbg);
+        color: var(--live);
+      }
+      .whylink {
+        white-space: nowrap;
+      }
+      .colhead h3 {
+        white-space: nowrap;
+      }
+      /* A card in a gate: one pip per check (done, failing, flaky, running, waiting) and a short line. */
+      .gline {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 6px;
+        font-size: 13px;
+        line-height: 1.3;
+      }
+      .pips {
+        display: flex;
+        flex-direction: row;
+        flex: none;
+        gap: 3px;
+      }
+      .pip {
+        display: block;
+        flex: none;
+        width: 9px;
+        height: 9px;
+        border-radius: 3px;
+        background: var(--well2);
+      }
+      .pip.ok {
+        background: var(--live);
+      }
+      .pip.bad {
+        background: var(--red);
+      }
+      .pip.flaky {
+        background: var(--yellow);
+      }
+      .pip.run {
+        background: var(--live);
+        animation: pulse 1s ease-in-out infinite alternate;
+      }
+      @keyframes pulse {
+        from {
+          opacity: 0.25;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pip.run {
+          animation: none;
+          opacity: 0.6;
+        }
+      }
+      .gbox {
+        border-radius: 16px;
+        padding: 16px 20px;
+        background: var(--well);
+      }
+      .gbox pre {
+        max-height: 280px;
+        overflow: auto;
+        margin: 8px 0 0;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--card);
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .howsteps {
+        display: grid;
+        grid-template-columns: auto auto 1fr;
+        gap: 10px 12px;
+        align-items: baseline;
+      }
+      .howsteps .kind {
+        justify-self: start;
+      }
+      .gbox code {
+        font-size: 13px;
+      }
       /* Phone-only pieces of the board: the station track, the station's agent and the swipe hint */
       .sttrack,
       .stagent,
@@ -4313,6 +4430,8 @@
           '<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="8.5" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v2.5h11V9M12 11.5V15"/>',
         list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
         check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+        gate: '<path d="M5 21V4M19 21V4"/><path d="M5 9h14M5 15h14"/><path d="M9 9l-4 6M15 9l4 6"/>',
+        how: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8v.6M12 17h.01"/>',
         deploy:
           '<path d="M12 15V3.5"/><path d="M7 8.5l5-5 5 5"/><path d="M4 14v4.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V14"/>',
         server:
@@ -4385,8 +4504,26 @@
         you: { name: 'You', k: 'Y' },
       };
       const STATION = { Plan: 'planner', Build: 'builder', Review: 'reviewer', Verify: 'verifier', Merge: 'you' };
+      // Who does each station's work, shown on its head when the gates are on (ADR 0009).
+      const KIND = {
+        Plan: ['LLM', ''],
+        Build: ['LLM', ''],
+        'Gate A': ['Script', 'script'],
+        Review: ['LLM', ''],
+        Verify: ['LLM', ''],
+        'Gate B': ['Script', 'script'],
+        Merge: ['You', 'you'],
+      };
+      const GATES = ['Gate A', 'Gate B'];
+      const KIND_SAYS = {
+        llm: 'A Claude agent does this step: it costs tokens.',
+        script: 'A script does this step: no agent, no tokens.',
+        you: 'You do this step.',
+      };
       const HINT = {
         Inbox: 'Issues the crew can take',
+        'Gate A': 'Fast checks, $0',
+        'Gate B': 'Full CI, $0',
         Plan: 'Writing the spec',
         Build: 'Tasks, tests, draft PR',
         Review: 'The diff against the spec',
@@ -4396,6 +4533,8 @@
       };
       const NONE = {
         Inbox: 'No open issues',
+        'Gate A': 'Nothing being checked',
+        'Gate B': 'No CI running',
         Plan: 'Nothing to plan',
         Build: 'Nothing to build',
         Review: 'Nothing to review',
@@ -4585,6 +4724,7 @@
                   h('span', { class: 'sub num' }, `${c.progress.done}/${c.progress.total}`),
                 )
               : null,
+            gateLine(c),
           ),
           { 'data-n': c.number },
           inbox
@@ -4605,6 +4745,62 @@
               }
             : {},
         );
+      }
+
+      // A card at a gate (ADR 0009): one pip per check and how far the run got, or what Gate A sent the Builder; at
+      // Gate B, its CI checks; before Build, the card it waits for because they change the same files.
+      const pipsEl = (list) =>
+        h(
+          'span',
+          { class: 'pips', 'aria-hidden': 'true' },
+          list.map((r) => h('i', { class: `pip ${r}` })),
+        );
+      function gateLine(c) {
+        if (c.column === 'Gate A' && c.gate) {
+          const g = c.gate;
+          const done = g.checks || [];
+          const planned = g.planned || done.map((k) => k.run);
+          const RES = { pass: 'ok', fail: 'bad', flaky: 'flaky' };
+          const pips = planned.map((run, i) => (done[i] ? RES[done[i].result] : run === g.current ? 'run' : ''));
+          const failing = done.filter((k) => k.result === 'fail').length;
+          const text =
+            g.state === 'running'
+              ? `${done.length} of ${planned.length} checks`
+              : g.state === 'fail'
+                ? `${failing ? `${failing} failed` : 'uncommitted files'} · ${plural(g.sent || 0, 'line')} to the Builder`
+                : g.state === 'pass'
+                  ? `${planned.length} passed`
+                  : 'queued';
+          return h('span', { class: 'gline sub' }, pipsEl(pips), h('span', {}, text));
+        }
+        if (c.column === 'Gate B') {
+          const ks = c.checks || [];
+          const pips = ks.map((k) => ({ ok: 'ok', '': 'bad' })[checkMark(k.status)[0]] || 'run');
+          const bad = pips.filter((p) => p === 'bad').length;
+          const text =
+            c.stage === 'handoff'
+              ? 'handing over'
+              : c.conflicting
+                ? 'conflicts with the base'
+                : !ks.length
+                  ? 'waiting to start'
+                  : bad
+                    ? `${bad} failed`
+                    : `${pips.filter((p) => p === 'ok').length} of ${ks.length} passed`;
+          return h(
+            'span',
+            { class: 'gline sub' },
+            ks.length ? pipsEl(pips) : null,
+            h('span', { class: 'cut' }, `CI ${text}`),
+          );
+        }
+        if (c.heldBy?.length)
+          return h(
+            'span',
+            { class: 'gline sub' },
+            h('span', { class: 'cut' }, `Waits for ${c.heldBy.map((n) => `#${n}`).join(', ')}: same files`),
+          );
+        return null;
       }
 
       function inboxOrder() {
@@ -5052,6 +5248,10 @@
           $('boardnote'),
           st === 'error' ? errorNotice(board.loadError) : st === 'empty' ? emptyNotice() : st ? waitNotice() : null,
         );
+        // With the gates on there are nine stations: the two gates take a narrower lane than the agents' stations.
+        $('cols').style.gridTemplateColumns = board.gates
+          ? board.columns.map((n) => (GATES.includes(n) ? 'minmax(112px, 0.75fr)' : 'minmax(132px, 1fr)')).join(' ')
+          : '';
         paint(
           $('cols'),
           board.columns.map((name) => {
@@ -5077,17 +5277,27 @@
               cards.length ? cards.map(cardEl) : h('p', { class: 'sub colnone' }, NONE[name]),
             );
             const st = STATION[name];
+            const gate = GATES.includes(name);
+            const kind = board.gates && KIND[name];
             return h(
               'section',
-              { key: name, 'aria-label': name, style: 'min-width: 0' },
+              { key: name, 'aria-label': name, style: 'min-width: 0', class: gate ? 'gatecol' : null },
               h(
                 'div',
                 { class: 'colhead' },
-                st ? av(st, 'm') : null,
+                st ? av(st, 'm') : gate ? h('span', { class: 'gico' }, ic('gate', 16, 2.2)) : null,
                 h('h3', {}, name),
                 cards.length ? h('strong', { class: 'soft2' }, cards.length) : null,
               ),
-              h('p', { class: 'soft2 colhint' }, h('span', { class: 'colname' }, `${name}: `), HINT[name]),
+              h(
+                'p',
+                { class: 'soft2 colhint' },
+                kind ? h('span', { class: `kind ${kind[1]}`, title: KIND_SAYS[kind[1] || 'llm'] }, kind[0]) : null,
+                kind ? ' ' : null,
+                h('span', { class: 'colname' }, `${name}: `),
+                HINT[name],
+                gate ? [' ', h('a', { class: 'whylink', href: '#/how' }, 'Why?')] : null,
+              ),
               name === 'Inbox' ? triageBar() : null,
               name === 'Inbox' && board.flightWait
                 ? h('p', { class: 'flightwait', role: 'status' }, board.flightWait)
@@ -6604,9 +6814,88 @@
         sideLog = log;
         return () => cardView(c, log);
       }
+      // Gate A on a card (ADR 0009): every check with its result, the uncommitted files, and on a failure exactly the
+      // lines the Builder was sent next to the whole log it was spared.
+      function gateBox(c) {
+        const g = c.gate;
+        const done = g.checks || [];
+        const planned = g.planned || done.map((k) => k.run);
+        const MARK = { pass: ['ok', '✓'], fail: ['', '✕'], flaky: ['mid', '~'] };
+        const secs = (ms) => `${Math.max(1, Math.round(ms / 1000))} s`;
+        const failed = done.filter((k) => k.result === 'fail');
+        const head =
+          g.state === 'running'
+            ? `Running ${done.length + 1} of ${planned.length}`
+            : g.state === 'pass'
+              ? `Passed on ${g.sha.slice(0, 7)}`
+              : g.state === 'fail'
+                ? `Failed on ${g.sha.slice(0, 7)}`
+                : 'Queued: another card’s gate is running';
+        return h(
+          'section',
+          { class: 'gbox stack', style: 'gap: 12px', 'aria-label': 'Gate A' },
+          h(
+            'div',
+            { class: 'line', style: 'align-items: center' },
+            h('span', { class: 'gico' }, ic('gate', 16, 2.2)),
+            h('strong', { class: 'grow' }, `Gate A · ${head}`),
+            h('span', { class: 'kind script', style: 'margin: 0' }, 'Script · $0'),
+          ),
+          h(
+            'ul',
+            { class: 'stack', style: 'gap: 6px' },
+            planned.map((run, i) => {
+              const k = done[i];
+              const [cls, glyph] = k ? MARK[k.result] : run === g.current ? ['mid', '…'] : ['', '○'];
+              return h(
+                'li',
+                { class: 'line' },
+                h('span', { class: `mark ${cls}`, 'aria-hidden': 'true' }, glyph),
+                h('code', { class: 'grow cut', title: run }, run),
+                h(
+                  'span',
+                  { class: 'sub num' },
+                  k
+                    ? `${k.result === 'flaky' ? 'flaky · ' : k.result === 'fail' ? 'failed · ' : ''}${secs(k.ms)}${k.runs > 1 ? ` · ran ${k.runs}×` : ''}`
+                    : run === g.current
+                      ? 'running'
+                      : 'waiting',
+                ),
+              );
+            }),
+          ),
+          g.skipped?.length
+            ? h('p', { class: 'sub' }, `Not for these paths: ${g.skipped.map((x) => `${x}`).join(', ')}`)
+            : null,
+          g.strays?.length ? h('p', { class: 'sub' }, `Not committed: ${g.strays.join(', ')}`) : null,
+          g.state === 'pass'
+            ? h(
+                'p',
+                { class: 'sub' },
+                'The agents saw one line about this run. The Reviewer and the Verifier only see code that passed it.',
+              )
+            : null,
+          g.state === 'fail'
+            ? h(
+                'div',
+                { class: 'stack', style: 'gap: 8px' },
+                h(
+                  'p',
+                  {},
+                  h('strong', {}, `Sent to the Builder: ${plural(g.sent || 0, 'line')}`),
+                  ` of ${plural(g.logLines || 0, 'line')} of log. `,
+                  h('a', { href: `/api/gate-log?n=${c.number}`, target: '_blank', rel: 'noopener' }, 'Full log ↗'),
+                ),
+                failed.map((k) =>
+                  h('div', {}, h('code', {}, k.run), h('pre', { class: 'mono' }, (k.excerpt || []).join('\n'))),
+                ),
+              )
+            : null,
+        );
+      }
       function cardView(c, log) {
         const n = c.number;
-        const order = ['Plan', 'Build', 'Review', 'Verify', 'Merge'];
+        const order = board.columns.filter((x) => x !== 'Inbox' && x !== 'Done');
         const at = order.indexOf(c.column);
         const runs = (agent) => (c.timeline || []).filter((t) => t.agent === agent);
         const spent = (agent) => runs(agent).reduce((s, t) => s + (t.end - t.start), 0);
@@ -6789,6 +7078,8 @@
         }
         const turn = c.waiting ? askBox(c) : c.stage === 'merge' ? mergeBox(c) : null;
         if (turn) body.push(turn);
+        // At Gate A, its checks as they run, and on a failure the lines the Builder was sent (ADR 0009).
+        if (c.column === 'Gate A' && c.gate && !c.waiting) body.push(gateBox(c));
         if (c.stage && turn && !more) {
           body.push(
             h(
@@ -6867,6 +7158,16 @@
                   : null,
               );
             }
+            if (tab === 'checks' && c.gate)
+              return h(
+                'div',
+                { class: 'stack', style: 'gap: 20px' },
+                gateBox(c),
+                h('h4', {}, 'Gate B: CI on the PR'),
+                c.checks?.length
+                  ? checksList(c.checks)
+                  : h('p', { class: 'soft2' }, 'Runs once the PR is handed over: the full suite on its latest commit.'),
+              );
             if (tab === 'checks')
               return c.checks?.length
                 ? h(
@@ -6900,7 +7201,7 @@
               [
                 ['session', 'Session'],
                 ['plan', 'Plan'],
-                c.pr ? ['checks', 'Checks'] : null,
+                c.pr || c.gate ? ['checks', 'Checks'] : null,
                 ['evidence', 'Evidence'],
               ].filter(Boolean),
               paintSide,
@@ -9318,6 +9619,151 @@
         );
       }
 
+      // How the pipeline works (ADR 0009): every station with who does its work, why there are two gates, and what an
+      // agent reads of a gate's log. Read from the board, so it says what this repo's factory.json sets.
+      function howSide() {
+        const g = board.gates;
+        const steps = [
+          ['Inbox', ['Script', 'script'], 'Auto takes the next issue by priority and dependencies.'],
+          ['Plan', ['LLM', ''], 'The Planner writes the spec: acceptance criteria, tasks, a QA matrix, the impact.'],
+          ['Build', ['LLM', ''], 'The Builder writes the code and its tests, then opens a draft PR.'],
+          g
+            ? [
+                'Gate A',
+                ['Script · $0', 'script'],
+                'The factory runs the fast checks itself on every Builder round: types, lint, build, unit tests.',
+              ]
+            : null,
+          ['Review', ['LLM', ''], 'The Reviewer reads the diff against the spec with several lenses.'],
+          ['Verify', ['LLM', ''], 'The Verifier proves every case in a real browser and on the wire.'],
+          [
+            'Hand-off',
+            ['Script', 'script'],
+            'The factory validates the spec, runs the hand-off workflows and marks the PR ready.',
+          ],
+          g ? ['Gate B', ['Script · $0', 'script'], 'The full CI runs once on the exact commit you will merge.'] : null,
+          ['Merge', ['You', 'you'], 'You merge on GitHub. The factory never merges.'],
+          ['Deploy', ['You', 'you'], 'You click Deploy. The factory never deploys by itself.'],
+        ].filter(Boolean);
+        const head = h(
+          'div',
+          { style: 'display: flex; align-items: flex-start; gap: 16px' },
+          h(
+            'div',
+            { class: 'grow' },
+            h('h2', { id: 'side-title' }, 'How the pipeline works'),
+            h('p', { class: 'sub' }, 'Every step a card takes, and who does it.'),
+          ),
+          closeBtn(),
+        );
+        const sec = (title, ...kids) =>
+          h('section', { class: 'stack', style: 'gap: 8px' }, h('h4', {}, title), ...kids);
+        return panel(
+          '',
+          head,
+          h(
+            'div',
+            SBODY(),
+            h(
+              'div',
+              { class: 'stack', style: 'gap: 28px' },
+              sec(
+                'The steps',
+                h(
+                  'div',
+                  { class: 'howsteps' },
+                  steps.map(([name, [kind, cls], says]) => [
+                    h('strong', {}, name),
+                    h('span', { class: `kind ${cls}` }, kind),
+                    h('span', { class: 'sub' }, says),
+                  ]),
+                ),
+                h(
+                  'p',
+                  { class: 'sub' },
+                  'LLM steps are Claude sessions and cost tokens. Script steps cost nothing but machine time.',
+                ),
+              ),
+              g
+                ? [
+                    sec(
+                      'Why two gates',
+                      h(
+                        'p',
+                        {},
+                        h('strong', {}, 'Gate A is fast, and runs on every Builder round. '),
+                        'Its checks have a yes or no answer, so no agent needs to run them. The Reviewer and the Verifier only see code that already passes, and spend their turns on judgment, not on finding a red test.',
+                      ),
+                      h(
+                        'p',
+                        {},
+                        h('strong', {}, 'Gate B is slow and complete, and runs once per commit. '),
+                        'It is the full CI, the whole e2e suite and every screenshot, on the exact commit you will merge. It is the record of proof, and a commit that passed it is never run again.',
+                      ),
+                    ),
+                    sec(
+                      'What an agent reads of a gate',
+                      h(
+                        'ul',
+                        { class: 'stack', style: 'gap: 6px' },
+                        h('li', {}, 'A pass: one line. No tokens spent on the log.'),
+                        h(
+                          'li',
+                          {},
+                          `A failure: only the failing lines, at most ${g.a.maxLines}, and where the full log is. The full log stays in a file on this machine.`,
+                        ),
+                        h(
+                          'li',
+                          {},
+                          `A check that fails and then passes when run again (up to ${plural(g.a.retries, 'time')}) is flaky: it is named, and not sent back.`,
+                        ),
+                        h('li', {}, `After ${plural(g.a.maxRounds, 'failure')} in a row, the card stops and asks you.`),
+                      ),
+                    ),
+                    sec(
+                      'In this repo',
+                      h('p', { class: 'sub' }, 'Gate A runs:'),
+                      h(
+                        'ul',
+                        { class: 'stack', style: 'gap: 4px' },
+                        g.a.checks.map((x) => h('li', {}, h('code', {}, x))),
+                      ),
+                      h(
+                        'p',
+                        { class: 'sub' },
+                        [
+                          g.a.mergeBase ? 'It merges the base branch in first when it moved' : null,
+                          g.a.conflictRules
+                            ? `${plural(g.a.conflictRules, 'conflicts rule')} settle mechanical conflicts without an agent`
+                            : null,
+                          g.holdSharedFiles ? 'cards that share files wait for each other before Build' : null,
+                        ]
+                          .filter(Boolean)
+                          .join('; ') + '.',
+                      ),
+                      h(
+                        'p',
+                        { class: 'sub' },
+                        g.b.local
+                          ? ['Gate B runs on this machine: ', h('code', {}, g.b.run)]
+                          : 'Gate B is the repo’s CI on GitHub Actions.',
+                      ),
+                    ),
+                  ]
+                : sec(
+                    'Gates',
+                    h(
+                      'p',
+                      { class: 'sub' },
+                      'This repo has no gate set. Add `gate` to factory.json so the factory runs the deterministic checks itself between Build and Review, and agents only read the lines that fail.',
+                    ),
+                  ),
+            ),
+          ),
+          'K',
+        );
+      }
+
       // ---------- the Menu: a grid of tiles, each saying what is behind it right now ----------
       function tilesNow() {
         const n = turnCount(),
@@ -9388,6 +9834,13 @@
             act: toggleTheme,
           },
           { k: 'keys', label: 'Shortcuts', c: 'c-s', sub: 'All the keys', href: '#/keys' },
+          {
+            k: 'how',
+            label: 'How it works',
+            c: 'c-s',
+            sub: board.gates ? 'The steps and the gates' : 'The steps',
+            href: '#/how',
+          },
           { k: 'repo', label: 'On GitHub', c: 'c-s', sub: board.repo, url: `https://github.com/${board.repo}` },
         ];
       }
@@ -9404,6 +9857,7 @@
         moon: 'Switch to the dark theme.',
         sun: 'Switch to the light theme.',
         keys: 'Every key the board answers to.',
+        how: 'Every step a card takes, who does it, and why there are two gates.',
         repo: 'Open the repo’s issues and pull requests.',
       };
       let tileAt = null;
@@ -10303,7 +10757,7 @@
         const pg = location.hash.match(
           /^#\/epic\/(\d+)$|^#\/epics$|^#\/(activity)(?:\?[\w=&%-]*)?$|^#\/(settings)(?:\/(\w+))?$|^#\/(deploy)(?:\/([\w-]+))?$|^#\/deploy\/edit\/([\w-]+)$/,
         );
-        const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys)$|^#\/deploy\/log\/(\w+)$/);
+        const r = location.hash.match(/^#\/card\/(\d+)|^#\/agent\/(\w+)|^#\/(turn|keys|how)$|^#\/deploy\/log\/(\w+)$/);
         if (pg) {
           closeSide();
           const page = $('page'),
@@ -10377,7 +10831,9 @@
               ? await logSide(r[4])
               : r[3] === 'turn'
                 ? turnSide
-                : keysSide;
+                : r[3] === 'how'
+                  ? howSide
+                  : keysSide;
         // The side menu that took a while to read must not land over the one you went to since.
         if (location.hash !== want) return;
         openKey = r[0];
@@ -10400,7 +10856,7 @@
       }
 
       $('side').addEventListener('close', () => {
-        if (/^#\/(card|agent|turn|keys|deploy\/log)/.test(location.hash)) location.hash = pageKey || '#/';
+        if (/^#\/(card|agent|turn|keys|how|deploy\/log)/.test(location.hash)) location.hash = pageKey || '#/';
         $(`nav-${cur}`)?.focus({ preventScroll: true });
       });
       $('side').addEventListener('click', (e) => {
@@ -10430,10 +10886,14 @@
         const PAGE = /^#\/(settings|epic|activity|deploy)/;
         // Only a side menu keeps the page under it lit: the board's own address (#/) is the board, even while
         // pageKey still names the page you just left (render() clears it after renderBoard() paints the nav).
-        const SIDE = /^#\/(card|agent|turn|keys)\b/;
+        const SIDE = /^#\/(card|agent|turn|keys|how)\b/;
         const k =
           hsh.match(PAGE)?.[1] ||
-          (!SIDE.test(hsh) ? undefined : /^#\/(turn|keys)/.test(hsh) && !pageKey ? 'none' : pageKey?.match(PAGE)?.[1]);
+          (!SIDE.test(hsh)
+            ? undefined
+            : /^#\/(turn|keys|how)/.test(hsh) && !pageKey
+              ? 'none'
+              : pageKey?.match(PAGE)?.[1]);
         const at = { settings: '', none: '', epic: 'epics', activity: 'activity', deploy: 'deploy' }[k] ?? 'board';
         const on = menu.querySelector(`[data-nav="${at}"]`);
         menu
