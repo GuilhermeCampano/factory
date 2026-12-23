@@ -80,7 +80,8 @@ its agent's latest line. Keys:
 | `o` | open the card's issue in the browser |
 | `p` | open its PR |
 | `a` | answer its stop: shows the questions and their options, then takes your answer as on GitHub ("approve", "1a 2b", "retry" or your own words). Empty cancels |
-| `w` | open the board's page |
+| `w` | open or close the release watch: under the line that says how many releases the watcher reads, a row per release with its windows (`✓1h─!24h─○72h`), what it reads as, and a problem's numbers |
+| `b` | open the board's page |
 | `r` | on a card Gate A stopped, rerun only its failed checks (the answer `rerun`: same head, $0, no Builder); anywhere else, read the board again now |
 | `q`, Esc or Ctrl-C | quit, leaving the terminal as it was |
 

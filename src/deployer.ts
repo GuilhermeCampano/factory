@@ -19,6 +19,7 @@ import {
   migrationsIn,
   parseLog,
   reasonOf,
+  releaseNumber,
   short,
   stepsFor,
   sub,
@@ -476,6 +477,7 @@ async function runDeploy(t: Target, d: Deploy) {
     await runSteps(t, d);
     d.end = Date.now();
     const shipped = markShipped(t, d); // on the board before the deploy shows as done
+    d.release = releaseNumber(state.deploys ?? [], d);
     d.status = 'ok';
     (state.envs ??= {})[envKey(t.id, d.env)] = { sha: d.sha, at: d.end, deployId: d.id };
     const undone = d.rollbackOf ? state.deploys?.find((x) => x.id === d.rollbackOf) : undefined;

@@ -1049,3 +1049,75 @@ test('the Inbox groups its cards by epic, each with its progress, and a big epic
     await f.close();
   }
 });
+
+test('the release watch: a strip above the board that W or a click opens into a row per release', async ({ page }) => {
+  const f = await stoppedBoard();
+  try {
+    const H = 3600e3,
+      now = Date.now();
+    const win = (hours, status, result) => ({ hours, status, ...(result ? { result } : {}), to: now + hours * H });
+    await page.route('**/api/board', async (route) => {
+      const d = await (await route.fetch()).json();
+      d.releases = [
+        {
+          deployId: 'd1',
+          target: 'api',
+          targetName: 'API',
+          env: 'production',
+          sha: '0de4239bf17a',
+          release: 9,
+          rollback: false,
+          at: now - 30 * H,
+          ships: [{ code: 'PAY-03', title: 'Payout schedule', n: 8 }],
+          windows: [win(1, 'done', 'ok'), win(24, 'done', 'problem'), win(72, 'waiting')],
+          state: 'problem',
+          partial: false,
+          reason: '',
+          summary: 'Errors started with PAY-03.',
+          checks: [{ source: 'AWS', name: 'Lambda errors', before: 3, after: 41, status: 'problem' }],
+          links: [],
+          next: { hours: 72, to: now + 42 * H },
+        },
+        {
+          deployId: 'd2',
+          target: 'web',
+          targetName: 'Web',
+          env: 'production',
+          sha: '71ebacd00000',
+          release: 14,
+          rollback: false,
+          at: now - 0.5 * H,
+          ships: [],
+          windows: [win(1, 'waiting'), win(24, 'waiting'), win(72, 'waiting')],
+          state: 'watching',
+          partial: false,
+          reason: '',
+          summary: '',
+          checks: [],
+          links: [],
+          next: { hours: 1, to: now + 0.5 * H },
+        },
+      ];
+      await route.fulfill({ json: d });
+    });
+    await page.goto(f.url);
+    const head = page.locator('#watch .wshead');
+    await expect(head).toContainText('Watching 2 releases');
+    await expect(head).toContainText('1 needs you');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#watch .wrow')).toHaveCount(0);
+    await page.keyboard.press('w');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    const rows = page.locator('#watch .wrow');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText('API r9');
+    await expect(rows.nth(0)).toContainText('Lambda errors 3 → 41');
+    await expect(rows.nth(0).locator('.wwins')).toHaveAttribute('aria-label', '1 h calm, 24 h a problem, 72 h waiting');
+    await expect(rows.nth(0).getByRole('link', { name: 'Roll back or keep' })).toHaveAttribute('href', '#/deploy');
+    await expect(rows.nth(1)).toContainText('Calm so far');
+    await head.click();
+    await expect(rows).toHaveCount(0);
+  } finally {
+    await f.close();
+  }
+});

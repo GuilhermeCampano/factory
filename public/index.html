@@ -1066,6 +1066,180 @@
       .pp-popen {
         font-size: 13px;
       }
+      /* OPS-04: the release watch above the board: one line, a pill per release; open, a row per release */
+      .wstrip {
+        max-width: 1040px;
+        margin: 0 auto 20px;
+        border-radius: 16px;
+        background: var(--card);
+        overflow: hidden;
+      }
+      .wshead {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 12px 18px;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .wshead:hover {
+        background: var(--lane);
+      }
+      .wlead {
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .wred {
+        color: var(--red);
+      }
+      .wpills {
+        flex: 1;
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+      .wpill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--lane);
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .wpill > i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--P);
+      }
+      .wpill.wcalm > i {
+        background: var(--live);
+      }
+      .wpill.wbad {
+        color: var(--red);
+        background: color-mix(in srgb, var(--red) 12%, var(--card));
+      }
+      .wpill.wbad > i {
+        background: var(--red);
+      }
+      .wchev {
+        flex: none;
+        color: var(--sub);
+        transition: transform 0.15s;
+      }
+      .wchev.up {
+        transform: rotate(180deg);
+      }
+      .wrows {
+        border-top: 1px solid var(--well);
+      }
+      .wrow + .wrow {
+        border-top: 1px solid var(--well);
+      }
+      .wrhead {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr) auto minmax(0, 260px);
+        gap: 14px;
+        align-items: center;
+        padding: 12px 18px;
+      }
+      .wrhead > .ticket {
+        justify-self: start;
+      }
+      .wrtitle {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+      }
+      .wrow.wgone {
+        opacity: 0.6;
+      }
+      .wwins {
+        display: flex;
+        align-items: flex-start;
+      }
+      .wwins .pp-pl {
+        width: 18px;
+        margin-top: 6px;
+        border-top: 2px solid var(--well2);
+      }
+      .wwin {
+        display: grid;
+        justify-items: center;
+        gap: 2px;
+        color: var(--sub);
+      }
+      .wwin small {
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .wsays {
+        text-align: right;
+        font-weight: 700;
+      }
+      .wdetail {
+        display: grid;
+        gap: 10px;
+        padding: 0 18px 16px 116px;
+      }
+      .wsum {
+        display: block;
+        margin: 0;
+        padding: 10px 14px;
+        border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+        border-radius: 12px;
+      }
+      .wchecks {
+        display: grid;
+        gap: 4px;
+      }
+      .wchecks > div {
+        display: grid;
+        grid-template-columns: minmax(0, 260px) auto;
+        gap: 14px;
+      }
+      .wacts {
+        margin: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+      }
+      @media (max-width: 720px) {
+        .wstrip {
+          margin-bottom: 16px;
+        }
+        .wpills {
+          display: none;
+        }
+        .wlead {
+          flex: 1;
+          white-space: normal;
+        }
+        .wrhead {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .wrhead > .ticket {
+          display: none;
+        }
+        .wsays {
+          grid-column: 1 / -1;
+          text-align: left;
+        }
+        .wdetail {
+          padding-left: 18px;
+        }
+      }
       .pp-pnone {
         padding: 24px;
         text-align: center;
@@ -4637,6 +4811,7 @@
     <div class="banner" id="offline" role="status" hidden></div>
 
     <main aria-label="Board" class="board" id="boardmain">
+      <section aria-label="Release watch" class="wstrip" id="watch" hidden></section>
       <div class="pipes" id="pipes"></div>
       <div id="boardnote" hidden></div>
     </main>
@@ -5260,6 +5435,155 @@
           ),
         );
       }
+      // ---------- OPS-04: the release watch, one strip above the board that opens into a row per release ----------
+      let watchOpen = false;
+      const wHrs = (x) => (x * 60 < 1 ? `${Math.round(x * 3600)} s` : x < 1 ? `${Math.round(x * 60)} min` : `${x} h`);
+      const relName = (r) =>
+        `${r.targetName}${r.env === 'production' ? '' : ` ${r.env}`}${r.release ? ` r${r.release}` : ''}`;
+      const wNum = (v, unit) => (v == null ? '–' : `${v}${unit || ''}`);
+      const relBad = (r) => r.checks.find((k) => k.status === 'problem');
+      // What a release reads as, in a few words: the number that went wrong, or when it reads next.
+      function relSays(r, short = false) {
+        if (r.state === 'problem') {
+          const k = relBad(r);
+          return k ? `${k.name} ${wNum(k.before, k.unit)} → ${wNum(k.after, k.unit)}` : 'A problem';
+        }
+        if (r.state === 'reading') return 'Reading now';
+        if (r.state === 'watching')
+          return [
+            short ? '' : r.partial ? 'Partly read so far · ' : 'Calm so far · ',
+            `${wHrs(r.next.hours)} at `,
+            atEl(r.next.to),
+          ];
+        if (r.state === 'calm') return r.partial ? 'Partly read' : 'Calm';
+        return r.reason || 'Replaced';
+      }
+      const WIN = { ok: 'pp-sd', problem: 'pp-sy', partial: 'pp-sn' };
+      const WIN_SAYS = { ok: 'calm', problem: 'a problem', partial: 'partly read' };
+      function windowsEl(r) {
+        const cls = (w) =>
+          w.status === 'done'
+            ? WIN[w.result] || 'pp-sd'
+            : w.status === 'running'
+              ? 'pp-sw'
+              : w.status === 'skipped'
+                ? 'pp-sh'
+                : 'pp-st';
+        const says = (w) =>
+          w.status === 'done' ? WIN_SAYS[w.result] || w.result : w.status === 'running' ? 'reading' : w.status;
+        return h(
+          'span',
+          { class: 'wwins', role: 'img', 'aria-label': r.windows.map((w) => `${wHrs(w.hours)} ${says(w)}`).join(', ') },
+          r.windows.map((w, i) => [
+            i ? h('i', { class: 'pp-pl' }) : null,
+            h('span', { class: 'wwin' }, h('i', { class: `pp-pn pp-llm ${cls(w)}` }), h('small', {}, wHrs(w.hours))),
+          ]),
+        );
+      }
+      function relRow(r) {
+        const bad = r.state === 'problem';
+        const ships = r.ships.length
+          ? r.ships.map((x) => `${x.code ? `${x.code} ` : ''}${x.title}`).join(', ')
+          : r.rollback
+            ? 'A rollback'
+            : '';
+        return h(
+          'div',
+          { key: r.deployId, class: `wrow${bad ? ' wbad' : ''}${r.state === 'replaced' ? ' wgone' : ''}` },
+          h(
+            'div',
+            { class: 'wrhead' },
+            h('span', { class: 'ticket' }, r.target.toUpperCase().slice(0, 6)),
+            h(
+              'span',
+              { class: 'wrtitle' },
+              h('strong', {}, relName(r), ' ', h('span', { class: 'mono sub' }, r.sha.slice(0, 7))),
+              h('span', { class: 'sub cut' }, ships ? `${ships} · ` : '', 'out ', atEl(r.at)),
+            ),
+            windowsEl(r),
+            h('span', { class: `wsays${bad ? ' wred' : ''}` }, relSays(r)),
+          ),
+          bad
+            ? h(
+                'div',
+                { class: 'wdetail' },
+                r.summary ? h('p', { class: 'wsum' }, h('b', {}, 'Watcher: '), r.summary) : null,
+                h(
+                  'div',
+                  { class: 'wchecks', role: 'table', 'aria-label': 'What the sources read, before and after' },
+                  r.checks.map((k) =>
+                    h(
+                      'div',
+                      { role: 'row', class: k.status === 'problem' ? 'wred' : null },
+                      h('span', { role: 'cell' }, `${k.source} · ${k.name}`),
+                      h(
+                        'span',
+                        { role: 'cell', class: 'mono' },
+                        `${wNum(k.before, k.unit)} → ${wNum(k.after, k.unit)}`,
+                      ),
+                    ),
+                  ),
+                ),
+                h(
+                  'p',
+                  { class: 'wacts' },
+                  h('a', { class: 'btn', href: '#/deploy' }, 'Roll back or keep'),
+                  h('a', { class: 'link', href: `#/deploy/log/${r.deployId}` }, 'Full report'),
+                  r.links.map((l) =>
+                    h('a', { class: 'link', href: l.url, target: '_blank', rel: 'noopener' }, `${l.title} ↗`),
+                  ),
+                ),
+              )
+            : null,
+        );
+      }
+      function watchEl(rs) {
+        const live = rs.filter((r) => r.state !== 'replaced'),
+          watching = live.filter((r) => r.windows.some((w) => w.status === 'waiting' || w.status === 'running')).length,
+          needs = rs.filter((r) => r.state === 'problem').length;
+        const lead = watching
+          ? `Watching ${watching} ${watching === 1 ? 'release' : 'releases'}`
+          : `${live.length || rs.length} ${(live.length || rs.length) === 1 ? 'release' : 'releases'} watched today`;
+        return [
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'wshead',
+              'aria-expanded': String(watchOpen),
+              'aria-controls': 'watchrows',
+              title: 'W opens or closes it',
+              onclick: () => {
+                watchOpen = !watchOpen;
+                paintWatch();
+              },
+            },
+            av('watcher', 'm'),
+            h('span', { class: 'wlead' }, lead, needs ? h('b', { class: 'wred' }, ` · ${needs} needs you`) : null),
+            h(
+              'span',
+              { class: 'wpills' },
+              live.map((r) =>
+                h(
+                  'span',
+                  { class: `wpill${r.state === 'problem' ? ' wbad' : r.state === 'calm' ? ' wcalm' : ''}` },
+                  h('i', { 'aria-hidden': 'true' }),
+                  relName(r),
+                  ' · ',
+                  relSays(r, true),
+                ),
+              ),
+            ),
+            h('span', { class: `wchev${watchOpen ? ' up' : ''}`, 'aria-hidden': 'true' }, '▾'),
+          ),
+          watchOpen ? h('div', { class: 'wrows', id: 'watchrows' }, rs.map(relRow)) : null,
+        ];
+      }
+      function paintWatch() {
+        const rs = (board && !boardState() && board.releases) || [];
+        $('watch').hidden = !rs.length;
+        paint($('watch'), rs.length ? watchEl(rs) : null);
+      }
       // ---------- the Inbox by epic: each epic where its first card would run, with its progress; a big one folded ----------
       const FOLD_OVER = 4,
         FOLD_TO = 3;
@@ -5605,6 +5929,7 @@
         if (st === 'loading') return renderLoading();
         $('pipes').hidden = !!st;
         if (!st) paint($('pipes'), pipesEl());
+        paintWatch();
         $('boardnote').hidden = !st;
         paint(
           $('boardnote'),
@@ -9861,13 +10186,14 @@
       // ---------- Shortcuts: every key the board answers to ----------
       function keysSide() {
         const rows = [
-          ['←↑↓→', 'Move the cursor over the crew, the cards and the lists'],
+          ['←↑↓→', 'Move the cursor over the cards and the lists'],
           ['Enter', 'Open what the cursor is on'],
           ['Esc', 'Close, or go back to the board'],
           ['M', 'Open the Menu'],
           ['Y', 'Your turn'],
           ['1 – 4', 'Board, Epics, Activity, Deploy'],
           ['T', 'Switch between light and dark'],
+          ['W', 'Open or close the release watch'],
           ['?', 'This list'],
           ['Alt + ↑↓', 'Move an Inbox card up or down the queue'],
           ['←→', 'On an epic, switch tabs; on a screenshot, go to the next one'],
@@ -10269,7 +10595,10 @@
           e.preventDefault();
           openMenu();
         } else if (k === 't') toggleTheme();
-        else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pageKey?.startsWith('#/epic/')) {
+        else if (k === 'w' && !pageKey && board?.releases?.length) {
+          watchOpen = !watchOpen;
+          paintWatch();
+        } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pageKey?.startsWith('#/epic/')) {
           const tbs = [...document.querySelectorAll('#page .etabs .tb')],
             i = tbs.findIndex((b) => b.getAttribute('aria-selected') === 'true');
           const next = tbs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tbs.length) % tbs.length];

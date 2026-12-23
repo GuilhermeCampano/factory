@@ -98,6 +98,11 @@ export interface Deploy {
   jobs?: { name: string; status: Step['status'] }[];
   /** OPS-05: the Deployer's explanation of a failure, once the owner opened it. */
   explain?: Explain;
+  /**
+   * The target's release number (r1, r2, …), set when the deploy ends well: a commit that already shipped to the
+   * target keeps its number (staging to production, a rollback), a new one takes the next.
+   */
+  release?: number;
 }
 
 const slug = (s: string) =>
@@ -279,6 +284,13 @@ export function keptLine(a: {
     return `The target stops on a failure: ${a.env} may run the new release. Roll back from here if it should not.`;
   if (!a.canRollBack) return `Factory can't roll this target back: its workflow has no rollback inputs.`;
   return '';
+}
+
+/** The release number a good deploy of `d.sha` gets on its target: the one that commit already has, or the next. */
+export function releaseNumber(deploys: Deploy[], d: Pick<Deploy, 'id' | 'target' | 'sha'>): number {
+  const mine = deploys.filter((x) => x.target === d.target && x.id !== d.id && x.release != null);
+  const same = mine.find((x) => x.sha === d.sha);
+  return same?.release ?? Math.max(0, ...mine.map((x) => x.release ?? 0)) + 1;
 }
 
 /** The failed deploys that wait for the owner: per environment, the newest deploy, when it failed and isn't handled. */

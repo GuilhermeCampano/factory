@@ -5,6 +5,11 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ## [Unreleased]
 
+### Added
+
+- The release watch on the board: a strip above the cards says how many releases the watcher reads, how many need you, and a pill per release (`API r9 · Lambda errors 3 → 41`, `Web r14 · 1 h at 12:20`). A click or **W** opens a row per release with its windows, what it reads as, and a problem's summary, numbers and a way to the Deploy page. A release leaves the strip a day after its last window. In `factory board --watch`, the same line sits under the header and `w` opens the rows (the board's page moved to `b`).
+- Release numbers: each good deploy gets its target's release number (r1, r2, …); a commit that already shipped to the target keeps its number, so staging to production and a rollback name the same release.
+
 ### Removed
 
 - The board's row of agent tiles above the cards, and the terminal's `Crew:` line: each row already says which agent is on it. An agent's page (`#/agent/<name>`) and Settings → Crew stay.

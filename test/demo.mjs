@@ -350,6 +350,7 @@ const deployRec = (id, target, targetName, env, sha, prevSha, start, min, status
 const deploys = [
   deployRec('d5', 'web', 'Web', 'production', merged[9], merged[15], hours(0.9), 2, 'ok', {
     rollbackOf: 'd4',
+    release: 5,
     runUrl: 'https://github.com/me/app/actions/runs/89',
     steps: [
       { name: 'Start web-deploy.yml', status: 'ok', ms: 2000 },
@@ -380,10 +381,11 @@ const deploys = [
     ],
   }),
   deployRec('d3', 'api', 'API', 'staging', merged[11], merged[9], hours(5), 4, 'ok', {
+    release: 4,
     ships: [{ sha: merged[11], subject: 'Card charge', at: 0, pr: 11, n: 6, code: 'PAY-01', title: 'Card charge' }],
   }),
-  deployRec('d2', 'web', 'Web', 'production', merged[9], null, hours(50), 3, 'ok'),
-  deployRec('d1', 'api', 'API', 'production', merged[9], null, hours(52), 5, 'ok'),
+  deployRec('d2', 'web', 'Web', 'production', merged[9], null, hours(50), 3, 'ok', { release: 5 }),
+  deployRec('d1', 'api', 'API', 'production', merged[9], null, hours(52), 5, 'ok', { release: 3 }),
 ];
 webLive = merged[11].slice(0, 12);
 const DI = Object.fromEntries(deploys.map((d, i) => [d.id, i]));
@@ -446,6 +448,17 @@ const watches = [
       },
     ],
   }),
+  // Web's rollback is watched too: its first window reads in a few minutes.
+  ...[1, 24, 72].map((h) => ({
+    ...watchRec(h, { status: 'waiting' }),
+    id: `d5-w${h}`,
+    deployId: 'd5',
+    target: 'web',
+    targetName: 'Web',
+    beforeFrom: deploys[DI.d5].end - h * 3600e3,
+    from: deploys[DI.d5].end,
+    to: deploys[DI.d5].end + h * 3600e3,
+  })),
   watchRec(1, {
     status: 'done',
     result: 'ok',

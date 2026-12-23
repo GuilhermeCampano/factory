@@ -18,6 +18,7 @@ import { inFlight, waitLine } from './concurrency.js';
 import { mergeReady } from './cifix.js';
 import { turnDeploys } from './deployer.js';
 import { turnWatch } from './watcher.js';
+import { releaseRows } from './watch.js';
 import { takeOvers } from './takeover.js';
 import { gateOf } from './gate.js';
 import { describe, checksOf } from './checks.js';
@@ -177,6 +178,8 @@ export function boardView() {
     // OPS-08: failed deploys the owner hasn't set aside, each with what users kept. They count on Your turn.
     // OPS-12: a watch finding that stopped the line comes first.
     deployStops: [...turnWatch(), ...turnDeploys()],
+    // OPS-04: the releases the watcher reads now or read in the past day, for the strip above the board.
+    releases: releaseRows(state.watches ?? [], state.deploys ?? [], Date.now()),
     // Triage: whether the Planner is rating the Inbox, how many cards still lack a priority, size or type, and its last table.
     triage: {
       running: triaging,

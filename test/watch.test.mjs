@@ -7,8 +7,85 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cardComment, checkWatch, judge, parseSourceOut, plan, resultOf, watched } from '../dist/watch.js';
+import { cardComment, checkWatch, judge, parseSourceOut, plan, releaseRows, resultOf, watched } from '../dist/watch.js';
+import { releaseNumber } from '../dist/deploy.js';
 import { factory } from './fakes/factory.mjs';
+
+test('a release number per target: a commit that shipped keeps its number, a new one takes the next', () => {
+  const ds = [
+    { id: 'a', target: 'api', sha: 's1', release: 1 },
+    { id: 'b', target: 'api', sha: 's2', release: 2 },
+    { id: 'c', target: 'web', sha: 's9', release: 7 },
+  ];
+  assert.equal(releaseNumber(ds, { id: 'd', target: 'api', sha: 's3' }), 3);
+  assert.equal(releaseNumber(ds, { id: 'd', target: 'api', sha: 's1' }), 1); // a rollback, or staging to production
+  assert.equal(releaseNumber(ds, { id: 'd', target: 'new', sha: 's1' }), 1);
+});
+
+test('the watch strip: releases still watched and those read in the past day, a problem first', () => {
+  const H = 3600e3,
+    now = 100 * H;
+  const w = (deployId, hours, from, status, extra = {}) => ({
+    id: `${deployId}-${hours}`,
+    deployId,
+    target: deployId.startsWith('api') ? 'api' : 'web',
+    targetName: deployId.startsWith('api') ? 'API' : 'Web',
+    env: 'production',
+    sha: `${deployId}sha`,
+    prevSha: null,
+    hours,
+    beforeFrom: from - hours * H,
+    from,
+    to: from + hours * H,
+    status,
+    sources: [],
+    ...extra,
+  });
+  const bad = {
+    result: 'problem',
+    at: 90 * H,
+    summary: 'Errors rose on POST /v1/charges.',
+    sources: [
+      {
+        id: 'aws',
+        name: 'AWS',
+        status: 'problem',
+        note: '',
+        links: [{ title: 'CloudWatch', url: 'https://x' }],
+        checks: [{ name: 'Lambda errors', before: 3, after: 41, status: 'problem' }],
+      },
+    ],
+  };
+  const watches = [
+    w('web2', 1, 99.5 * H, 'waiting'),
+    w('web1', 1, 80 * H, 'done', { result: 'ok', at: 81 * H }),
+    w('web1', 24, 80 * H, 'skipped', { reason: 'A newer release replaced it.' }),
+    w('api1', 1, 66 * H, 'done', { result: 'ok', at: 67 * H }),
+    w('api1', 24, 66 * H, 'done', bad),
+    w('api1', 72, 66 * H, 'waiting'),
+    w('old', 1, 10 * H, 'done', { result: 'ok', at: 11 * H }),
+  ];
+  const deploys = [
+    { id: 'web2', release: 14, ships: [{ code: 'BOOK-05', title: 'Gift cards', n: 7 }] },
+    { id: 'api1', release: 9, ships: [] },
+    { id: 'web1', release: 13, rollbackOf: 'x', ships: [] },
+  ];
+  const rows = releaseRows(watches, deploys, now);
+  assert.deepEqual(
+    rows.map((r) => [r.deployId, r.state, r.release]),
+    [
+      ['api1', 'problem', 9],
+      ['web2', 'watching', 14],
+      ['web1', 'replaced', 13],
+    ],
+  );
+  assert.equal(rows[0].summary, 'Errors rose on POST /v1/charges.');
+  assert.deepEqual(rows[0].checks, [{ source: 'AWS', name: 'Lambda errors', before: 3, after: 41, status: 'problem' }]);
+  assert.deepEqual(rows[0].next, { hours: 72, to: 138 * H });
+  assert.deepEqual(rows[1].ships, [{ code: 'BOOK-05', title: 'Gift cards', n: 7 }]);
+  assert.equal(rows[2].reason, 'A newer release replaced it.');
+  assert.equal(rows[2].rollback, true);
+});
 
 test('watch is off without config; windows default to 1, 24 and 72 hours; a bad field names its fix', () => {
   assert.equal(checkWatch(undefined).on, false);
