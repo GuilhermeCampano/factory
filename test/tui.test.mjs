@@ -43,7 +43,8 @@ for (const w of [80, 120]) {
       const lines = renderBoard(board, { width: w, source: live, now: 0 });
       for (const l of lines) assert.ok(width(l) <= w, `${width(l)} > ${w}: ${l}`);
       const text = lines.join('\n');
-      for (const g of ['Your turn · 5', 'Working', 'Waiting', 'Inbox · 5', 'Done · 4']) assert.ok(text.includes(g), g);
+      for (const g of ['Working · ', 'Needs you · 5', 'In progress', 'Waiting', 'Inbox · 5', 'Done · 4'])
+        assert.ok(text.includes(g), g);
       assert.ok(!lines.some((l) => l.includes('\x1b[')), 'no colour unless asked');
       assert.doesNotMatch(text, /│/, 'no columns');
     }
@@ -60,13 +61,19 @@ test('what needs the owner: stops, a card stopped on an error, a merge and a fai
     '- Web production: deploy failed, roll back or keep it',
   ]);
   const text = renderBoard(busyBoard, { width: 120, source: live, now: 0 }).join('\n');
-  // Your turn shows each card's whole pipeline, then what you do.
-  assert.match(text, /Your turn · 5\n PAY-04 +Split payouts between two shop owners +!P─○B─○R─○V─◇M +Approve the plan/);
+  // Working opens on its Needs you band: each card's whole pipeline, then what you do.
+  assert.match(
+    text,
+    /Working · 10\n Needs you · 5\n PAY-04 +Split payouts between two shop owners +!P─○B─○R─○V─◇M +Approve the plan/,
+  );
   assert.match(text, /PAY-03 +Payout schedule +✓P─✓B─✓R─✓V─!M +Merge PR #13/);
   assert.match(text, /BOOK-04 +Wishlist +✓P─✕B─○R─○V─◇M +Stopped: npm test exits 1/);
   assert.match(text, / ! Web production: deploy failed, roll back or keep it/);
-  // The red check on PAY-10 is the crew's to fix: a Working row, not Your turn.
-  assert.match(text, /Working · 5\n(.*\n)*? PAY-10 +Payout emails +✓P─✓B─✓R─✓V─◇M +PR #22 · CI red, the crew is on it/);
+  // The red check on PAY-10 is the crew's to fix: an In progress row, not one that needs you.
+  assert.match(
+    text,
+    /In progress · 5\n(.*\n)*? PAY-10 +Payout emails +✓P─✓B─✓R─✓V─◇M +PR #22 · CI red, the crew is on it/,
+  );
 });
 
 test('with the gates on, the pipeline has Gate A and Gate B as squares, a failed gate a cross, a held card a bar', () => {
@@ -95,11 +102,10 @@ test('who works on what: ● on the step an agent is at, the queued in Waiting, 
   assert.doesNotMatch(text, /Crew:/);
 });
 
-test('Done shows its newest three; the Inbox its next five in board order, and what each waits for', () => {
+test('Done is one line of its newest three; the Inbox its next five in board order, and what each waits for', () => {
   const text = renderBoard(busyBoard, { width: 120, source: live, now: 0 }).join('\n');
-  assert.match(text, /PAY-01/);
+  assert.match(text, /Done · 4\n ✓ PAY-01 [^\n]*, [^\n]* and 1 more\n/);
   assert.doesNotMatch(text, /OPS-01/);
-  assert.match(text, /and 1 more/);
   assert.match(
     text,
     /Inbox · 5\n BOOK-01 +Catalogue page +Next up\n BOOK-05 +Gift wrapping at checkout +Waits for BOOK-02 Checkout flow wit…\n PAY-06/,
@@ -115,8 +121,9 @@ test('the selected row is drawn in inverse, and the keys move down the rows', ()
       .slice(0, 5),
     ['PAY-04', 'BOOK-04', 'BOOK-06', 'PAY-03', 'BOOK-03'],
   );
-  assert.equal(order(busyBoard).at(-1)?.code, 'PAY-00');
-  // Each card is in one group only: Your turn wins over Working.
+  // Done is one line: the keys end on the Inbox.
+  assert.equal(order(busyBoard).at(-1)?.column, 'Inbox');
+  // Each card is in one group only: needing you wins over in progress.
   for (const b of [busyBoard, gatedBoard]) {
     const ns = order(b).map((c) => c.number);
     assert.equal(new Set(ns).size, ns.length);
@@ -201,7 +208,7 @@ test('it reads the live board when one answers, and the CLI prints it', async ()
         ),
       ),
     );
-    assert.match(out, /me\/app · Auto on/);
+    assert.match(out, /me\/app · (\d+ need you · )?\d+ working · Auto on/);
     assert.ok(out.split('\n').every((l) => width(l) <= 80));
   } finally {
     srv.close();

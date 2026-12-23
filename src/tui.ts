@@ -118,6 +118,7 @@ const stageColumn = (stage: string, gated: boolean): string =>
     done: 'Done',
     split: 'Done',
   })[stage] ?? 'Plan';
+/** The newest Done titles on Done's one line. */
 const DONE_SHOWN = 3;
 const INBOX_SHOWN = 5;
 /** An epic with more Inbox cards than this shows its next FOLD_TO and "+ N more": a 20-story epic stays 4 lines. */
@@ -354,13 +355,13 @@ export function inboxGroups(b: Board, inbox: BoardCard[]): InboxGroup[] {
 /** The Inbox card that runs next: the first one in board order that waits for nothing. */
 export const nextUp = (b: Board) => b.cards.find((c) => c.column === 'Inbox' && !c.waitsFor?.length)?.number ?? null;
 
-/** The rows of each group as the board shows them: Done its newest three, the Inbox by epic in board order. */
+/** The rows of each group as the board shows them: none for Done (one line), the Inbox by epic in board order. */
 function grouped(b: Board): { g: Group; name: string; all: BoardCard[]; shown: BoardCard[] }[] {
   return GROUPS.map(([g, name]) => {
     const all = b.cards.filter((c) => groupOf(c) === g);
     if (g === 'done') all.sort((x, y) => y.doneAt - x.doneAt);
-    const shown =
-      g === 'done' ? all.slice(0, DONE_SHOWN) : g === 'inbox' ? inboxGroups(b, all).flatMap((x) => x.shown) : all;
+    // Done is one line (its newest titles), so the keys skip it.
+    const shown = g === 'done' ? [] : g === 'inbox' ? inboxGroups(b, all).flatMap((x) => x.shown) : all;
     return { g, name, all, shown };
   }).filter((x) => x.all.length || x.g === 'you');
 }
@@ -575,7 +576,9 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   const flight =
     b.inFlight != null ? ` · ${String(b.inFlight)}${b.maxInFlight ? `/${String(b.maxInFlight)}` : ''} in flight` : '';
   const spend = `$${b.spentToday.toFixed(2)}${b.budget ? ` of $${String(b.budget)}` : ''} today`;
-  const left = `${b.repo} · Auto ${b.auto ? 'on' : 'off'} · ${spend}${flight}`;
+  const needN = b.cards.filter((c) => groupOf(c) === 'you').length + (b.deployStops?.length ?? 0);
+  const workN = b.cards.filter((c) => groupOf(c) === 'work').length + needN;
+  const left = `${b.repo} · ${needN ? `${String(needN)} need you · ` : ''}${String(workN)} working · Auto ${b.auto ? 'on' : 'off'} · ${spend}${flight}`;
   const right = o.source.live ? `live ${hhmm(o.now ?? Date.now())}` : `board off · saved ${hhmm(o.source.at)}`;
   const gap = W - chars(right).length - 1;
   out.push(paint(on, fit(left, gap), 'bold') + ' ' + paint(on, right, o.source.live ? 'green' : 'yellow'));
@@ -586,7 +589,6 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   if (b.loadError) out.push(paint(on, fit(`GitHub could not be read: ${b.loadError}`, W), 'red'));
   out.push(rule);
   const watch = watchLines(b.releases ?? [], W, on, !!o.watchOpen);
-  if (watch.length) out.push(...watch, rule);
 
   // Each row: code, title (cut with …), the pipeline, what it says. The pipeline lines up in one column.
   const steps = stepsOf(b);
@@ -642,28 +644,55 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     );
   };
   const groups = grouped(b);
-  for (const [k, x] of groups.entries()) {
-    if (k) out.push('');
-    const n = x.all.length + (x.g === 'you' ? (b.deployStops?.length ?? 0) : 0);
-    if (x.g === 'you' && !n) {
-      out.push(paint(on, 'Nothing needs you.', 'green'));
+  const rows = (list: BoardCard[], g: Group) => {
+    for (const c of list) {
+      out.push(row(c, g));
+      if (c.number === o.expanded) out.push(...expand(b, c, W, on));
+    }
+  };
+  // Working: one list. What needs you is a band of its own at the top, then what the crew is on.
+  const mine = groups.find((x) => x.g === 'you')?.all ?? [];
+  const busy = groups.find((x) => x.g === 'work')?.all ?? [];
+  const stops = b.deployStops ?? [];
+  const needN2 = mine.length + stops.length;
+  out.push(paint(on, `Working · ${String(needN2 + busy.length)}`, 'bold'));
+  if (!needN2) out.push(paint(on, ' Nothing needs you.', 'green'));
+  else {
+    out.push(paint(on, ` Needs you · ${String(needN2)}`, 'yellow', 'bold'));
+    rows(mine, 'you');
+    for (const d of stops)
+      out.push(
+        paint(
+          on,
+          fit(` ! ${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it`, W),
+          'yellow',
+        ),
+      );
+    if (busy.length) out.push(paint(on, ` In progress · ${String(busy.length)}`, 'dim', 'bold'));
+  }
+  rows(busy, 'work');
+  // The release watch under the work: it is watching, not a to-do.
+  if (watch.length) out.push('', ...watch);
+
+  for (const x of groups) {
+    if (x.g === 'you' || x.g === 'work') continue;
+    out.push('');
+    out.push(paint(on, `${x.name} · ${String(x.all.length)}`, 'bold'));
+    if (x.g === 'done') {
+      const names = x.all.slice(0, DONE_SHOWN).map((c) => `${label(c)} ${c.title}`);
+      const more = x.all.length - names.length;
+      out.push(
+        paint(on, ' ✓ ', 'green') +
+          paint(on, fit(`${names.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`, W - 3).trimEnd(), 'dim'),
+      );
       continue;
     }
-    out.push(
-      paint(on, `${x.name} · ${String(n)}`, 'bold', ...(x.g === 'you' ? (['yellow'] as Style[]) : ([] as Style[]))),
-    );
-    const rows = (list: BoardCard[]) => {
-      for (const c of list) {
-        out.push(row(c, x.g));
-        if (c.number === o.expanded) out.push(...expand(b, c, W, on));
-      }
-    };
     if (x.g === 'inbox') {
       const parts = inboxGroups(b, x.all);
       const byEpic = parts.some((p) => p.epic);
       for (const p of parts) {
         if (byEpic) out.push(epicHead(p.epic));
-        rows(p.shown);
+        rows(p.shown, x.g);
         if (byEpic && p.cards.length > p.shown.length)
           out.push(
             paint(
@@ -677,16 +706,7 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
         out.push(paint(on, `  and ${String(x.all.length - x.shown.length)} more`, 'dim'));
       continue;
     }
-    rows(x.shown);
-    if (x.g === 'you')
-      for (const d of b.deployStops ?? [])
-        out.push(
-          paint(
-            on,
-            fit(` ! ${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it`, W),
-            'yellow',
-          ),
-        );
+    rows(x.shown, x.g);
     if (x.all.length > x.shown.length)
       out.push(paint(on, `  and ${String(x.all.length - x.shown.length)} more`, 'dim'));
   }

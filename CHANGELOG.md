@@ -1,14 +1,22 @@
 # Changelog
 
-What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.0.0`.
+What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.1.0`.
 Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change that breaks a `factory.json` or the board's API is a major version.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+A tidier board, the release watch with charts, and no agent tiles.
+
+### Changed
+
+- The board in one list (page and terminal). Your turn and Working are one **Working** section: a **Needs you** band first (orange, with what you do and →, failed deploys included), then **In progress**. A row that needs you opens its card in the side menu, where you answer; a card Gate A stopped has **Rerun failed** there too. Any other row still opens in place. Step letters (P, B, GA, R, V, GB, M) sit over the pipelines with a legend by the title; what the crew is doing reads in grey and what you do in orange. The release watch moved under Working (watching, not a to-do), Done is one line ("2 today: …") with Show, and every section title has the same look with a quiet count. The header pill reads **Need you**. The terminal's header says "4 need you · 8 working", Working has the same two bands, the watch sits under it and Done is one line.
+
 ### Added
 
 - Charts in the release watch. A check can carry its points over each window (`series: { before, after }`, at most 48 each; a command source may print them, and the AWS source now reads each metric in about 12 steps too). An opened release row draws them: bars for a count, a line for a rate, a time or money, before in grey and after in green or red, with the top of the scale and each side's number on the chart. Rows that read clean open on a click too. The terminal draws them as blocks (`▁▂▃│▅▆█`).
-- The release watch on the board: a strip above the cards says how many releases the watcher reads, how many need you, and a pill per release (`API r9 · Lambda errors 3 → 41`, `Web r14 · 1 h at 12:20`). A click or **W** opens a row per release with its windows, what it reads as, and a problem's summary, numbers and a way to the Deploy page. A release leaves the strip a day after its last window. In `factory board --watch`, the same line sits under the header and `w` opens the rows (the board's page moved to `b`).
+- The release watch on the board: a strip under the work says how many releases the watcher reads, how many need you, and a pill per release (`API r9 · Lambda errors 3 → 41`, `Web r14 · 1 h at 12:20`). A click or **W** opens a row per release with its windows, what it reads as, and a problem's summary, numbers and a way to the Deploy page. A release leaves the strip a day after its last window. In `factory board --watch`, the same line sits under the header and `w` opens the rows (the board's page moved to `b`).
 - Release numbers: each good deploy gets its target's release number (r1, r2, …); a commit that already shipped to the target keeps its number, so staging to production and a rollback name the same release.
 
 ### Removed

@@ -650,22 +650,154 @@
         max-width: 1040px;
         margin: 0 auto;
       }
-      .pp-pgroup + .pp-pgroup {
-        margin-top: 20px;
+      .pp-pgroup + .pp-pgroup,
+      .pp-pgroup + .wstrip,
+      .wstrip + .pp-pgroup {
+        margin-top: 28px;
       }
+      /* A section's title: its name in ink, a quiet count, a hint on the right */
       .pp-pgroup h3 {
-        margin: 0 0 8px 6px;
-        color: var(--sub);
-        font-size: 14px;
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0 0 10px 4px;
+        color: var(--ink);
+        font-size: 15px;
         font-weight: 800;
       }
-      .pp-pgroup h3.pp-mine {
-        color: var(--red);
+      .pp-gcount {
+        color: var(--sub);
+        font-weight: 600;
+      }
+      .pp-ghint {
+        margin-left: auto;
+        color: var(--sub);
+        font-size: 13px;
+        font-weight: 500;
+        text-align: right;
+      }
+      .pp-legend b {
+        font-weight: 700;
       }
       .pp-pbox {
         overflow: hidden;
         border-radius: 16px;
         background: var(--card);
+      }
+      /* The step letters over the chain: each sits over its shape (14 px, 14 px of line between) */
+      .pp-cols {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr) minmax(0, 300px);
+        gap: 14px;
+        padding: 8px 18px 6px;
+        border-bottom: 1px solid var(--well);
+        color: var(--sub);
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .pp-steps {
+        display: flex;
+      }
+      .pp-steps span {
+        display: flex;
+        justify-content: center;
+        width: 14px;
+        overflow: visible;
+        white-space: nowrap;
+      }
+      .pp-steps span + span {
+        margin-left: 14px;
+      }
+      .pp-colnext {
+        text-align: right;
+      }
+      /* Bands inside Working: Needs you first (amber), then In progress */
+      .pp-band {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 18px 7px;
+        border-bottom: 1px solid var(--well);
+        background: var(--lane);
+        color: var(--sub);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .pp-band > i {
+        display: none;
+      }
+      .pp-band.pp-need {
+        background: var(--warnbg);
+        color: var(--warn);
+      }
+      .pp-band.pp-need > i {
+        display: block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .pp-prow + .pp-band {
+        border-top: 1px solid var(--well);
+      }
+      .pp-prow.pp-desk > .pp-phead {
+        box-shadow: inset 4px 0 0 var(--warn);
+        background: color-mix(in srgb, var(--warnbg) 40%, var(--card));
+      }
+      .pp-prow.pp-desk > .pp-phead:hover,
+      .pp-prow.pp-desk.on > .pp-phead {
+        background: color-mix(in srgb, var(--warnbg) 75%, var(--card));
+      }
+      .pp-psays.pp-yours {
+        color: var(--warn);
+        font-weight: 800;
+      }
+      .pp-psays.pp-yours::after {
+        content: ' →';
+      }
+      .pp-pkept {
+        font-size: 13px;
+      }
+      /* Done in one line: how many, the newest titles, and Show */
+      .pp-done {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 18px;
+        border-radius: 16px;
+        background: var(--card);
+        color: var(--sub);
+        font-size: 15px;
+      }
+      .pp-done b {
+        color: var(--ink);
+      }
+      .pp-doneok {
+        color: var(--live);
+        font-weight: 800;
+      }
+      .pp-donesays {
+        flex: 1;
+        min-width: 0;
+      }
+      .pp-donebtn {
+        border: 0;
+        background: none;
+        padding: 4px 2px;
+        color: var(--ink);
+        font: inherit;
+        font-weight: 700;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      .pp-donebtn:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+      }
+      .pp-doneopen {
+        margin-top: 8px;
       }
       .pp-prow + .pp-prow {
         border-top: 1px solid var(--well);
@@ -783,7 +915,7 @@
         gap: 14px;
         align-items: center;
         width: 100%;
-        padding: 13px 18px;
+        padding: 11px 18px;
         border: 0;
         background: none;
         color: inherit;
@@ -816,16 +948,16 @@
       .pp-ptitle {
         display: flex;
         flex-direction: column;
-        gap: 7px;
+        gap: 6px;
         min-width: 0;
       }
       .pp-ptitle strong {
         font-size: 15px;
       }
       .pp-psays {
-        color: var(--ink);
+        color: var(--sub);
         font-size: 14px;
-        font-weight: 700;
+        font-weight: 600;
         text-align: right;
       }
       .pp-psays.pp-you {
@@ -1069,7 +1201,7 @@
       /* OPS-04: the release watch above the board: one line, a pill per release; open, a row per release */
       .wstrip {
         max-width: 1040px;
-        margin: 0 auto 20px;
+        margin: 0 auto;
         border-radius: 16px;
         background: var(--card);
         overflow: hidden;
@@ -1279,9 +1411,6 @@
         gap: 16px;
       }
       @media (max-width: 720px) {
-        .wstrip {
-          margin-bottom: 16px;
-        }
         .wpills {
           display: none;
         }
@@ -1377,6 +1506,21 @@
         .pp-psays {
           grid-column: 1 / -1;
           text-align: left;
+        }
+        .pp-cols,
+        .pp-ghint {
+          display: none;
+        }
+        .pp-band {
+          padding: 8px 14px 6px;
+        }
+        .pp-done {
+          flex-wrap: wrap;
+          gap: 4px 10px;
+          padding: 12px 14px;
+        }
+        .pp-donesays {
+          flex-basis: calc(100% - 80px);
         }
         .pp-pdetail {
           padding: 4px 14px 16px;
@@ -4852,8 +4996,8 @@
         >
       </nav>
       <span class="grow"></span>
-      <a class="turnpill zero" id="turn" href="#/turn" title="Your turn (Y)"
-        ><i data-ic="you" data-s="18"></i><span class="lbl">Your turn</span><b id="turncount">0</b></a
+      <a class="turnpill zero" id="turn" href="#/turn" title="Needs you (Y)"
+        ><i data-ic="you" data-s="18"></i><span class="lbl">Need you</span><b id="turncount">0</b></a
       >
       <button
         class="autosw"
@@ -4880,7 +5024,6 @@
     <div class="banner" id="offline" role="status" hidden></div>
 
     <main aria-label="Board" class="board" id="boardmain">
-      <section aria-label="Release watch" class="wstrip" id="watch" hidden></section>
       <div class="pipes" id="pipes"></div>
       <div id="boardnote" hidden></div>
     </main>
@@ -5282,13 +5425,28 @@
               : c.heldBy?.length || c.paused || c.queued || (c.column === 'Gate A' && c.gate?.state === 'queued')
                 ? 'wait'
                 : 'work';
+      // Working holds what needs you (its own band, first) and what the crew is on; then Waiting, Inbox and Done.
       const PIPE_GROUPS = [
-        ['you', 'Your turn'],
-        ['work', 'Working'],
         ['wait', 'Waiting'],
         ['inbox', 'Inbox'],
         ['done', 'Done'],
       ];
+      // A step's letters over the chain and in the legend: P, B, GA, R, V, GB, M.
+      const stepLetter = (n) => (n.startsWith('Gate ') ? `G${n.slice(5)}` : n.charAt(0));
+      // What you do on a row that needs you, in a few words.
+      function deskSays(c) {
+        const w = c.waiting;
+        const t = c.error
+          ? 'Stopped on an error'
+          : !w
+            ? c.ready
+              ? `Merge PR #${c.pr}`
+              : saysOf(c)
+            : w.kind === 'approve'
+              ? 'Approve the plan'
+              : w.title || 'Answer the question';
+        return t.charAt(0).toUpperCase() + t.slice(1);
+      }
       const saysOf = (c) => {
         const t = c.error
           ? 'Stopped on an error'
@@ -5298,7 +5456,9 @@
       // A row is the cursor's item (nav-c<n>): a click or Enter opens it in place, the card's side menu is one link
       // further. Inbox rows keep their order by drag or Alt + ↑↓.
       function pipeRow(c, group) {
-        const open = pipeOpen === c.number;
+        // A row that needs you opens the card's side menu, where you answer; any other row opens in place.
+        const mine = group === 'you';
+        const open = !mine && pipeOpen === c.number;
         const id = `pipe-${c.number}`;
         const navId = `c${c.number}`;
         const inbox = group === 'inbox';
@@ -5315,15 +5475,19 @@
               id: `nav-${navId}`,
               href: `#/card/${c.number}`,
               class: 'pp-phead',
-              role: 'button',
-              'aria-expanded': String(open),
-              'aria-controls': open ? id : null,
-              onclick: (e) => {
-                e.preventDefault();
-                pipeOpen = open ? null : c.number;
-                seeCard(c);
-                paintBoard();
-              },
+              ...(mine
+                ? { onclick: () => seeCard(c) }
+                : {
+                    role: 'button',
+                    'aria-expanded': String(open),
+                    'aria-controls': open ? id : null,
+                    onclick: (e) => {
+                      e.preventDefault();
+                      pipeOpen = open ? null : c.number;
+                      seeCard(c);
+                      paintBoard();
+                    },
+                  }),
               ...(inbox
                 ? {
                     draggable: true,
@@ -5348,7 +5512,7 @@
             ),
             inbox && saysOf(c) === 'Next up'
               ? h('span', { class: 'pp-psays' }, h('span', { class: 'pp-nextup' }, 'Next up'))
-              : h('span', { class: `pp-psays${group === 'you' ? ' pp-yours' : ''}` }, saysOf(c)),
+              : h('span', { class: `pp-psays${mine ? ' pp-yours' : ''}` }, mine ? deskSays(c) : saysOf(c)),
           ),
           open ? h('div', { class: 'pp-pdetail', id }, pipeDetail(c)) : null,
         );
@@ -5464,45 +5628,171 @@
           ),
         );
       }
-      function pipesEl() {
-        const groups = PIPE_GROUPS.map(([k, name]) => [k, name, board.cards.filter((c) => pipeGroup(c) === k)]).filter(
-          ([k, , list]) => list.length || k === 'inbox',
+      // A section's title: its name, a quiet count, and a hint on the right.
+      const groupHead = (name, n, hint) =>
+        h(
+          'h3',
+          { class: 'pp-ghead' },
+          name,
+          n ? h('span', { class: 'pp-gcount num' }, ` ${n}`) : null,
+          hint ? h('span', { class: 'pp-ghint' }, hint) : null,
         );
-        return groups.map(([k, name, list]) =>
+      // A failed deploy that needs you, as a row in the Needs you band: what failed, what users kept, its page.
+      function deployRow(d) {
+        const navId = `pd-${d.id}`;
+        return h(
+          'div',
+          { key: navId, class: `row pp-prow pp-desk${navId === cur && !curOff ? ' on' : ''}` },
           h(
-            'section',
-            { key: k, class: 'pp-pgroup', 'aria-label': name },
-            h('h3', { class: k === 'you' ? 'pp-mine' : null }, list.length ? `${name} · ${list.length}` : name),
-            k === 'inbox' ? triageBar() : null,
-            k === 'inbox' && board.flightWait
-              ? h('p', { class: 'flightwait', role: 'status' }, board.flightWait)
-              : null,
+            'a',
+            { id: `nav-${navId}`, href: `#/deploy/${d.target}`, class: 'pp-phead' },
+            h('span', { class: 'ticket' }, d.targetName),
             h(
-              'div',
-              k === 'inbox'
-                ? {
-                    class: 'pp-pbox',
-                    ondragover: (e) => e.preventDefault(),
-                    ondrop: (e) => {
-                      e.preventDefault();
-                      const n = Number(e.dataTransfer.getData('text/plain'));
-                      const target = e.target.closest('.pp-prow[data-n]');
-                      // Within its epic only: the epics keep their place in the run order.
-                      if (target && epicNumOf(Number(target.dataset.n)) !== epicNumOf(n)) return;
-                      if (target) return reorder(n, 0, Number(target.dataset.n));
-                      const own = inboxOrder().filter((x) => epicNumOf(x) === epicNumOf(n));
-                      moveAfter(n, own[own.length - 1]);
-                    },
-                  }
-                : { class: 'pp-pbox' },
-              !list.length
-                ? h('p', { class: 'sub pp-pnone' }, NONE.Inbox)
-                : k === 'inbox'
-                  ? inboxEl(list)
-                  : list.map((c) => pipeRow(c, k)),
+              'span',
+              { class: 'pp-ptitle' },
+              h(
+                'strong',
+                { class: 'cut' },
+                d.watch
+                  ? `Watch stopped the line after ${d.targetName} ${d.env}`
+                  : `The deploy to ${d.targetName} ${d.env} failed`,
+              ),
+              d.kept ? h('span', { class: 'sub pp-pkept cut' }, d.kept) : null,
             ),
+            h('span', { class: 'pp-psays pp-yours' }, 'Roll back or keep it'),
           ),
         );
+      }
+      // Working: one list. What needs you is a band of its own at the top, then what the crew is on.
+      function workEl(mine, stops, busy) {
+        const steps = pipeSteps();
+        const needs = mine.length + stops.length;
+        const band = (cls, text) => h('div', { class: `pp-band${cls}` }, h('i', { 'aria-hidden': 'true' }), text);
+        return h(
+          'section',
+          { key: 'work', class: 'pp-pgroup', 'aria-label': 'Working' },
+          groupHead(
+            'Working',
+            needs + busy.length,
+            h(
+              'span',
+              { class: 'pp-legend' },
+              steps.map((n, i) => [i ? ' · ' : '', h('b', {}, stepLetter(n)), ` ${n}`]),
+            ),
+          ),
+          h(
+            'div',
+            { class: 'pp-pbox' },
+            h(
+              'div',
+              { class: 'pp-cols', 'aria-hidden': 'true' },
+              h('span', {}, 'Ticket'),
+              h(
+                'span',
+                { class: 'pp-steps' },
+                steps.map((n) => h('span', {}, stepLetter(n))),
+              ),
+              h('span', { class: 'pp-colnext' }, 'Next'),
+            ),
+            needs ? band(' pp-need', `Needs you · ${needs}`) : null,
+            mine.map((c) => pipeRow(c, 'you')),
+            stops.map(deployRow),
+            needs && busy.length ? band('', `In progress · ${busy.length}`) : null,
+            busy.map((c) => pipeRow(c, 'work')),
+          ),
+        );
+      }
+      // Done: one line with the newest titles; Show lists the rows.
+      let doneOpen = false;
+      function doneLine(list) {
+        const day = new Date();
+        day.setHours(0, 0, 0, 0);
+        const today = list.filter((c) => c.doneAt >= day.getTime()).length;
+        const newest = [...list].sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+        return h(
+          'div',
+          { class: 'pp-done' },
+          h('span', { class: 'pp-doneok', 'aria-hidden': 'true' }, '✓'),
+          h(
+            'span',
+            { class: 'pp-donesays cut' },
+            h('b', {}, today ? `${today} today` : `${list.length} done`),
+            ': ',
+            newest.map((c) => c.title).join(', '),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'pp-donebtn',
+              'aria-expanded': String(doneOpen),
+              onclick: () => {
+                doneOpen = !doneOpen;
+                paintBoard();
+              },
+            },
+            doneOpen ? 'Hide' : 'Show',
+          ),
+        );
+      }
+      function pipesEl() {
+        const of = (k) => board.cards.filter((c) => pipeGroup(c) === k);
+        const mine = of('you'),
+          stops = board.deployStops || [],
+          busy = of('work');
+        const rs = (!boardState() && board.releases) || [];
+        const out = [];
+        if (mine.length || stops.length || busy.length) out.push(workEl(mine, stops, busy));
+        // The release watch under the work: it is watching, not a to-do. A problem still counts as needing you.
+        if (rs.length)
+          out.push(
+            h('section', { key: 'watch', id: 'watch', class: 'wstrip', 'aria-label': 'Release watch' }, watchEl(rs)),
+          );
+        const groups = PIPE_GROUPS.map(([k, name]) => [k, name, of(k)]).filter(
+          ([k, , list]) => list.length || k === 'inbox',
+        );
+        const HINTS = { inbox: 'Drag to reorder · runs top first' };
+        return [
+          ...out,
+          ...groups.map(([k, name, list]) =>
+            h(
+              'section',
+              { key: k, class: 'pp-pgroup', 'aria-label': name },
+              groupHead(name, list.length, list.length > 1 ? HINTS[k] : null),
+              k === 'inbox' ? triageBar() : null,
+              k === 'inbox' && board.flightWait
+                ? h('p', { class: 'flightwait', role: 'status' }, board.flightWait)
+                : null,
+              k === 'done' ? doneLine(list) : null,
+              k === 'done' && !doneOpen
+                ? null
+                : h(
+                    'div',
+                    k === 'inbox'
+                      ? {
+                          class: 'pp-pbox',
+                          ondragover: (e) => e.preventDefault(),
+                          ondrop: (e) => {
+                            e.preventDefault();
+                            const n = Number(e.dataTransfer.getData('text/plain'));
+                            const target = e.target.closest('.pp-prow[data-n]');
+                            // Within its epic only: the epics keep their place in the run order.
+                            if (target && epicNumOf(Number(target.dataset.n)) !== epicNumOf(n)) return;
+                            if (target) return reorder(n, 0, Number(target.dataset.n));
+                            const own = inboxOrder().filter((x) => epicNumOf(x) === epicNumOf(n));
+                            moveAfter(n, own[own.length - 1]);
+                          },
+                        }
+                      : { class: `pp-pbox${k === 'done' ? ' pp-doneopen' : ''}` },
+                    !list.length
+                      ? h('p', { class: 'sub pp-pnone' }, NONE.Inbox)
+                      : k === 'inbox'
+                        ? inboxEl(list)
+                        : list.map((c) => pipeRow(c, k)),
+                  ),
+            ),
+          ),
+        ];
       }
       // ---------- OPS-04: the release watch, one strip above the board that opens into a row per release ----------
       let watchOpen = false;
@@ -5727,11 +6017,8 @@
           watchOpen ? h('div', { class: 'wrows', id: 'watchrows' }, rs.map(relRow)) : null,
         ];
       }
-      function paintWatch() {
-        const rs = (board && !boardState() && board.releases) || [];
-        $('watch').hidden = !rs.length;
-        paint($('watch'), rs.length ? watchEl(rs) : null);
-      }
+      // The strip lives in the board, under Working.
+      const paintWatch = () => paintBoard();
       // ---------- the Inbox by epic: each epic where its first card would run, with its progress; a big one folded ----------
       const FOLD_OVER = 4,
         FOLD_TO = 3;
@@ -5838,7 +6125,6 @@
       // A card on Your turn: the same row as the board's (code, title, its whole pipeline), then what you do.
       function deskEl(c) {
         const w = c.waiting;
-        const title = !w ? `Merge PR #${c.pr}` : w.kind === 'approve' ? 'Approve the plan' : w.title;
         const glyph = !w ? '↗' : w.kind === 'approve' ? '✓' : '?';
         return navRow(
           `d${c.number}`,
@@ -5848,7 +6134,7 @@
             { class: 'pill plate deskrow' },
             h('span', { class: 'ticket' }, c.code || `#${c.number}`),
             h('span', { class: 'pp-ptitle' }, h('strong', { class: 'cut', title: c.title }, c.title), chainEl(c)),
-            h('span', { class: 'pp-psays pp-yours' }, title.charAt(0).toUpperCase() + title.slice(1)),
+            h('span', { class: 'pp-psays pp-yours' }, deskSays(c)),
             h('span', { class: 'ring', 'aria-hidden': 'true' }, glyph),
           ),
         );
@@ -6077,7 +6363,6 @@
         if (st === 'loading') return renderLoading();
         $('pipes').hidden = !!st;
         if (!st) paint($('pipes'), pipesEl());
-        paintWatch();
         $('boardnote').hidden = !st;
         paint(
           $('boardnote'),
@@ -6488,6 +6773,13 @@
               : `Your turn: the ${from} stopped to ask`,
           ),
           h('h3', {}, w.title),
+          // Gate A stopped it: run only the failed checks again, as the row's detail does.
+          c.column === 'Gate A' && c.gate?.state === 'fail'
+            ? rerunBox(
+                c,
+                (c.gate.checks || []).filter((k) => k.result === 'fail'),
+              )
+            : null,
           w.kind === 'approve' ? planBlock(c) : null,
           w.kind === 'design' && w.epic
             ? h(
@@ -10294,7 +10586,7 @@
           h(
             'div',
             { class: 'grow' },
-            h('h2', { id: 'side-title' }, 'Your turn'),
+            h('h2', { id: 'side-title' }, 'Needs you'),
             h(
               'p',
               { class: 'sub' },
@@ -10338,7 +10630,7 @@
           ['Enter', 'Open what the cursor is on'],
           ['Esc', 'Close, or go back to the board'],
           ['M', 'Open the Menu'],
-          ['Y', 'Your turn'],
+          ['Y', 'Needs you'],
           ['1 – 4', 'Board, Epics, Activity, Deploy'],
           ['T', 'Switch between light and dark'],
           ['W', 'Open or close the release watch'],
@@ -10548,7 +10840,7 @@
           },
           {
             k: 'you',
-            label: 'Your turn',
+            label: 'Needs you',
             c: 'c-Y',
             sub: n ? `${plural(n, 'thing')} for you` : 'Nothing for you',
             href: '#/turn',

@@ -9,12 +9,14 @@ Three ways to see the board without opening its page. All three read the running
 
 Prints the board once and exits, sized to the terminal (`--width <n>` to choose, `--no-color` or `NO_COLOR` for plain text):
 
-- the header: the repo, Auto, today's spend against the budget, cards in flight, and **live** with the time;
-- one row per card, grouped by what it needs, as on the page: **Your turn** (a stop, a card stopped on an error or
-  paused, a merge that is ready, and a failed deploy, the same rules as `/factory:status`), **Working**, **Waiting**
-  (in line for an agent, or held on files another card changes), the **Inbox** by epic (each epic's
-  line says "7 of 16 merged · 2 in flight" with a bar; a big epic shows its next three and "+ N more"; with no epics,
-  the next five) with what each waits for, and the newest three **Done**. A red check or a conflict the crew is fixing is not yours, so it is a Working row;
+- the header: the repo, how many things need you and how many cards are working, Auto, today's spend against the
+  budget, cards in flight, and **live** with the time;
+- one row per card, grouped as on the page: **Working**, which opens on a **Needs you** band (a stop, a card stopped on
+  an error or paused, a merge that is ready, and a failed deploy, the same rules as `/factory:status`) and goes on with
+  **In progress**; the release watch; **Waiting** (in line for an agent, or held on files another card changes); the
+  **Inbox** by epic (each epic's line says "7 of 16 merged · 2 in flight" with a bar; a big epic shows its next three
+  and "+ N more"; with no epics, the next five) with what each waits for; and **Done** in one line, its newest three.
+  A red check or a conflict the crew is fixing is not yours, so it is an In progress row;
 - each row: the code, the title on one line, the card's pipeline, then what it says (what you do, or what is happening).
   The pipeline is one mark per step (Plan, Build, Review, Verify, Merge; with `gate` on, Gate A after Build and Gate B
   before Merge): `✓` done, `✕` failed, `!` yours, `●` an agent or a gate at it now, `‖` held. A step still to come
@@ -27,16 +29,16 @@ the last state the board saved and when. That file has the cards the crew took, 
 `/factory:status` reads it there).
 
 ```
-me/app · Auto on · $18.40 of $30 today · 7/8 in flight                live 10:34
+me/app · 5 need you · 10 working · Auto on · $18.40 of $30 today · 7/8 in flight
 ────────────────────────────────────────────────────────────────────────────────
-Your turn · 5
+Working · 10
+ Needs you · 5
  PAY-04  Split payouts between two shop own… !─○─○─○─◇  Approve the plan
  BOOK-04 Wishlist                            ✓─✕─○─○─◇  Stopped: npm test exits…
  BOOK-06 Search by author                    ✓─✓─✓─!─◇  Answer 2 questions
  PAY-03  Payout schedule                     ✓─✓─✓─✓─!  Merge PR #13
  ! Web production: deploy failed, roll back or keep it
-
-Working · 5
+ In progress · 5
  BOOK-03 Order history                       ●─○─○─○─◇  Writing the spec
  BOOK-02 Checkout flow with saved addresses  ✓─●─○─○─◇  Tasks 2 of 5
  PAY-05  Payout schedule settings page       ✓─●─○─○─◇  Tasks 0 of 3
@@ -54,10 +56,7 @@ Inbox · 5
  PAY-08  Tax lines on invoices
 
 Done · 4
- PAY-01  Card charge                         ✓─✓─✓─✓─✓
- BOOK-00 Shop skeleton                       ✓─✓─✓─✓─✓
- PAY-00  Stripe keys                         ✓─✓─✓─✓─✓
-  and 1 more
+ ✓ PAY-01 Card charge, BOOK-00 Shop skeleton, PAY-00 Stripe keys and 1 more
 ────────────────────────────────────────────────────────────────────────────────
 ✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you
 ```
