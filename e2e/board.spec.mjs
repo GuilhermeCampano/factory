@@ -632,7 +632,26 @@ test('every line of the card under the cursor stays readable', async ({ page }) 
   }
 });
 
-test('↑↓ go from row to row, and Enter opens the row under the cursor', async ({ page }, info) => {
+test('Working opens on what needs you, and a click there opens the card in the side menu', async ({ page }) => {
+  const f = await stoppedBoard();
+  try {
+    await page.goto(f.url);
+    const work = page.locator('section.pp-pgroup[aria-label="Working"]');
+    await expect(work.locator('.pp-band.pp-need')).toHaveText(/Needs you · 1/);
+    await expect(page.locator('#turn .lbl')).toHaveText('Need you');
+    const mine = work.locator('.pp-desk a').first();
+    await expect(mine).not.toHaveAttribute('aria-expanded', /.*/);
+    await mine.click();
+    await expect(page).toHaveURL(/#\/card\/\d+$/);
+    await expect(page.locator('#side')).toBeVisible();
+  } finally {
+    f.close();
+  }
+});
+
+test('↑↓ go from row to row, and Enter opens the row under the cursor: one that needs you in the side menu', async ({
+  page,
+}, info) => {
   test.skip(info.project.name === 'phone', 'keyboard journeys are for desktop');
   const f = await stoppedBoard();
   try {
@@ -647,7 +666,8 @@ test('↑↓ go from row to row, and Enter opens the row under the cursor', asyn
     expect(await at()).toBe(rows[0]);
     await expect(page.locator('.row.on a[id^="nav-"]')).toHaveAttribute('id', rows[0]);
     await page.keyboard.press('Enter');
-    await expect(page.locator(`#${rows[0]}`)).toHaveAttribute('aria-expanded', 'true');
+    await expect(page).toHaveURL(new RegExp(`#/card/${rows[0].slice(5)}$`));
+    await expect(page.locator('#side')).toBeVisible();
   } finally {
     f.close();
   }
@@ -939,7 +959,7 @@ test('The board shows a row per card grouped by what it needs, and a row opens i
   }
 });
 
-test('a card Gate A stopped reruns only its failed checks from its row, and passes with no Builder', async ({
+test('a card Gate A stopped reruns only its failed checks from its card, and passes with no Builder', async ({
   page,
 }) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rerun-'));
@@ -971,10 +991,12 @@ test('a card Gate A stopped reruns only its failed checks from its row, and pass
     await f.run();
     await f.stopped('Gate A failed 2 times in a row');
     await page.goto(f.url + '/#/');
-    await page.getByRole('button', { name: /PAY-01/ }).click();
-    await expect(page.getByText(/Only API tests runs again/)).toBeVisible();
+    // A row that needs you opens its card in the side menu, where the rerun is.
+    await page.getByRole('link', { name: /PAY-01/ }).click();
+    const side = page.locator('#side');
+    await expect(side.getByText(/Only API tests runs again/)).toBeVisible();
     fs.writeFileSync(path.join(dir, 'up'), '');
-    await page.getByRole('button', { name: 'Rerun failed' }).click();
+    await side.getByRole('button', { name: 'Rerun failed' }).click();
     await f.until('merge');
     expect(f.sessions().filter((s) => s.agent === 'builder').length).toBe(2);
   } finally {
