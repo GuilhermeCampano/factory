@@ -310,7 +310,7 @@ With `watch` in factory.json, every good deploy to a watched environment is read
 
 - At each window (hours after the deploy ended), every source runs in the main checkout with your environment, so it uses its own credentials.
   - It gets `FACTORY_WATCH_FROM`, `_TO` and `_BEFORE_FROM` (ISO times), plus `_SHA`, `_PREV_SHA`, `_TARGET`, `_ENV` and `_FILES` (the files the release changed, one per line).
-  - It prints `{"checks": [{"name", "before", "after", "unit"?, "max"?, "rise"?, "noise"?, "status"?, "link"?}], "links"?, "note"?}`. `before` is the same length of time before the deploy.
+  - It prints `{"checks": [{"name", "before", "after", "unit"?, "max"?, "rise"?, "noise"?, "status"?, "link"?, "series"?}], "links"?, "note"?}`. `before` is the same length of time before the deploy. `series` (`{"before": [..], "after": [..]}`, oldest first, at most 48 each) draws the check's chart on the board.
   - A number is a problem past `max`, or when it rose by more than `rise` times (1.5 by default) and by more than `noise`.
 - A source that fails, times out, prints no JSON or answers no checks is **unchecked**. It is never taken as healthy.
 - When a source finds a problem, the read-only Watcher (`agents/watcher.md`) ties it to the shipped card that most likely caused it. It sees only the numbers and the code, never user content.

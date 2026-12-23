@@ -85,6 +85,7 @@ export interface BoardRelease {
     before: number | null;
     after: number | null;
     unit?: string;
+    series?: { before: number[]; after: number[] };
     status: string;
   }[];
   next: { hours: number; to: number } | null;
@@ -528,15 +529,36 @@ export function watchLines(rs: BoardRelease[], W: number, on: boolean, open: boo
     out.push(paint(on, fit(`    ${sub}`, W), 'dim'));
     if (r.state !== 'problem') continue;
     if (r.summary) out.push(paint(on, fit(`    Watcher: ${r.summary}`, W), 'yellow'));
-    for (const k of r.checks.filter((x) => x.status === 'problem'))
+    const kW = Math.min(34, Math.max(...r.checks.map((k) => chars(`${k.source} · ${k.name}`).length)) + 2);
+    const nW = Math.min(
+      24,
+      Math.max(...r.checks.map((k) => chars(`${wNum(k.before, k.unit)} → ${wNum(k.after, k.unit)}`).length)) + 2,
+    );
+    for (const k of r.checks) {
+      const bad = k.status === 'problem';
+      const sp = sparkLine(k.series);
+      const head = `    ${fit(`${k.source} · ${k.name}`, kW)}${fit(`${wNum(k.before, k.unit)} → ${wNum(k.after, k.unit)}`, nW)}`;
       out.push(
-        paint(on, fit(`    ${k.source} · ${k.name}: ${wNum(k.before, k.unit)} → ${wNum(k.after, k.unit)}`, W), 'red'),
+        paint(on, head, ...(bad ? (['red'] as Style[]) : [])) +
+          (sp ? paint(on, sp[0], 'dim') + paint(on, '│', 'dim') + paint(on, sp[1], bad ? 'red' : 'green') : ''),
       );
+    }
     out.push(paint(on, fit('    Roll back or keep it on the Deploy page.', W), 'dim'));
   }
   return out;
 }
 const short7 = (sha: string) => sha.slice(0, 7);
+const BLOCKS = '▁▂▃▄▅▆▇█';
+/** A check's points as block characters, before and after the release, on one scale. */
+export function sparkLine(s: { before: number[]; after: number[] } | undefined): [string, string] | null {
+  if (!s || s.before.length + s.after.length < 2) return null;
+  const all = [...s.before, ...s.after];
+  // From zero for counts and times, so a small wobble stays small.
+  const lo = Math.min(0, ...all),
+    hi = Math.max(...all);
+  const b = (v: number) => BLOCKS[hi === lo ? 3 : Math.round(((v - lo) / (hi - lo)) * 7)] ?? '▁';
+  return [s.before.map(b).join(''), s.after.map(b).join('')];
+}
 /** A time today as 14:05, an earlier one as its day too (21 Dec 14:05). */
 const dayTime = (t: number) =>
   new Date(t).toDateString() === new Date().toDateString()

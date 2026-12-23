@@ -7,7 +7,16 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { anthropicRange, awsMetrics, checkOptions, logsQuery, posthogQueries, touched } from '../dist/sources.js';
+import {
+  anthropicRange,
+  awsMetrics,
+  checkOptions,
+  logsQuery,
+  metricQueries,
+  posthogQueries,
+  stepValues,
+  touched,
+} from '../dist/sources.js';
 import { readBuiltin } from '../dist/sourcerun.js';
 import { checkWatch, judge } from '../dist/watch.js';
 
@@ -316,4 +325,33 @@ test('Anthropic: model cost, tokens and requests for the window, totals only; no
     [none.status, none.note],
     ['unchecked', 'No data has landed yet: the Console counts 4 to 24 hours late.'],
   );
+});
+
+test('each metric is read whole for the window and in about 12 steps for its chart, oldest first', () => {
+  const m = {
+    id: 'e',
+    name: 'Errors',
+    namespace: 'AWS/Lambda',
+    metric: 'Errors',
+    dims: {},
+    stat: 'Sum',
+    region: 'eu-west-1',
+  };
+  const H = 3600e3;
+  const q = metricQueries([m], { beforeFrom: 0, from: 0, to: 24 * H, hours: 24 });
+  assert.deepEqual(
+    q.map((x) => [x.Id, x.MetricStat.Period]),
+    [
+      ['e', 86400],
+      ['e_s', 7200],
+    ],
+  );
+  assert.deepEqual(
+    stepValues({
+      Values: [3, 2, 1],
+      Timestamps: ['2026-12-23T03:00:00Z', '2026-12-23T02:00:00Z', '2026-12-23T01:00:00Z'],
+    }),
+    [1, 2, 3],
+  );
+  assert.deepEqual(stepValues(undefined), []);
 });

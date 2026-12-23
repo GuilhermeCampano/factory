@@ -1074,7 +1074,16 @@ test('the release watch: a strip above the board that W or a click opens into a 
           partial: false,
           reason: '',
           summary: 'Errors started with PAY-03.',
-          checks: [{ source: 'AWS', name: 'Lambda errors', before: 3, after: 41, status: 'problem' }],
+          checks: [
+            {
+              source: 'AWS',
+              name: 'Lambda errors',
+              before: 3,
+              after: 41,
+              status: 'problem',
+              series: { before: [0, 1, 0, 2], after: [3, 5, 6, 4] },
+            },
+          ],
           links: [],
           next: { hours: 72, to: now + 42 * H },
         },
@@ -1113,6 +1122,11 @@ test('the release watch: a strip above the board that W or a click opens into a 
     await expect(rows.nth(0)).toContainText('API r9');
     await expect(rows.nth(0)).toContainText('Lambda errors 3 → 41');
     await expect(rows.nth(0).locator('.wwins')).toHaveAttribute('aria-label', '1 h calm, 24 h a problem, 72 h waiting');
+    // A count draws bars, before in grey and after in red, with the numbers on it.
+    const chart = rows.nth(0).locator('svg.wchart.wbars');
+    await expect(chart).toHaveAttribute('aria-label', 'Lambda errors, per step: 3 before the release, 41 after');
+    await expect(chart.locator('rect.w2')).toHaveCount(4);
+    await expect(chart).toContainText('after 41');
     await expect(rows.nth(0).getByRole('link', { name: 'Roll back or keep' })).toHaveAttribute('href', '#/deploy');
     await expect(rows.nth(1)).toContainText('Calm so far');
     await head.click();

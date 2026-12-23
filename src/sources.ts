@@ -249,20 +249,32 @@ export function awsMetrics(o: AwsOpts): Metric[] {
 /** One window's single datapoint per metric: the period is the whole window. */
 export function metricQueries(ms: Metric[], w: Window) {
   const period = Math.max(60, Math.ceil((w.to - w.from) / 60_000) * 60);
-  return ms.map((x) => ({
-    Id: x.id,
+  // The sparkline's points: the same metric in about 12 steps (whole minutes), as `<id>_s`.
+  const step = Math.max(60, Math.ceil((w.to - w.from) / 12 / 60_000) * 60);
+  const q = (x: Metric, Id: string, Period: number) => ({
+    Id,
     MetricStat: {
       Metric: {
         Namespace: x.namespace,
         MetricName: x.metric,
         Dimensions: Object.entries(x.dims).map(([Name, Value]) => ({ Name, Value })),
       },
-      Period: period,
+      Period,
       Stat: x.stat,
     },
     ReturnData: true,
-  }));
+  });
+  return ms.flatMap((x) => [q(x, x.id, period), q(x, `${x.id}_s`, step)]);
 }
+/** A metric's step values, oldest first (CloudWatch answers newest first unless asked otherwise). */
+export const stepValues = (r: { Values?: number[]; Timestamps?: string[] } | undefined): number[] => {
+  const v = r?.Values ?? [],
+    t = r?.Timestamps ?? [];
+  return v
+    .map((n, i) => [Date.parse(t[i] ?? '') || -i, n] as const)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, n]) => n);
+};
 /** Logs Insights: a count of error lines, on the routes the release changed when the config maps them. */
 export function logsQuery(routes: string[]): string {
   const esc = (s: string) => s.replace(/["\\]/g, '\\$&');
