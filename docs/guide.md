@@ -234,6 +234,8 @@ Two gates sit in the pipeline, and no agent runs either of them ([ADR 0009](deci
 
 **Mechanical conflicts.** Before its checks, Gate A merges the base branch in when it moved (`gate.mergeBase`, default on), so the checks judge what will be merged; Gate B does the same when a handed-over PR conflicts. A conflict in a file that a factory.json `conflicts` rule covers is settled by the rule with no agent: `{ "paths": ["web/e2e/**/*-snapshots/*.png"], "take": "base" }` takes the base's version (add `run` to regenerate the files, `{files}` names them), `"take": "branch"` keeps the card's, and `"take": "both"` keeps both sides' lines (a changelog). A conflict in any other file is a real code conflict: the merge is undone and the Builder is told which files conflict.
 
+**Cards that share files wait.** With `holdSharedFiles: true`, a planned card waits before Build while a card already building or further on changes a file its spec's code map names (a file a `conflicts` rule covers doesn't count). The card says which card and files it waits for, and builds once that card is merged, so neither has to merge the other's changes and run CI again.
+
 Put the fast, deterministic checks in Gate A (types, lint, format, build, size and bundle limits, unit tests with their coverage floor, the changed e2e specs) and leave the slow full e2e suite to Gate B. Without `gate`, Build goes straight to Review as before.
 
 ### Local CI: when GitHub Actions can't run

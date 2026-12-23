@@ -106,6 +106,8 @@ export function summary(i: Item) {
     conflicting: !!c?.conflicting,
     // Gate A's latest run (ADR 0009): each check's result and, on a failure, the lines the Builder was sent.
     gate: c?.gate ?? null,
+    // Cards in flight it waits for before Build, because they change the same files.
+    heldBy: c?.heldBy ?? [],
     // On the owner's desk to merge only once CI passed on the latest commit and the branch merges cleanly.
     ready: c?.stage === 'merge' && mergeReady(c.ci, c.conflicting ? 'CONFLICTING' : undefined),
     checks: c?.checks || [],

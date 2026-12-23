@@ -143,6 +143,7 @@
     "strays": true,
     "mergeBase": true
   },
+  "holdSharedFiles": true,
   "conflicts": [
     {
       "paths": ["web/e2e/**/*-snapshots/*.png"],
