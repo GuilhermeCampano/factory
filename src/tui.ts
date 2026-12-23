@@ -60,6 +60,14 @@ export interface Board {
   /** The stations, Inbox to Done: with the gates on, Gate A and Gate B are among them. */
   columns?: string[];
   cards: BoardCard[];
+  /** The epics and their stories (src/views.ts): the Inbox groups its cards by epic, each with its progress. */
+  epics?: BoardEpic[];
+}
+export interface BoardEpic {
+  number: number;
+  code: string;
+  title: string;
+  stories: { number: number; column: string; closed: boolean; split?: boolean }[];
 }
 /** Where the board came from: the running board, or the state file it last saved (and when). */
 export interface Source {
@@ -85,6 +93,9 @@ const stageColumn = (stage: string, gated: boolean): string =>
   })[stage] ?? 'Plan';
 const DONE_SHOWN = 3;
 const INBOX_SHOWN = 5;
+/** An epic with more Inbox cards than this shows its next FOLD_TO and "+ N more": a 20-story epic stays 4 lines. */
+const FOLD_OVER = 4;
+const FOLD_TO = 3;
 
 // ---------- text ----------
 const ESC = '\x1b[';
@@ -279,16 +290,50 @@ export function saysOf(c: BoardCard, b: Board | null = null): string {
                           ? `in line for the ${c.agent}`
                           : c.column === 'Inbox' && c.waitsFor?.length
                             ? `waits for ${c.waitsFor.map((n) => ticketOf(b, c, n)).join(', ')}`
-                            : (HINT[c.column] ?? '');
+                            : c.column === 'Inbox' && b && nextUp(b) === c.number
+                              ? 'next up'
+                              : (HINT[c.column] ?? '');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** The rows of each group as the board shows them: Done its newest three, the Inbox its next five in board order. */
+/** A story counts as merged once its card is Done or its issue closed; a story split into slices leaves the count. */
+export function epicProgress(d: BoardEpic): { merged: number; flight: number; total: number } {
+  const real = d.stories.filter((x) => !x.split);
+  const merged = real.filter((x) => x.column === 'Done' || x.closed).length;
+  const flight = real.filter((x) => !x.closed && !['Inbox', 'Done', 'Closed'].includes(x.column)).length;
+  return { merged, flight, total: real.length };
+}
+export interface InboxGroup {
+  epic: BoardEpic | null;
+  cards: BoardCard[];
+  shown: BoardCard[];
+}
+/**
+ * The Inbox by epic, in run order: an epic's group stands where its first card would run, its cards in board order.
+ * A big epic shows its next three and "+ N more". With no epic among them, the Inbox is one plain list, its next five.
+ */
+export function inboxGroups(b: Board, inbox: BoardCard[]): InboxGroup[] {
+  const epicOf = (c: BoardCard) => b.epics?.find((d) => d.stories.some((x) => x.number === c.number)) ?? null;
+  const groups: InboxGroup[] = [];
+  for (const c of inbox) {
+    const d = epicOf(c);
+    const g = groups.find((x) => x.epic?.number === d?.number && !!x.epic === !!d);
+    if (g) g.cards.push(c);
+    else groups.push({ epic: d, cards: [c], shown: [] });
+  }
+  if (groups.every((x) => !x.epic)) return groups.map((x) => ({ ...x, shown: x.cards.slice(0, INBOX_SHOWN) }));
+  return groups.map((x) => ({ ...x, shown: x.cards.length > FOLD_OVER ? x.cards.slice(0, FOLD_TO) : x.cards }));
+}
+/** The Inbox card that runs next: the first one in board order that waits for nothing. */
+export const nextUp = (b: Board) => b.cards.find((c) => c.column === 'Inbox' && !c.waitsFor?.length)?.number ?? null;
+
+/** The rows of each group as the board shows them: Done its newest three, the Inbox by epic in board order. */
 function grouped(b: Board): { g: Group; name: string; all: BoardCard[]; shown: BoardCard[] }[] {
   return GROUPS.map(([g, name]) => {
     const all = b.cards.filter((c) => groupOf(c) === g);
     if (g === 'done') all.sort((x, y) => y.doneAt - x.doneAt);
-    const shown = g === 'done' ? all.slice(0, DONE_SHOWN) : g === 'inbox' ? all.slice(0, INBOX_SHOWN) : all;
+    const shown =
+      g === 'done' ? all.slice(0, DONE_SHOWN) : g === 'inbox' ? inboxGroups(b, all).flatMap((x) => x.shown) : all;
     return { g, name, all, shown };
   }).filter((x) => x.all.length || x.g === 'you');
 }
@@ -432,6 +477,25 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     return head + pipe + says;
   };
 
+  // An epic's line in the Inbox: its code and title, a bar in the pipeline's column (merged, in flight, to come), the count.
+  const epicHead = (d: BoardEpic | null) => {
+    if (!d) return paint(on, ` ${fit('', codeW)}No epic`, 'dim');
+    const p = epicProgress(d);
+    const w = Math.max(6, Math.min(16, chainW));
+    const m = p.total ? Math.round((p.merged / p.total) * w) : 0;
+    const f = p.flight ? Math.max(1, Math.round((p.flight / p.total) * w)) : 0;
+    const bar =
+      paint(on, '█'.repeat(m), 'green') +
+      paint(on, '█'.repeat(Math.min(f, w - m)), 'cyan') +
+      paint(on, '░'.repeat(Math.max(0, w - m - f)), 'dim');
+    const count = `${String(p.merged)} of ${String(p.total)} merged${p.flight ? ` · ${String(p.flight)} in flight` : ''}`;
+    return (
+      paint(on, ' ' + fit(d.code || `#${String(d.number)}`, codeW) + fit(d.title, titleW) + ' ', 'bold') +
+      bar +
+      ' '.repeat(chainW - w) +
+      paint(on, '  ' + fit(count, saysW).trimEnd())
+    );
+  };
   const groups = grouped(b);
   for (const [k, x] of groups.entries()) {
     if (k) out.push('');
@@ -443,10 +507,32 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     out.push(
       paint(on, `${x.name} · ${String(n)}`, 'bold', ...(x.g === 'you' ? (['yellow'] as Style[]) : ([] as Style[]))),
     );
-    for (const c of x.shown) {
-      out.push(row(c, x.g));
-      if (c.number === o.expanded) out.push(...expand(b, c, W, on));
+    const rows = (list: BoardCard[]) => {
+      for (const c of list) {
+        out.push(row(c, x.g));
+        if (c.number === o.expanded) out.push(...expand(b, c, W, on));
+      }
+    };
+    if (x.g === 'inbox') {
+      const parts = inboxGroups(b, x.all);
+      const byEpic = parts.some((p) => p.epic);
+      for (const p of parts) {
+        if (byEpic) out.push(epicHead(p.epic));
+        rows(p.shown);
+        if (byEpic && p.cards.length > p.shown.length)
+          out.push(
+            paint(
+              on,
+              ` ${' '.repeat(codeW)}+ ${String(p.cards.length - p.shown.length)} more in ${p.epic ? p.epic.code || p.epic.title : 'no epic'}`,
+              'dim',
+            ),
+          );
+      }
+      if (!byEpic && x.all.length > x.shown.length)
+        out.push(paint(on, `  and ${String(x.all.length - x.shown.length)} more`, 'dim'));
+      continue;
     }
+    rows(x.shown);
     if (x.g === 'you')
       for (const d of b.deployStops ?? [])
         out.push(

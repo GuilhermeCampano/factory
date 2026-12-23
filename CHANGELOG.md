@@ -1,11 +1,16 @@
 # Changelog
 
-What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v0.1.0`.
-Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change `factory.json` or the board.
+What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.0.0`.
+Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change that breaks a `factory.json` or the board's API is a major version.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-23
+
+The first stable release: the whole pipeline (plan, build, Gate A, review, verify, Gate B, merge, deploy) has run on real stories in Saolora and factory-playground since 11 December 2026.
+
 ### Changed
+- The Inbox groups its cards by epic, in run order: each epic stands where its first card would run, with a header that says its progress ("7 of 16 merged · 2 in flight", a bar green for merged and blue for in flight) and a link to its page. An epic with more than four cards in the Inbox shows its next three and "+ N more", so a 20-story epic stays short; a card with no epic goes in "No epic". The card that runs next is marked Next up, and drag or Alt + ↑↓ reorder a card within its epic. An Inbox row no longer repeats "Issues the crew can take". The terminal board does the same (`inboxGroups`, `epicProgress` in `src/tui.ts`). With no epic among the Inbox cards, both are one list as before.
 - The terminal board (`factory board`, `--watch`) matches the page: one row per card grouped by Your turn, Working, Waiting, Inbox and Done, each with its pipeline as one mark per step (Gate A and Gate B with `gate` on): ✓ done, ✕ failed, ! yours, ● now, ‖ held, and the shape of a step to come (○ agent, □ gate, ◇ you). In `--watch`, Enter opens a row in place (each step, Gate A's checks with the lines a failed one sent, Gate B's checks, Review's lenses), `c` opens the full card, and `r` on a card Gate A stopped reruns only its failed checks. From 90 columns each mark has its step's letter (✓P─✓B─✕GA…); a running step spins and a row that changed step lifts for a moment, redrawn without flicker. No columns. On the page and in the terminal, a card that waits for another names it by code and title ("Waits for BOOK-02 Checkout flow…"), the issue's number only when it is not on the board.
 - A cheaper Review → Build loop. After the Builder fixes a review's blockers, the next review covers only the commits since that review: the Reviewer gets the blockers and checks each is fixed and the fix adds no new problem, instead of the whole PR with every lens again. A high-impact card still gets the whole review. And Gate A on the fix's head keeps a `paths`-scoped check that passed on the last passing head when the fix touched none of its paths (`kept`, `keptFrom` in `src/gate.ts`); a check with no paths always runs again.
 - Your turn shows each card as the board's row: its code, title and whole pipeline, with what you do on the right, instead of only the action and the card's name.

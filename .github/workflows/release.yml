@@ -1,4 +1,4 @@
-# A `v0.x.y` tag publishes a GitHub release. The tag must match package.json's version, the checks must pass,
+# A `vx.y.z` tag publishes a GitHub release. The tag must match package.json's version, the checks must pass,
 # and CHANGELOG.md must have an entry for it, which becomes the release notes.
 name: Release
 

@@ -12,8 +12,9 @@ Prints the board once and exits, sized to the terminal (`--width <n>` to choose,
 - the header: the repo, Auto, today's spend against the budget, cards in flight, and **live** with the time;
 - one row per card, grouped by what it needs, as on the page: **Your turn** (a stop, a card stopped on an error or
   paused, a merge that is ready, and a failed deploy, the same rules as `/factory:status`), **Working**, **Waiting**
-  (in line for an agent, or held on files another card changes), the next five in the **Inbox** with what each waits
-  for, and the newest three **Done**. A red check or a conflict the crew is fixing is not yours, so it is a Working row;
+  (in line for an agent, or held on files another card changes), the **Inbox** by epic (each epic's
+  line says "7 of 16 merged · 2 in flight" with a bar; a big epic shows its next three and "+ N more"; with no epics,
+  the next five) with what each waits for, and the newest three **Done**. A red check or a conflict the crew is fixing is not yours, so it is a Working row;
 - each row: the code, the title on one line, the card's pipeline, then what it says (what you do, or what is happening).
   The pipeline is one mark per step (Plan, Build, Review, Verify, Merge; with `gate` on, Gate A after Build and Gate B
   before Merge): `✓` done, `✕` failed, `!` yours, `●` an agent or a gate at it now, `‖` held. A step still to come
