@@ -96,7 +96,7 @@ Needs Node 22, `gh auth login` and Claude Code signed in. The first run writes a
 
 ## Status
 
-Version 0.1.0, before 1.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
+Version 1.0.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
 
 ## Docs
 

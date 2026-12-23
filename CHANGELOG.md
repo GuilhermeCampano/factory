@@ -1,9 +1,13 @@
 # Changelog
 
-What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v0.1.0`.
-Releases follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change `factory.json` or the board.
+What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.0.0`.
+Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change that breaks a `factory.json` or the board's API is a major version.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-23
+
+The first stable release: the whole pipeline (plan, build, Gate A, review, verify, Gate B, merge, deploy) has run on real stories in Saolora and factory-playground since 11 December 2026.
 
 ### Changed
 - The Inbox groups its cards by epic, in run order: each epic stands where its first card would run, with a header that says its progress ("7 of 16 merged · 2 in flight", a bar green for merged and blue for in flight) and a link to its page. An epic with more than four cards in the Inbox shows its next three and "+ N more", so a 20-story epic stays short; a card with no epic goes in "No epic". The card that runs next is marked Next up, and drag or Alt + ↑↓ reorder a card within its epic. An Inbox row no longer repeats "Issues the crew can take". The terminal board does the same (`inboxGroups`, `epicProgress` in `src/tui.ts`). With no epic among the Inbox cards, both are one list as before.

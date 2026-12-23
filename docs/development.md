@@ -4,7 +4,7 @@ Releases, the code layout and the checks. Decisions are recorded in [decisions/]
 
 ## Releasing
 
-Add what changed under `## [Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md) as you go. To release: rename that heading to `## [0.x.y] - <date>` (with a fresh `## [Unreleased]` above it), set the same version in `package.json`, merge, then tag `main` with `v0.x.y` and push the tag. The Release workflow checks the tag against `package.json`, runs the checks and publishes a GitHub release with that entry as its notes.
+Add what changed under `## [Unreleased]` in [`CHANGELOG.md`](../CHANGELOG.md) as you go. To release: rename that heading to `## [x.y.z] - <date>` (with a fresh `## [Unreleased]` above it), set the same version in `package.json`, merge, then tag `main` with `vx.y.z` and push the tag. The Release workflow checks the tag against `package.json`, runs the checks and publishes a GitHub release with that entry as its notes.
 
 ## The code
 
