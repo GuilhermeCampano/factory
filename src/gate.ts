@@ -81,6 +81,8 @@ export interface GateRun {
   end?: number;
   /** The check running now, while `state` is running. */
   current?: string;
+  /** Every check this run will run, in order: the board shows one pip each. */
+  planned?: string[];
   checks: GateCheck[];
   /** Scoped checks the change touched none of the paths of. */
   skipped: string[];
@@ -130,7 +132,7 @@ export function failingLines(output: string, max: number): string[] {
     if (hit[i]) for (let j = Math.max(0, i - BEFORE); j <= Math.min(lines.length - 1, i + AFTER); j++) keep.add(j);
   // The tool's own summary (its last lines) says how many failed: always worth the room.
   for (let j = Math.max(0, lines.length - 5); j < lines.length; j++) keep.add(j);
-  if (keep.size <= 5) {
+  if (!hit.some(Boolean)) {
     // Nothing looked like a failure: the end of the log is where a crash says why.
     const tail = lines.slice(-max + 1);
     return [`… ${String(lines.length - tail.length)} earlier lines left out`, ...tail];

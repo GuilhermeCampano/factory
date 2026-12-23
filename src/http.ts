@@ -1,4 +1,5 @@
 // The board's HTTP server: the static pages, the live event stream and the JSON routes. Local only.
+import { gateLogFor } from './gaterun.js';
 import http from 'node:http';
 import { checksOf, toLines } from './checks.js';
 import { isStack } from './devstack.js';
@@ -284,6 +285,14 @@ export const routes: Record<string, Handler> = {
     );
   },
   'GET /api/log': (req, res, n) => json(res, 200, readLog(n)),
+  // Gate A's whole log for a card's latest run (ADR 0009): what the Builder was spared, as plain text.
+  'GET /api/gate-log': (req, res, n) => {
+    const run = state.cards[n]?.gate;
+    const file = run ? gateLogFor(n, run.sha) : '';
+    if (!file || !fs.existsSync(file)) return json(res, 404, { error: 'No Gate A log for this card.' });
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  },
   // What an agent follows: its prompt and everything it can use, for the board's agent panel.
   'GET /api/agent': (req, res, n, url) => {
     const name = url.searchParams.get('name');

@@ -40,6 +40,17 @@ fs.writeFileSync(
     setup: 'npm ci',
     verify: ['npm test', { run: 'npm run e2e', paths: ['public/**', 'e2e/**'] }],
     devServer: 'npm run dev',
+    // Gate A and Gate B (ADR 0009): the factory runs the fast checks itself between Build and Review.
+    gate: {
+      checks: [
+        'npm run typecheck',
+        'npm run lint',
+        'npm test -- --coverage',
+        { run: 'npm run e2e:changed', paths: ['public/**', 'e2e/**'] },
+      ],
+    },
+    conflicts: [{ paths: ['CHANGELOG.md'], take: 'both' }],
+    holdSharedFiles: true,
     // Saolora's set-up: the owner publishes each evidence page to an artifact (ADR 0005).
     evidence: { publish: ['artifact', 'pr', 'board'], artifact: 'https://claude.ai/artifact/demo-feature-evidence' },
     // Two targets: an API with staging then production, and a web app that ships after it, production only.
@@ -92,6 +103,8 @@ const issues = [
   iss(7, 'PAY-02: Refunds for declined renewals, partial credits and card-network chargebacks'),
   iss(8, 'PAY-03: Payout schedule'),
   iss(9, 'PAY-04: Split payouts'),
+  iss(16, 'PAY-05: Payout receipts'),
+  iss(17, 'BOOK-05: Gift cards'),
   // #11 (BOOK-04) is closed: its slices are, so the factory closed it (src/sync.ts); the board keeps its Split card.
   iss(
     10,
@@ -201,6 +214,46 @@ const cards = {
       tokens,
     })),
   }),
+  // Gate A failed on it: the Builder got only the failing lines of the test run (ADR 0009).
+  16: card(16, 'Payout receipts', 'PAY-05', 'gate', {
+    cost: 1.2,
+    pr: 16,
+    gate: {
+      sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      state: 'fail',
+      at: NOW - 600e3,
+      end: NOW - 420e3,
+      planned: ['npm run typecheck', 'npm run lint', 'npm test -- --coverage'],
+      checks: [
+        { run: 'npm run typecheck', result: 'pass', code: 0, ms: 21_000, runs: 1 },
+        { run: 'npm run lint', result: 'flaky', code: 0, ms: 30_000, runs: 2 },
+        {
+          run: 'npm test -- --coverage',
+          result: 'fail',
+          code: 1,
+          ms: 128_000,
+          runs: 3,
+          lines: 2_412,
+          excerpt: [
+            '… 1,960 lines left out',
+            ' FAIL  src/receipts.test.ts > a receipt shows each partner’s share',
+            'AssertionError: expected 3333 to be 3334',
+            ' ❯ src/receipts.test.ts:41:23',
+            '… 431 lines left out',
+            'Test Files  1 failed | 58 passed (59)',
+            '     Tests  1 failed | 702 passed (703)',
+          ],
+        },
+      ],
+      skipped: ['npm run e2e:changed'],
+      log: 'log/gate-16-a1b2c3d4e5f6.log',
+      logLines: 2_440,
+      sent: 7,
+    },
+    gateRounds: 1,
+  }),
+  // Handed over: Gate B (the repo's CI) is still running on its latest commit, so it is not yours to merge yet.
+  17: card(17, 'Gift cards', 'BOOK-05', 'merge', { cost: 3.6, pr: 17 }),
   // The Planner split it into two smaller stories (#12, #13): done here, the work goes on in the slices.
   11: card(11, 'Wishlist and gifts', 'BOOK-04', 'split', {
     cost: 0.4,
@@ -609,6 +662,33 @@ const pr = {
     nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'check', conclusion: 'SUCCESS' }] } } } }],
   },
 };
+// PR #17's CI is still running (Gate B on the board).
+const prs = {
+  17: {
+    ...pr,
+    commits: {
+      nodes: [
+        {
+          commit: {
+            statusCheckRollup: {
+              contexts: {
+                nodes: [
+                  { name: 'check', conclusion: 'SUCCESS' },
+                  { name: 'e2e', status: 'IN_PROGRESS', conclusion: null },
+                ],
+              },
+            },
+          },
+        },
+      ],
+    },
+  },
+};
+// Gate A's whole log for #16: the board's "Full log" link opens it.
+fs.writeFileSync(
+  path.join(proj, '.factory/log/gate-16-a1b2c3d4e5f6.log'),
+  Array.from({ length: 2440 }, (_, i) => `  ✓ case ${i}`).join('\n'),
+);
 fs.writeFileSync(
   path.join(bin, 'gh'),
   `#!/usr/bin/env node
@@ -619,7 +699,8 @@ else if (a[0] === 'api' && a[1] === 'graphql') {
   const q = a.find((x) => x.startsWith('query=')) || '';
   const repository = { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: ${JSON.stringify(nodes)} } };
   for (const [, n] of q.matchAll(/\\bc(\\d+): issue\\(/g)) repository['c' + n] = { comments: { nodes: [] } };
-  for (const [, n] of q.matchAll(/\\bp(\\d+): pullRequest\\(/g)) repository['p' + n] = ${JSON.stringify(pr)};
+  const prs = ${JSON.stringify(prs)};
+  for (const [, n] of q.matchAll(/\\bp(\\d+): pullRequest\\(/g)) repository['p' + n] = prs[n] || ${JSON.stringify(pr)};
   out({ data: { rateLimit: { remaining: 5000, resetAt: '2099-01-01T00:00:00Z' }, repository } });
 } else out('');`,
   { mode: 0o755 },

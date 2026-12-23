@@ -31,6 +31,7 @@ async function runOne(c: Card, gate: Gate, files: string[]): Promise<GateRun> {
     at: Date.now(),
     checks: [],
     skipped: skipped.map((k) => k.run),
+    planned: todo.map((k) => k.run),
     log: path.relative(DATA, log),
   };
   c.gate = run;

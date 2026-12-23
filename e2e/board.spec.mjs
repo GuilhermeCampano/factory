@@ -228,6 +228,7 @@ test('every page passes an axe scan', async ({ page }) => {
       ['activity', '/#/activity'],
       ['your turn', '/#/turn'],
       ['shortcuts', '/#/keys'],
+      ['how it works', '/#/how'],
       ['evidence', '/evidence?n=1'],
     ];
     for (const [name, path] of pages) {
@@ -270,7 +271,7 @@ test('the header, the Menu and the keys reach every page', async ({ page }, info
     const menu = page.locator('#launcher');
     await expect(menu).toBeVisible();
     await expect(menu.locator('.tile.on')).toHaveAttribute('data-k', 'you'); // something waits, so the cursor starts there
-    await expect(menu.locator('.tile')).toHaveCount(12);
+    await expect(menu.locator('.tile')).toHaveCount(13);
     if (phone) return;
     await page.keyboard.press('ArrowRight');
     await expect(menu.locator('.tile.on')).toHaveAttribute('data-k', 'activity');
@@ -894,6 +895,43 @@ test('a card copies the command that takes an agent’s session over in Claude C
     await expect(page.locator('#toast')).toContainText('take over the Planner’s session');
     expect(await page.evaluate(() => globalThis.navigator.clipboard.readText())).toBe(takeOver[0].command);
     expect(takeOver[0].command).toMatch(/^cd \S+ && claude --resume \S+$/);
+    await expectNoAxeViolations(page);
+  } finally {
+    f.close();
+  }
+});
+
+test('with a gate, Gate A and Gate B are stations, a card shows the lines the Builder got, and How it works says why', async ({
+  page,
+}) => {
+  const failing = 'for i in $(seq 1 200); do echo "  ok $i"; done; echo "src/a.ts:3:1 error: wrong"; exit 1';
+  const f = await factory(
+    {
+      planner: [{ ...highImpactPlan, impact: 'low' }],
+      builder: [{ status: 'built', summary: 'Built it.', pr: 3 }, { hang: true }],
+      reviewer: [],
+      verifier: [],
+    },
+    { issues, config: { gate: { checks: [failing], retries: 0, maxRounds: 1 } } },
+  );
+  try {
+    await f.run();
+    await f.until((c) => c.gate?.state === 'fail');
+    await page.goto(f.url + '/#/');
+    const gateA = page.getByRole('region', { name: 'Gate A' });
+    await expect(gateA).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Gate B' })).toBeVisible();
+    await expect(gateA.getByText('Script', { exact: true })).toBeVisible();
+    await page.goto(f.url + '/#/card/1');
+    const box = page.locator('.gbox').first();
+    await expect(box).toContainText('Sent to the Builder');
+    await expect(box.locator('pre')).toContainText('src/a.ts:3:1 error: wrong');
+    await expect(box.locator('pre')).not.toContainText('ok 100');
+    await expect(box.getByRole('link', { name: /Full log/ })).toHaveAttribute('href', '/api/gate-log?n=1');
+    const log = await (await page.request.get(f.url + '/api/gate-log?n=1')).text();
+    expect(log).toContain('ok 100');
+    await page.goto(f.url + '/#/how');
+    await expect(page.getByRole('heading', { name: 'Why two gates' })).toBeVisible();
     await expectNoAxeViolations(page);
   } finally {
     f.close();
