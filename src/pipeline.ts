@@ -54,7 +54,7 @@ import { sliceCodes, splitQuestion } from './slicing.js';
 import { decidable } from './policy.js';
 import { record, type Who } from './activity.js';
 import { applies, checksOf, describe, forChange } from './checks.js';
-import { gateItems, gateOf, passLine, passedOn } from './gate.js';
+import { builderNote, gateItems, gateOf, notInGate, passLine, passedOn, verifierNote } from './gate.js';
 import { gateLogFor, runGate } from './gaterun.js';
 import { conflictItem, settledLine } from './conflicts.js';
 import { mergeBase } from './mergebase.js';
@@ -246,10 +246,15 @@ async function stackSetup(c: Card) {
 }
 
 /** The verify commands for an agent working on what the branch changes now: only those its paths call for. */
-async function checksForChange(c: Card): Promise<string> {
+async function checksForChange(c: Card, { forVerifier = false } = {}): Promise<string> {
   const files = await changedFiles(c);
   await scopedSetup(c, files);
-  return forChange(checksOf(cfg.verify), files);
+  if (!forVerifier) return `${forChange(checksOf(cfg.verify), files)}${builderNote(gateOf(cfg.gate))}`;
+  // The Verifier runs only what Gate A did not already pass on this head, and is told so (ADR 0009).
+  const head = await gateHead(c);
+  const gate = gateOf(cfg.gate);
+  const left = notInGate(checksOf(cfg.verify), gate, c.gate, head);
+  return `${left.length ? forChange(left, files) : 'none left: Gate A ran them all'}${verifierNote(gate, c.gate, head)}`;
 }
 
 /**
@@ -278,6 +283,20 @@ export function ownerFix(c: Card) {
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/**
+ * The head Gate A judges: HEAD, or the head the gate last ran on when every commit since only writes the factory's own
+ * records (the spec's Review log, deferred items), which no check reads differently.
+ */
+async function gateHead(c: Card): Promise<string> {
+  const head = (await sh('git', ['rev-parse', 'HEAD'], c.worktree).catch(() => '')).trim();
+  const ran = c.gate?.sha;
+  if (!ran || ran === head) return head;
+  const since = await sh('git', ['diff', '--name-only', `${ran}..HEAD`], c.worktree).catch(() => null);
+  if (since == null) return head;
+  const own = (f: string) => f === specPath(c) || f.startsWith('docs/deferred/');
+  return since.split('\n').filter(Boolean).every(own) ? ran : head;
+}
 
 /** Where a Builder round goes next: Gate A when factory.json has `gate`, else straight to Review (as before ADR 0009). */
 const afterBuild = (): Stage => (gateOf(cfg.gate) ? 'gate' : 'review');
@@ -981,7 +1000,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     }
     // Scoped setup the plan calls for (the code map names the paths), before the Builder needs it.
     await scopedSetup(c, codeMapPaths(c));
-    const verify = `${describe(checksOf(cfg.verify))}${rulesPrompt(cfg.persistentFacts ?? [])}`;
+    const verify = `${describe(checksOf(cfg.verify))}${builderNote(gateOf(cfg.gate))}${rulesPrompt(cfg.persistentFacts ?? [])}`;
     const r = c.answer
       ? await runAgent(c, 'builder', `${ctx(c)} Job: answer. The owner answered:\n\n${c.answer}`, {
           resume: c.sessions.builder,
@@ -1036,7 +1055,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     }
     // The gate was taken out of factory.json while the card waited: on to Review, as without one.
     if (!gate) return move(c, 'review');
-    const head = (await sh('git', ['rev-parse', 'HEAD'], c.worktree).catch(() => '')).trim();
+    const head = await gateHead(c);
     // A head that already passed never runs again (a restart, a review fix that changed nothing).
     if (passedOn(c.gate, head)) {
       c.gateRounds = 0;
@@ -1172,7 +1191,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (c.answer && c.stackFailed && /^\s*retry\b/i.test(c.answer)) c.answer = null;
     c.stackFailed = false;
     if (c.answer) return ownerFix(c);
-    const checks = await checksForChange(c);
+    const checks = await checksForChange(c, { forVerifier: true });
     const again = await reverifyScope(c);
     const asked = await verifierRun(
       c,

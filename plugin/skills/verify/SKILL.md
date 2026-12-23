@@ -43,7 +43,7 @@ Review log) goes in `openFindings` with the cases it touches; those cases cannot
 
 A row you cannot prove in this run because it needs something the run lacks (the CI container, a baseline refresh the hand-off does, a locale or device the dev stack cannot show, a layout measurement) is not a build failure: record it as `ci` when a CI check proves it, else `for-you` with what to check, and say so in the case. Send back to the Builder only what the Builder can fix: code, or a missing `unit` or `component` test.
 
-Run every verify command once. A failing command is a failing case of its own.
+Run every verify command once. A failing command is a failing case of its own. When the message says Gate A already passed on this head, don't run those commands again: record them as one `ci` line in `ran` and spend your turns on the browser and the wire.
 
 When a case rests on CI, read the head commit's checks and take only the newest run of each check. A run cancelled
 because a newer one started on the same commit (`concurrency`), or an older run that a re-run replaced, is history,

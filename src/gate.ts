@@ -199,3 +199,31 @@ export function straysOf(porcelain: string, ignore: string[] = []): string[] {
     .map((l) => l.slice(3).replace(/^"|"$/g, '').split(' -> ').at(-1) ?? '')
     .filter((f) => f && !ignore.some((p) => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`)));
 }
+
+/**
+ * What the Builder is told when Gate A owns the checks (ADR 0009): which checks the gate runs after it answers, and to
+ * run only the tests for the files it changes while it works, quietly. Every line a command prints is read again on
+ * each later turn, so a full suite run by the Builder costs tokens a script spends for free.
+ */
+export function builderNote(gate: Gate | null): string {
+  if (!gate) return '';
+  const list = gate.checks
+    .map((k) => `- ${k.run}${k.paths.length ? ` (when the change touches ${k.paths.join(', ')})` : ''}`)
+    .join('\n');
+  return `\n\nGate A runs these checks itself on your pushed head after you answer, and sends you only the lines that fail:\n${list}\nSo don't run them in full while you work. Run only the tests for the files you change (one test file, \`vitest related <files>\`, \`pytest <file>::<test>\`, one e2e spec), with quiet output (a dot or summary reporter, or \`2>&1 | tail -n 40\`): every line a command prints is read again on each of your later turns. Commit and push before you answer.`;
+}
+
+/** The verify commands the Verifier still runs: those Gate A did not already pass on this head. */
+export const notInGate = <T extends { run: string }>(
+  checks: T[],
+  gate: Gate | null,
+  run: GateRun | undefined,
+  head: string,
+) => (gate && passedOn(run, head) ? checks.filter((k) => !gate.checks.some((g) => g.run === k.run)) : checks);
+
+/** What the Verifier is told about the gate that passed on the head it checks: not to run those suites again. */
+export function verifierNote(gate: Gate | null, run: GateRun | undefined, head: string): string {
+  if (!gate || !run || !passedOn(run, head)) return '';
+  const ran = run.checks.map((k) => `\`${k.run}\`${k.result === 'flaky' ? ' (flaky: passed when run again)' : ''}`);
+  return `\n\nGate A already passed on ${head.slice(0, 7)}, run by the factory: ${ran.join(', ')}. Don't run those again. Record them as one \`ci\` line in \`ran\` and spend your turns on the proof only you can give: each case in the browser and on the wire.`;
+}
