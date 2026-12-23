@@ -4846,6 +4846,13 @@
       const mins = (ms) => `${Math.max(1, Math.round(ms / 60000))} min`;
       // On your desk: a stop to answer, or a PR to merge once CI passed on its latest commit (the server's `ready`).
       const onDesk = (c) => !!c.waiting || !!c.ready;
+      // The ticket a card waits for: its code and title when it is on the board, else the issue's number (and title).
+      const ticketOf = (c, n) => {
+        const k = board.cards.find((x) => x.number === n);
+        if (k) return `${k.code || `#${n}`} ${k.title}`;
+        const t = c.waitsForTitles?.[n];
+        return `#${n}${t ? ` ${t}` : ''}`;
+      };
       // Where a handed-over PR stands until it is yours to merge.
       const mergeNote = (c) =>
         c.ready
@@ -4884,7 +4891,7 @@
                     ? c.last || `${AGENT[c.agent].name} is on it`
                     : c.column === 'Inbox'
                       ? c.waitsFor?.length
-                        ? `Waits for ${c.waitsFor.map((d) => `#${d}`).join(', ')}`
+                        ? `Waits for ${c.waitsFor.map((d) => ticketOf(c, d)).join(', ')}`
                         : c.number ===
                             inboxOrder().find((x) => !board.cards.find((y) => y.number === x)?.waitsFor?.length)
                           ? 'Next up'
@@ -4945,7 +4952,7 @@
           return { pips: ks.length ? pips : null, text: `CI ${text}` };
         }
         if (c.heldBy?.length)
-          return { pips: null, text: `Waits for ${c.heldBy.map((n) => `#${n}`).join(', ')}: same files` };
+          return { pips: null, text: `Waits for ${c.heldBy.map((n) => ticketOf(c, n)).join(', ')} (same files)` };
         return null;
       }
       // ---------- Pipelines: the board as one row per card, its steps a line of shapes (ADR 0009) ----------
@@ -7614,7 +7621,7 @@
                       ),
                       h('strong', { style: 'font-size: 16px; line-height: 1.25' }, x.title),
                       x.waitsFor.length
-                        ? h('span', { class: 'sub' }, `Waits for ${x.waitsFor.map((w) => `#${w}`).join(', ')}`)
+                        ? h('span', { class: 'sub' }, `Waits for ${x.waitsFor.map((w) => ticketOf(x, w)).join(', ')}`)
                         : x.dependsOn.length
                           ? h('span', { class: 'sub' }, `After ${x.dependsOn.map((w) => `#${w}`).join(', ')}`)
                           : i === 0

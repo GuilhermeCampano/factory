@@ -124,6 +124,26 @@ export const busyBoard = {
   ],
 };
 
+// The same day with the gates on (ADR 0009): Gate A between Build and Review, Gate B before Merge.
+export const gatedBoard = {
+  ...busyBoard,
+  columns: ['Inbox', 'Plan', 'Build', 'Gate A', 'Review', 'Verify', 'Gate B', 'Merge', 'Done'],
+  cards: [
+    ...busyBoard.cards.filter((c) => c.code !== 'PAY-10'),
+    card({ number: 23, code: 'PAY-11', title: 'Payout receipts', column: 'Gate A', pr: 24, gate: { state: 'fail' } }),
+    card({
+      number: 19,
+      code: 'PAY-10',
+      title: 'Payout emails',
+      column: 'Gate B',
+      pr: 22,
+      ci: 'failing',
+      checks: [{ name: 'e2e', status: 'failure' }],
+    }),
+    card({ number: 24, code: 'PAY-12', title: 'Payout limits', column: 'Plan', heldBy: [3] }),
+  ],
+};
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { renderBoard } = await import('../../dist/tui.js');
   const width = Number(process.argv[2]) || 120;
