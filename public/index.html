@@ -611,19 +611,6 @@
         width: 120px;
         height: 8px;
       }
-      .zone {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 400px;
-        gap: 32px;
-        padding: 24px 32px 8px 16px;
-      }
-      .crew {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px 0;
-        align-content: start;
-        margin-top: 32px;
-      }
       .board {
         flex: 1;
         min-height: 0;
@@ -1896,7 +1883,7 @@
       }
       /* Epics on the board, and one epic's stories as a chain */
       /* An epic's own page, in place of the board: the brief in tabs on the left, where its stories are on the right */
-      body.paged :is(.zone, .board, .keys) {
+      body.paged :is(.board, .keys) {
         display: none;
       }
       .page {
@@ -2925,20 +2912,6 @@
       a.repo:hover {
         color: var(--ink);
       }
-      .zone {
-        display: block;
-        padding: 20px 32px 4px 16px;
-      }
-      .crew {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 12px 0;
-        margin-top: 0;
-      }
-      /* Before the first read the crew is empty: hold its height (one row of tiles, two on a tablet, none on a phone) so
-     the board below does not drop when the tiles arrive. */
-      .crew:empty {
-        min-height: 99px;
-      }
       .turnpill {
         flex: none;
         white-space: nowrap;
@@ -3278,12 +3251,6 @@
         .menu a:not([aria-current]) {
           padding: 0 12px;
         }
-        .crew {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-        .crew:empty {
-          min-height: 210px;
-        }
       }
       @media (max-width: 720px) {
         .top {
@@ -3392,9 +3359,6 @@
         .lfoot {
           display: none;
         }
-        .crew {
-          grid-template-columns: minmax(0, 1fr);
-        }
         #toast {
           bottom: 96px;
         }
@@ -3423,18 +3387,6 @@
         to {
           transform: translateX(100%);
         }
-      }
-      /* As tall as a crew tile (crewEl), so the board does not move when the real tiles replace these. */
-      .skplate {
-        box-sizing: border-box;
-        min-height: 99px;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 16px 24px;
-        margin-left: 16px;
-        border-radius: 20px;
-        background: var(--card);
       }
       .skcard {
         height: 84px;
@@ -3537,7 +3489,7 @@
         color: inherit;
         min-height: 36px;
       }
-      body.offline :is(.zone, .board, .page) {
+      body.offline :is(.board, .page) {
         opacity: 0.45;
         filter: saturate(0.6);
         pointer-events: none;
@@ -4033,21 +3985,6 @@
           order: 0;
         }
       }
-      @media (max-width: 900px) {
-        .zone {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 24px;
-        }
-        .zone > section:last-child {
-          order: -1;
-        }
-        .crew {
-          margin-top: 0;
-        }
-        .crew .mono {
-          display: none;
-        }
-      }
       @media (max-width: 720px) {
         body {
           height: auto;
@@ -4071,20 +4008,10 @@
         .repo {
           display: none;
         }
-        .zone {
-          padding: 16px 16px 8px 0;
-        }
-        .zone .cut {
-          white-space: normal;
-        }
         .seg .mins {
           display: none;
         }
         .top .bar {
-          display: none;
-        }
-        /* The crew is a desktop piece: a phone shows the rows alone. */
-        .zone {
           display: none;
         }
         .keys {
@@ -4709,10 +4636,6 @@
     </header>
     <div class="banner" id="offline" role="status" hidden></div>
 
-    <div class="zone">
-      <section aria-label="Crew" class="crew" id="crew"></section>
-    </div>
-
     <main aria-label="Board" class="board" id="boardmain">
       <div class="pipes" id="pipes"></div>
       <div id="boardnote" hidden></div>
@@ -5017,7 +4940,6 @@
                               : 'Merged'
                           : '';
       }
-      const pct = (p) => (p ? `${Math.round((100 * p.done) / p.total)}%` : '0%');
       // One nav row: a chevron and a link the cursor can sit on. The row under the cursor is drawn on (setCur moves it).
       const navRow = (id, href, plate, attrs = {}, link = {}) =>
         h(
@@ -5439,60 +5361,6 @@
         $(`nav-c${n}`)?.focus();
       }
 
-      function crewEl(a) {
-        const A = AGENT[a.name];
-        const job = board.cards.find((c) => c.number === a.card);
-        return navRow(
-          `a-${a.name}`,
-          `#/agent/${a.name}`,
-          h(
-            'span',
-            { class: 'slant plate', style: 'flex-direction: column; gap: 8px; padding: 12px 24px 16px' },
-            h(
-              'span',
-              { style: 'display: flex; align-items: center; gap: 12px' },
-              av(a.name),
-              h(
-                'span',
-                { class: 'grow' },
-                h(
-                  'span',
-                  { style: 'display: flex; align-items: baseline; gap: 12px' },
-                  h('strong', { style: 'font-size: 16px; line-height: 1.2' }, A.name),
-                  h('span', { class: 'grow' }),
-                  h('span', { class: 'mono sub cut', style: 'max-width: 60%' }, a.card != null ? a.doing : ''),
-                ),
-                h(
-                  'span',
-                  { class: 'sub cut', style: 'display: block; font-size: 14px' },
-                  a.card != null ? `${A.verb} #${a.card} ${a.title || ''}` : 'Free',
-                  a.queue ? ` · ${a.queue} in line` : '',
-                ),
-              ),
-            ),
-            // The progress row is always there, hidden while the agent has none, so a tile keeps its height when an
-            // agent starts or finishes and the board below never jumps (seen in `npm run sim`).
-            h(
-              'span',
-              {
-                style: `display: flex; align-items: center; gap: 12px${job?.progress ? '' : '; visibility: hidden'}`,
-                'aria-hidden': job?.progress ? undefined : 'true',
-              },
-              h(
-                'span',
-                { class: `bar grow ${A.k}` },
-                h('i', { style: `width: ${job?.progress ? pct(job.progress) : '0%'}` }),
-              ),
-              h(
-                'strong',
-                { class: 'num', style: 'font-size: 14px; min-width: 40px; text-align: right' },
-                job?.progress ? `${job.progress.done}/${job.progress.total}` : '0/0',
-              ),
-            ),
-          ),
-        );
-      }
-
       // Everything on Your turn: the cards that wait on you, and the failed deploys you haven't set aside (OPS-08).
       const turnCount = () => board.cards.filter(onDesk).length + (board.deployStops?.length || 0);
       // A card on Your turn: the same row as the board's (code, title, its whole pipeline), then what you do.
@@ -5647,20 +5515,8 @@
         if (!board.loaded) return board.githubWaitsUntil ? 'wait' : 'loading';
         return board.cards.length ? null : 'empty';
       }
-      // Loading: plates where the crew and cards will land, and the bottom bar says what is being read.
+      // Loading: plates where the cards will land, and the bottom bar says what is being read.
       function renderLoading() {
-        const plate = () =>
-          h(
-            'div',
-            { class: 'skplate' },
-            h('span', { class: 'sk', style: 'width: 32px; height: 32px; border-radius: 50%' }),
-            h(
-              'span',
-              { class: 'grow', style: 'display: grid; gap: 6px' },
-              h('span', { class: 'sk', style: 'width: 60%; height: 13px' }),
-              h('span', { class: 'sk', style: 'width: 35%; height: 11px' }),
-            ),
-          );
         const card = (w) =>
           h(
             'div',
@@ -5669,7 +5525,6 @@
             h('span', { class: 'sk', style: `width: ${w}%; height: 14px` }),
             h('span', { class: 'sk', style: 'width: 45%; height: 12px' }),
           );
-        paint($('crew'), Array.from({ length: 4 }, plate));
         $('pipes').hidden = false;
         $('boardnote').hidden = true;
         paint(
@@ -5738,7 +5593,6 @@
       // changed in it, so the row you hover or sit on stays the same element (no flicker, focus kept).
       function renderBoard() {
         const had = document.activeElement?.id;
-        paint($('crew'), board.crew.map(crewEl));
         $('epicscount').hidden = !board.epics?.length;
         $('epicscount').textContent = board.epics?.length || '';
         paintNav();
@@ -5813,13 +5667,6 @@
           return d
             ? `#${d.number} ${d.title}: ${d.stories.filter((x) => !x.split && (x.column === 'Done' || x.closed)).length} of ${d.stories.filter((x) => !x.split).length} stories merged. Open it to see them in order.`
             : '';
-        }
-        if (id.startsWith('a-')) {
-          const a = board.crew.find((x) => `a-${x.name}` === id),
-            A = AGENT[a.name];
-          return a.card != null
-            ? `The ${A.name} is on #${a.card} ${a.title || ''}. Open it to watch, message or pause it.`
-            : `The ${A.name} is free.`;
         }
         const c = board.cards.find((x) => x.number === Number(id.slice(1)));
         if (!c) return '';
@@ -5958,7 +5805,7 @@
           .filter(({ b }) => ahead(b));
         if (dy) c = c.filter(({ b }) => overlap(b) > 0);
         // ←→ never leave the crew for the rows or the other way, where the crew wraps onto two lines
-        const zone = (el) => el.closest('#crew, #pipes, #page, .side');
+        const zone = (el) => el.closest('#pipes, #page, .side');
         if (dx) c = c.filter(({ el }) => zone(el) === zone(from));
         if (!c.length) return null;
         const near = Math.min(...c.map(({ b }) => gap(b)));

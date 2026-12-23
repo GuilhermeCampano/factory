@@ -5,6 +5,10 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ## [Unreleased]
 
+### Removed
+
+- The board's row of agent tiles above the cards, and the terminal's `Crew:` line: each row already says which agent is on it. An agent's page (`#/agent/<name>`) and Settings → Crew stay.
+
 ## [1.0.0] - 2026-12-23
 
 The first stable release: the whole pipeline (plan, build, Gate A, review, verify, Gate B, merge, deploy) has run on real stories in Saolora and factory-playground since 11 December 2026.

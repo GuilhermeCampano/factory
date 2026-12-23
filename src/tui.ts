@@ -547,17 +547,6 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   }
   out.push(rule);
 
-  // The crew: who works on what.
-  if (b.crew?.length) {
-    const byNumber = new Map(b.cards.map((c) => [c.number, c]));
-    const crew = b.crew
-      .map((a) => {
-        const on1 = a.cards.map((n) => (byNumber.get(n) ? label(byNumber.get(n) as BoardCard) : `#${String(n)}`));
-        return on1.length ? `${a.name} ● ${on1.join(', ')}` : `${a.name} idle`;
-      })
-      .join(' · ');
-    out.push(paint(on, fit(`Crew: ${crew}`, W), 'dim'));
-  }
   const gated = steps.some((n) => GATES.has(n));
   out.push(
     paint(

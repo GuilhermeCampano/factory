@@ -170,10 +170,10 @@ test('a live update patches the board in place, and keeps a half-written message
   };
   try {
     await page.goto(f.url);
-    const rows = page.locator('#pipes .row, #crew .row');
+    const rows = page.locator('#pipes .row');
     await expect(page.locator('#nav-c2')).toBeVisible();
     const count = await rows.count();
-    expect(count).toBeGreaterThan(2);
+    expect(count).toBeGreaterThan(1);
     await page.locator('#nav-c2').hover();
     await rows.evaluateAll((els) => els.forEach((el) => (el.dataset.seen = 'before')));
     await update();

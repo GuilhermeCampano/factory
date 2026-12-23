@@ -86,11 +86,11 @@ test('with the gates on, the pipeline has Gate A and Gate B as squares, a failed
   assert.match(chain(gatedBoard, working, 3).marks[1], /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]$/);
 });
 
-test('who works on what: ● on the step an agent is at, the queued in Waiting, and the crew line', () => {
+test('who works on what: ● on the step an agent is at, the queued in Waiting, and no crew line', () => {
   const text = renderBoard(busyBoard, { width: 120, source: live, now: 0 }).join('\n');
   assert.match(text, /BOOK-02 +Checkout flow with saved addresses +✓P─●B─○R─○V─◇M +Tasks 2 of 5/);
   assert.match(text, /Waiting · 1\n PAY-09 +Payouts journey +✓P─✓B─✓R─○V─◇M +In line for the verifier/);
-  assert.match(text, /Crew: planner ● BOOK-03 · builder ● BOOK-02, PAY-05 · reviewer ● PAY-02 · verifier idle/);
+  assert.doesNotMatch(text, /Crew:/);
 });
 
 test('Done shows its newest three; the Inbox its next five in board order, and what each waits for', () => {
