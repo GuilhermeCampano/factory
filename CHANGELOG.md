@@ -5,6 +5,16 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ## [Unreleased]
 
+### Added
+
+- `factory board --watch` has a help screen (`h` or `?`): every key, what the marks mean and the steps' letters.
+- `m` in `factory board --watch` sends a message to the agent working on the selected card, as `factory say` does.
+- The terminal's board says when the watch is on with no release to read (`W Watch on · PostHog, AWS · starts after the next deploy from the board`). It showed nothing before, as if the watch were off. `/api/board` has `watch: { on, sources }`.
+
+### Changed
+
+- The line of keys under `factory board --watch` names only the keys that do something on the selected card: `a answer` when it waits for you, `r rerun failed checks` when Gate A stopped it, `p open PR` once it has one. The marks' legend moved to the help screen; `factory board`, printed once, keeps it. `r` no longer refreshes on other cards, since the view keeps itself live.
+
 ## [1.1.0] - 2026-12-23
 
 A tidier board, the release watch with charts, and no agent tiles.

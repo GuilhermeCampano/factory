@@ -17,7 +17,7 @@ import { resumeCommand } from './stops.js';
 import { inFlight, waitLine } from './concurrency.js';
 import { mergeReady } from './cifix.js';
 import { turnDeploys } from './deployer.js';
-import { turnWatch } from './watcher.js';
+import { turnWatch, watchConfig } from './watcher.js';
 import { releaseRows } from './watch.js';
 import { takeOvers } from './takeover.js';
 import { gateOf } from './gate.js';
@@ -148,6 +148,11 @@ export function closedAway(c: Card | undefined): boolean {
   return !!c?.closedAt && c.stage !== 'done' && c.stage !== 'split' && !c.pr;
 }
 
+const watchView = () => {
+  const c = watchConfig();
+  return { on: c.on && !Object.keys(c.errors).length, sources: c.sources.map((s) => s.name) };
+};
+
 export function boardView() {
   const cards = [
     ...inboxCards(),
@@ -180,6 +185,8 @@ export function boardView() {
     deployStops: [...turnWatch(), ...turnDeploys()],
     // OPS-04: the releases the watcher reads now or read in the past day, for the strip above the board.
     releases: releaseRows(state.watches ?? [], state.deploys ?? [], Date.now()),
+    // Whether the watch is on and what it reads, so a board with no release to watch can still say so.
+    watch: watchView(),
     // Triage: whether the Planner is rating the Inbox, how many cards still lack a priority, size or type, and its last table.
     triage: {
       running: triaging,
