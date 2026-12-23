@@ -1,9 +1,18 @@
 # Changelog
 
-What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.1.0`.
+What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.2.0`.
 Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change that breaks a `factory.json` or the board's API is a major version.
 
 ## [Unreleased]
+
+## [1.2.0] - 2026-12-23
+
+A smaller review panel: three reviewers on most cards instead of one per standards file.
+
+### Changed
+
+- One reviewer for the repo's standards and structure. Every `review.add` file that applies to the diff, and `structure.md`, now go to a single reviewer, `standards and structure` (`standards` when structure is off). On a day of Saolora runs, five reviewers read the same diff for this and found one or two nits each.
+- Edge cases run in the review panel only on a high-impact card, or when the Builder's own review did not run them (the spec's Review log says whether it did). A solo review still takes that angle. The Builder keeps its two reviewers: over eight Saolora cards they found 36 of the 39 problems that the two reviews had fixed.
 
 ## [1.1.0] - 2026-12-23
 

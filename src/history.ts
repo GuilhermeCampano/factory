@@ -9,7 +9,7 @@ import { evidenceDir } from './crew.js';
 import { passedLine, scoreOf } from './evidence.js';
 import { readFrontmatter, setFields } from './format.js';
 import { setPush } from './limits.js';
-import { appendRound, putSection, readSpecLog, renderRunResult, type Finding } from './speclog.js';
+import { appendRound, putSection, readSpecLog, renderRunResult, type Finding, type Round } from './speclog.js';
 import { resolveTakenIn, writeItem } from './deferred.js';
 import { emit, today } from './state.js';
 import type { Answer, Card, OpenRound, Stage } from './types.js';
@@ -96,6 +96,12 @@ export function reviewersOf(r: Answer): OpenRound['reviewers'] {
   const list = (r.reviewers || []).filter((x) => x.trim());
   return !list.length || (list.length === 1 && list[0] === 'solo') ? 'solo' : list;
 }
+
+/** The rounds the card's spec records so far, oldest first; none without a spec. */
+export const reviewLogOf = (c: Card): Round[] => {
+  const file = path.join(c.worktree, specPath(c));
+  return fs.existsSync(file) ? (readSpecLog(fs.readFileSync(file, 'utf8')).log.reviewLog ?? []) : [];
+};
 
 /** Starts a round whose blockers or questions go to the Builder; it is written when the fix ends. */
 export function openRound(c: Card, reviewers: OpenRound['reviewers'], findings: Finding[]): void {

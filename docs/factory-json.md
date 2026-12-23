@@ -366,7 +366,7 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `live.env` | list of string | `factory.json` | environment variable names the live stack gets on top of the agents' allowlist (an AWS profile, a provider key) |
 | `review` | object | `factory.json` | the Reviewer's lenses: shipped ones to turn off, and the repo's own to add |
 | `review.off` | list of "blind" \| "edge-cases" \| "verification-gap" \| "acceptance" \| "structure" | `factory.json` | shipped lenses to leave out (verification-gap is retired: acceptance checks the QA matrix's tests now, and turning it off does nothing) |
-| `review.add` | list of objects | `factory.json` | the repo's own lenses, each a reviewer that follows the file |
+| `review.add` | list of objects | `factory.json` | the repo's own standards: one reviewer follows every file that applies, together with structure |
 | `review.add[].name` | string | `factory.json` | the lens’s name, as findings and the review log show it (no commas) (required) |
 | `review.add[].file` | string | `factory.json` | a Markdown file in the repo the lens follows (required) |
 | `review.add[].paths` | list of string | `factory.json` | globs from the repo root: the lens runs only when the diff touches one (none: always) |

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   awsGuidanceApplies,
   awsPlanPrompt,
+  edgeCasesCovered,
   lensPrompt,
   lensesFor,
   settledIn,
@@ -22,9 +23,9 @@ const SKILL = path.join(HERE, '..', 'plugin', 'skills', 'review');
 
 test('every shipped lens has its reviewer file, and the skill names it', () => {
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  for (const l of lensesFor(undefined)) {
-    assert.ok(fs.existsSync(path.join(SKILL, 'reviewers', l.file)), `${l.file} exists`);
-    assert.ok(skill.includes(`\`${l.file}\``), `the skill names ${l.file}`);
+  for (const { file } of lensesFor(undefined).flatMap((l) => l.files)) {
+    assert.ok(fs.existsSync(path.join(SKILL, 'reviewers', file)), `${file} exists`);
+    assert.ok(skill.includes(`\`${file}\``), `the skill names ${file}`);
   }
   assert.match(skill, /## 6\. The walkthrough for the owner/);
   assert.match(skill, /<!-- factory:walkthrough -->/, 'one walkthrough per PR, found by its marker');
@@ -46,10 +47,10 @@ test('factory.json turns lenses off and adds the repo’s own', () => {
   const review = { off: ['structure', 'blind'], add: [{ name: 'i18n', file: 'docs/review/i18n.md' }] };
   assert.deepEqual(
     lensesFor(review).map((l) => l.name),
-    ['edge cases', 'acceptance', 'i18n'],
+    ['edge cases', 'acceptance', 'standards'],
   );
   const p = lensPrompt(review);
-  assert.match(p, /- i18n: `docs\/review\/i18n\.md` \(from the repo root\), always/);
+  assert.match(p, /- standards: `docs\/review\/i18n\.md` \(from the repo root\), i18n, always/);
   assert.match(p, /- edge cases: `reviewers\/edge-cases\.md`/);
   assert.match(p, /Turned off: structure, blind\./);
   assert.deepEqual(unknownLenses({ off: ['blind', 'vibes'] }), ['vibes']);
@@ -161,7 +162,7 @@ test('the lens and the prompts treat AWS text as data and never touch an account
   assert.match(read('plugin/skills/plan/SKILL.md'), /AWS guidance consulted:/);
 });
 
-test('#236 a repo lens with paths runs only when the diff touches them', () => {
+test('#236 a repo standards file with paths counts only when the diff touches them', () => {
   const review = {
     add: [
       { name: 'web standards', file: 'docs/standards/web.md', paths: ['apps/web/src/**'] },
@@ -171,15 +172,16 @@ test('#236 a repo lens with paths runs only when the diff touches them', () => {
   };
   const names = (files) =>
     lensesFor(review, false, files)
-      .filter((l) => l.repo)
-      .map((l) => l.name);
-  assert.deepEqual(names(['apps/web/src/pages/Study.tsx']), ['web standards', 'i18n']);
-  assert.deepEqual(names(['apps/api/src/main.py', 'README.md']), ['api standards', 'i18n']);
-  assert.deepEqual(names(undefined), ['web standards', 'api standards', 'i18n'], 'no files: the whole list');
+      .flatMap((l) => l.files)
+      .filter((f) => f.repo)
+      .map((f) => path.basename(f.file, '.md'));
+  assert.deepEqual(names(['apps/web/src/pages/Study.tsx']), ['web', 'i18n']);
+  assert.deepEqual(names(['apps/api/src/main.py', 'README.md']), ['api', 'i18n']);
+  assert.deepEqual(names(undefined), ['web', 'api', 'i18n'], 'no files: the whole list');
   const p = lensPrompt(review, false, ['apps/web/src/pages/Study.tsx']);
   assert.match(
     p,
-    /- web standards: `docs\/standards\/web\.md` \(from the repo root\), because the diff touches apps\/web\/src\/\*\*/,
+    / {2}- `docs\/standards\/web\.md` \(from the repo root\), web standards, because the diff touches apps\/web\/src\/\*\*/,
   );
   assert.doesNotMatch(p, /api standards/);
 });
@@ -259,7 +261,7 @@ test('#236 the reviewer is told the repo standards and only the repo lenses the 
   await f.run();
   await f.until('merge');
   const [review] = f.sessions().filter((s) => s.agent === 'reviewer');
-  assert.match(review.prompt, /- spec standards: `docs\/review\/spec\.md`/);
+  assert.match(review.prompt, / {2}- `docs\/review\/spec\.md` \(from the repo root\), spec standards/);
   assert.doesNotMatch(review.prompt, /api standards/);
   assert.match(review.prompt, /The repo's standards, for every lens[^\n]*`STANDARDS\.md`, `docs\/review\/spec\.md`\./);
 });
@@ -275,3 +277,82 @@ test('#236 the panel no longer runs verification gap; turning it off still valid
   assert.doesNotMatch(read('blind.md'), /at least N/);
   assert.doesNotMatch(read('structure.md'), /Duplication|Leftovers/);
 });
+
+const SAOLORA = {
+  add: [
+    { name: 'web standards', file: 'docs/standards/web.md', paths: ['apps/web/src/**'] },
+    { name: 'e2e standards', file: 'docs/standards/e2e.md', paths: ['apps/web/e2e/**'] },
+    { name: 'structure standards', file: 'docs/standards/structure.md', paths: ['apps/web/src/**'] },
+    { name: 'ui component standards', file: 'docs/standards/ui-components.md', paths: ['apps/web/src/**/*.tsx'] },
+  ],
+};
+const UI_DIFF = ['apps/web/src/a/B.tsx', 'apps/web/e2e/b.spec.ts'];
+const names = (lenses) => lenses.map((l) => l.name);
+
+test('the repo’s standards and structure are one reviewer', () => {
+  const lenses = lensesFor(SAOLORA, false, UI_DIFF);
+  assert.deepEqual(names(lenses), ['blind', 'edge cases', 'acceptance', 'standards and structure']);
+  assert.deepEqual(
+    lenses.at(-1).files.map((f) => f.file),
+    [...SAOLORA.add.map((a) => a.file), 'structure.md'],
+    'it follows every file that applies, then structure',
+  );
+  assert.deepEqual(names(lensesFor(SAOLORA, false, ['infra/main.tf'])).at(-1), 'structure', 'none applies');
+  assert.equal(lensesFor({ ...SAOLORA, off: ['structure'] }, false, UI_DIFF).at(-1).name, 'standards');
+  assert.match(lensPrompt(SAOLORA, false, UI_DIFF), /- standards and structure: one reviewer that follows all/);
+});
+
+test('edge cases leave the panel only when the Builder ran them and the impact is known and not high', () => {
+  const round = (reviewers) => [{ round: 1, date: '2026-12-23', reviewers, findings: [], fixed: 'nothing' }];
+  const ran = round(['builder: edge cases', 'builder: verification gaps']);
+  assert.equal(edgeCasesCovered('medium', ran), true);
+  assert.equal(edgeCasesCovered('low', round(['builder: solo'])), true);
+  assert.equal(edgeCasesCovered('high', ran), false, 'high impact: traced twice');
+  assert.equal(edgeCasesCovered(undefined, ran), false, 'impact not set');
+  assert.equal(edgeCasesCovered('medium', []), false, 'no Builder round in the log');
+  assert.equal(edgeCasesCovered('medium', round(['builder: verification gaps'])), false);
+  assert.equal(edgeCasesCovered('medium', round(['edge cases'])), false, 'a panel round is not the Builder’s');
+  assert.equal(edgeCasesCovered('medium', round('solo')), false);
+
+  assert.deepEqual(names(lensesFor(SAOLORA, false, UI_DIFF, true)), ['blind', 'acceptance', 'standards and structure']);
+  const p = lensPrompt(undefined, false, undefined, true);
+  assert.doesNotMatch(p, /reviewers\/edge-cases\.md/);
+  assert.match(p, /Left out of the panel: edge cases, which the Builder ran before the PR\. A solo review still takes/);
+  assert.doesNotMatch(lensPrompt({ off: ['edge-cases'] }, false, undefined, true), /Left out of the panel/);
+});
+
+for (const [impact, traced] of [
+  ['medium', false],
+  ['high', true],
+])
+  test(`a ${impact}-impact card ${traced ? 'keeps' : 'drops'} edge cases in the panel after the Builder ran them`, async (t) => {
+    const f = await factory({
+      planner: [{ ...plan, impact }],
+      builder: [
+        {
+          status: 'built',
+          summary: 'Built.',
+          pr: 7,
+          reviewers: ['builder: edge cases', 'builder: verification gaps'],
+          findings: [],
+        },
+      ],
+      reviewer: [{ status: 'clean', summary: 'No blockers.' }],
+      verifier: [pass],
+    });
+    t.after(f.close);
+    await f.run();
+    if (impact === 'high') {
+      await f.stopped('approve the plan');
+      await f.answer('approve');
+    }
+    await f.until('merge');
+    const [review] = f.sessions().filter((s) => s.agent === 'reviewer');
+    assert.equal(/Left out of the panel: edge cases/.test(review.prompt), !traced);
+    const wt = JSON.parse(fs.readFileSync(f.stateFile, 'utf8')).cards['1'].worktree;
+    const spec = fs.readFileSync(path.join(wt, 'docs/specs', fs.readdirSync(path.join(wt, 'docs/specs'))[0]), 'utf8');
+    assert.match(
+      spec,
+      /### Round 1 · .*\nReviewers: builder: edge cases, builder: verification gaps\nFindings:\n- none/,
+    );
+  });
