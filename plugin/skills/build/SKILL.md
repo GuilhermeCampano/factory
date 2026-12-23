@@ -39,7 +39,7 @@ Read the whole spec: why, boundaries, acceptance criteria, code map, tasks, QA m
 ## 3. Test only what you changed
 
 - While building, run only the tests for the files you changed, plus the typecheck. Most runners have a way to do this, for example `vitest related --run <files>`, `jest --findRelatedTests <files>` or `pytest <paths>`.
-- Run the spec's verification commands and the project's verify commands once, at the end.
+- Run the spec's verification commands and the project's verify commands once, at the end. When the message says Gate A runs the checks, don't: the factory runs them on your pushed head after you answer and sends you only what fails. While you work, run only the tests for the files you change, with quiet output.
 - Don't rerun a suite that already passed on the same code.
 - Run only the e2e specs you added or changed, through the project's verify command for them (one scoped to the e2e paths, for example `scripts/e2e-changed.sh`), and fix what fails before you hand off. A spec nobody ran is a guess, and CI is a slow place to find out. If the project has no such command, say so in the PR description.
 - Never run the whole e2e suite or coverage, and never start the dev server or open the app in a browser yourself. The Verifier and CI do that.

@@ -41,6 +41,14 @@ test('a gate that passes costs no session: Build, Gate A, Review, with one line 
   assert.equal(card.gate.sent, 0);
   assert.equal(c.fixRounds, 0);
   assert.ok((await activity(f)).some((x) => /^Gate A passed on \w{7}: 1 check in \d+ s, no tokens spent\.$/.test(x)));
+  const [b, , v] = [...f.sessions()].slice(1);
+  assert.match(b.prompt, /Gate A runs these checks itself on your pushed head/);
+  assert.match(v.prompt, /Gate A already passed on \w{7}, run by the factory/);
+  assert.match(
+    v.prompt,
+    /Verify commands:\nnpm test\n/,
+    "factory.json's verify command is not in the gate, so it still runs",
+  );
 });
 
 test('a failing gate sends the Builder only the failing lines and the log path, then runs again', async (t) => {

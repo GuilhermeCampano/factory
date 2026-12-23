@@ -129,3 +129,33 @@ test('strays: what git status lists, minus the factory folder', () => {
     ['src/a.ts', 'tmp.txt', 'new.ts', 'with space.txt'],
   );
 });
+
+test('with a gate, the Builder is told which checks it runs and to test only what it changes; without, nothing', async () => {
+  const { builderNote, verifierNote, notInGate } = await import('../dist/gate.js');
+  assert.equal(builderNote(null), '');
+  const g = gateOf({ checks: ['npm run lint', { run: 'npm test', paths: ['web/**'] }] });
+  const note = builderNote(g);
+  assert.match(note, /Gate A runs these checks itself on your pushed head/);
+  assert.match(note, /- npm test \(when the change touches web\/\*\*\)/);
+  assert.match(note, /Run only the tests for the files you change/);
+  // The Verifier: only what the gate did not pass on this very head.
+  const passed = run({
+    state: 'pass',
+    sha: 'h1',
+    checks: [{ run: 'npm run lint', result: 'flaky', code: 0, ms: 1, runs: 2 }],
+  });
+  const verify = [
+    { run: 'npm run lint', paths: [] },
+    { run: 'npm run e2e', paths: [] },
+  ];
+  assert.deepEqual(
+    notInGate(verify, g, passed, 'h1').map((k) => k.run),
+    ['npm run e2e'],
+  );
+  assert.equal(notInGate(verify, g, passed, 'h2').length, 2, 'a newer head: the gate has not passed it');
+  assert.match(
+    verifierNote(g, passed, 'h1'),
+    /Gate A already passed on h1, run by the factory: `npm run lint` \(flaky: passed when run again\)\. Don't run those again\./,
+  );
+  assert.equal(verifierNote(g, passed, 'h2'), '');
+});
