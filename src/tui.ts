@@ -62,6 +62,32 @@ export interface Board {
   cards: BoardCard[];
   /** The epics and their stories (src/views.ts): the Inbox groups its cards by epic, each with its progress. */
   epics?: BoardEpic[];
+  /** OPS-04: the releases the watcher reads now or read in the past day (src/watch.ts releaseRows). */
+  releases?: BoardRelease[];
+}
+export interface BoardRelease {
+  deployId: string;
+  targetName: string;
+  env: string;
+  sha: string;
+  release: number | null;
+  rollback: boolean;
+  at: number;
+  ships: { code: string; title: string }[];
+  windows: { hours: number; status: string; result?: string; to: number }[];
+  state: 'problem' | 'reading' | 'watching' | 'calm' | 'replaced';
+  partial: boolean;
+  reason: string;
+  summary: string;
+  checks: {
+    source: string;
+    name: string;
+    before: number | null;
+    after: number | null;
+    unit?: string;
+    status: string;
+  }[];
+  next: { hours: number; to: number } | null;
 }
 export interface BoardEpic {
   number: number;
@@ -355,6 +381,8 @@ export interface RenderOpts {
   flash?: ReadonlySet<number>;
   source: Source;
   now?: number;
+  /** The release watch opened (w): a row per release under its line. */
+  watchOpen?: boolean;
 }
 
 /** A gate failed and stopped for you: "rerun" runs only its failed checks again, on the same head, with no Builder. */
@@ -422,6 +450,99 @@ export function expand(b: Board, c: BoardCard, W: number, on: boolean): string[]
  * The board as lines of at most `width` columns: a header, then one row per card grouped by what it needs (Your turn,
  * Working, Waiting, Inbox, Done), each with its code, title, pipeline and what it says, and the crew.
  */
+// ---------- OPS-04: the release watch, one line under the header; w opens a row per release ----------
+const relName = (r: BoardRelease) =>
+  `${r.targetName}${r.env === 'production' ? '' : ` ${r.env}`}${r.release ? ` r${String(r.release)}` : ''}`;
+const wHrs = (x: number) => (x < 1 ? `${String(Math.round(x * 60))} min` : `${String(x)} h`);
+const wNum = (v: number | null, unit?: string) => (v == null ? '–' : `${String(v)}${unit ?? ''}`);
+/** What a release reads as in a few words: the number that went wrong, or when it reads next. */
+export function relSays(r: BoardRelease, short = false): string {
+  if (r.state === 'problem') {
+    const k = r.checks.find((x) => x.status === 'problem');
+    return k ? `${k.name} ${wNum(k.before, k.unit)} → ${wNum(k.after, k.unit)}` : 'a problem';
+  }
+  if (r.state === 'reading') return 'reading now';
+  if (r.state === 'watching' && r.next)
+    return `${short ? '' : r.partial ? 'partly read so far · ' : 'calm so far · '}${wHrs(r.next.hours)} at ${hhmm(r.next.to)}`;
+  if (r.state === 'calm') return r.partial ? 'partly read' : 'calm';
+  return r.reason || 'replaced';
+}
+const WIN_MARK = (w: BoardRelease['windows'][number]): [string, Style[]] =>
+  w.status === 'done'
+    ? w.result === 'problem'
+      ? ['!', ['red', 'bold']]
+      : w.result === 'partial'
+        ? ['◐', ['yellow']]
+        : ['✓', ['green']]
+    : w.status === 'running'
+      ? ['●', ['cyan']]
+      : w.status === 'skipped'
+        ? ['·', ['dim']]
+        : ['○', []];
+
+/** The watch line, and with `open` a row per release: its windows, what it reads as, and a problem's numbers. */
+export function watchLines(rs: BoardRelease[], W: number, on: boolean, open: boolean): string[] {
+  if (!rs.length) return [];
+  const live = rs.filter((r) => r.state !== 'replaced');
+  const watching = live.filter((r) => r.windows.some((w) => w.status === 'waiting' || w.status === 'running')).length;
+  const needs = rs.filter((r) => r.state === 'problem').length;
+  const n = watching || live.length || rs.length;
+  const lead = `${watching ? 'Watching' : 'Watched today:'} ${String(n)} ${n === 1 ? 'release' : 'releases'}`;
+  const pills = live.map((r) => `${relName(r)} · ${relSays(r, true)}`).join('   ');
+  const head =
+    paint(on, `W ${lead}`, 'bold') +
+    (needs ? paint(on, ` · ${String(needs)} needs you`, 'red', 'bold') : '') +
+    paint(
+      on,
+      fit(`   ${open ? '' : pills}`, Math.max(0, W - chars(`W ${lead}`).length - (needs ? 14 : 0) - 6)),
+      'dim',
+    ) +
+    paint(on, open ? ' w ▴' : ' w ▾', 'dim');
+  const out = [head];
+  if (!open) return out;
+  const nameW = Math.min(24, Math.max(...rs.map((r) => chars(relName(r)).length)) + 1);
+  for (const r of rs) {
+    const gone = r.state === 'replaced';
+    const dim: Style[] = gone ? ['dim'] : [];
+    const marks = r.windows
+      .map((w, i) => {
+        const [m, st] = WIN_MARK(w);
+        return (
+          (i ? paint(on, '─', 'dim') : '') +
+          paint(on, `${m}${wHrs(w.hours).replace(' ', '')}`, ...(gone ? [] : st), ...dim)
+        );
+      })
+      .join('');
+    const markW = r.windows.reduce((t, w, i) => t + (i ? 1 : 0) + 1 + wHrs(w.hours).replace(' ', '').length, 0);
+    const says = relSays(r);
+    const left = `  ${fit(relName(r), nameW)}${short7(r.sha)}  `;
+    const sayW = Math.max(10, W - chars(left).length - markW - 2);
+    out.push(
+      paint(on, left, ...dim, ...(r.state === 'problem' ? (['bold'] as Style[]) : [])) +
+        marks +
+        '  ' +
+        paint(on, fit(says, sayW), ...(r.state === 'problem' ? (['red'] as Style[]) : dim)),
+    );
+    const ships = r.ships.map((x) => `${x.code ? `${x.code} ` : ''}${x.title}`).join(', ');
+    const sub = `${ships || (r.rollback ? 'a rollback' : '')}${ships || r.rollback ? ' · ' : ''}out ${dayTime(r.at)}`;
+    out.push(paint(on, fit(`    ${sub}`, W), 'dim'));
+    if (r.state !== 'problem') continue;
+    if (r.summary) out.push(paint(on, fit(`    Watcher: ${r.summary}`, W), 'yellow'));
+    for (const k of r.checks.filter((x) => x.status === 'problem'))
+      out.push(
+        paint(on, fit(`    ${k.source} · ${k.name}: ${wNum(k.before, k.unit)} → ${wNum(k.after, k.unit)}`, W), 'red'),
+      );
+    out.push(paint(on, fit('    Roll back or keep it on the Deploy page.', W), 'dim'));
+  }
+  return out;
+}
+const short7 = (sha: string) => sha.slice(0, 7);
+/** A time today as 14:05, an earlier one as its day too (21 Dec 14:05). */
+const dayTime = (t: number) =>
+  new Date(t).toDateString() === new Date().toDateString()
+    ? hhmm(t)
+    : `${new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${hhmm(t)}`;
+
 export function renderBoard(b: Board, o: RenderOpts): string[] {
   const W = Math.max(60, o.width);
   const on = !!o.color;
@@ -442,6 +563,8 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     );
   if (b.loadError) out.push(paint(on, fit(`GitHub could not be read: ${b.loadError}`, W), 'red'));
   out.push(rule);
+  const watch = watchLines(b.releases ?? [], W, on, !!o.watchOpen);
+  if (watch.length) out.push(...watch, rule);
 
   // Each row: code, title (cut with …), the pipeline, what it says. The pipeline lines up in one column.
   const steps = stepsOf(b);
@@ -821,7 +944,7 @@ export async function statusLineCli(stdin: string): Promise<string> {
 
 // ---------- the live view ----------
 const KEYS =
-  '↑↓ select · Enter open the row · c card · a answer · r rerun failed / refresh · o issue · p PR · w web · q quit';
+  '↑↓ select · Enter open the row · c card · a answer · r rerun failed / refresh · o issue · p PR · w watch · b web · q quit';
 const CARD_KEYS = 'Esc back · ↑↓ next card · a answer · o issue · p PR · r refresh · q quit';
 
 function openUrl(url: string) {
@@ -837,6 +960,7 @@ async function watch(dir: string, port: number, color: boolean) {
   let cur: { board: Board; source: Source } | null = null;
   let selected: number | null = null;
   let expanded: number | null = null; // the row opened in place
+  let watchOpen = false; // the release watch opened (w)
   let frame = 0; // the spinner on a running step
   const seenAt = new Map<number, string>(); // each card's station at the last read
   const flashUntil = new Map<number, number>(); // rows whose station just changed, lit until then
@@ -862,6 +986,7 @@ async function watch(dir: string, port: number, color: boolean) {
             frame,
             flash: new Set([...flashUntil].filter(([, t]) => t > Date.now()).map(([n]) => n)),
             source: cur.source,
+            watchOpen,
           })
         : [
             `Waiting for the board on port ${String(port)}…`,
@@ -1037,7 +1162,8 @@ async function watch(dir: string, port: number, color: boolean) {
     else if (k === 'p') {
       if (c?.pr && cur) openUrl(`https://github.com/${cur.board.repo}/pull/${String(c.pr)}`);
       else note = 'This card has no PR yet.';
-    } else if (k === 'w') openUrl(`http://localhost:${String(port)}`);
+    } else if (k === 'b') openUrl(`http://localhost:${String(port)}`);
+    else if (k === 'w' && !opened) watchOpen = !watchOpen;
     else if (k === 'a') return void answer();
     else if (k === 'r' && c && canRerun(c) && cur?.source.live) return void rerun(c);
     else if (k === 'r') return void refresh();

@@ -1,7 +1,7 @@
 // The pure half of the release watcher (OPS-04, src/watcher.ts runs it): which releases are watched and when, what a
 // source answers, how a number is judged against the same window before the release, and what each card is told.
 // Watch only reads: it never rolls back, deploys or changes code.
-import { short } from './deploy.js';
+import { short, type Deploy } from './deploy.js';
 import { checkOptions, type Options } from './sources.js';
 
 export interface WatchConfig {
@@ -346,4 +346,104 @@ export function watchPrompt(
       1,
     )}\n\`\`\``,
   ].join('\n\n');
+}
+
+/** One release on the board's watch strip: a good deploy and its windows, with what they read so far. */
+export interface ReleaseRow {
+  deployId: string;
+  target: string;
+  targetName: string;
+  env: string;
+  sha: string;
+  release: number | null;
+  rollback: boolean;
+  at: number;
+  ships: { code: string; title: string; n: number | null }[];
+  windows: { hours: number; status: Watch['status']; result?: Watch['result']; to: number }[];
+  /** problem: a window found one; reading: a window is being read; watching: a window is still to come; calm: every
+   * window read clean; replaced: a newer release or a rollback skipped its windows. */
+  state: 'problem' | 'reading' | 'watching' | 'calm' | 'replaced';
+  partial: boolean;
+  reason: string;
+  summary: string;
+  /** The newest window read: each source's numbers, for the row opened. */
+  checks: {
+    source: string;
+    name: string;
+    before: number | null;
+    after: number | null;
+    unit?: string;
+    status: Verdict;
+  }[];
+  links: Link[];
+  /** The next window: when it reads. */
+  next: { hours: number; to: number } | null;
+}
+
+/** A release leaves the strip a day after its last window was read or skipped; a release still watched stays. */
+const STRIP_KEEP = 24 * 3600e3;
+
+/**
+ * The releases the board's watch strip shows: every release still watched, and those whose last window ended in the
+ * past day. A problem first, then newest first; six at most.
+ */
+export function releaseRows(watches: Watch[], deploys: Deploy[], now: number): ReleaseRow[] {
+  const by = new Map<string, Watch[]>();
+  for (const w of watches) by.set(w.deployId, [...(by.get(w.deployId) ?? []), w]);
+  const rows: ReleaseRow[] = [];
+  for (const [deployId, list] of by) {
+    const ws = [...list].sort((a, b) => a.hours - b.hours);
+    const first = ws[0];
+    if (!first) continue;
+    const d = deploys.find((x) => x.id === deployId);
+    const open = ws.some((w) => w.status === 'waiting' || w.status === 'running');
+    const last = Math.max(...ws.map((w) => (w.status === 'done' ? (w.at ?? w.to) : w.to)));
+    if (!open && now - Math.min(last, now) > STRIP_KEEP) continue;
+    const done = ws.filter((w) => w.status === 'done');
+    const newest = done.at(-1);
+    const bad = done.find((w) => w.result === 'problem');
+    const skipped = ws.find((w) => w.status === 'skipped');
+    const state: ReleaseRow['state'] =
+      skipped && !open
+        ? 'replaced'
+        : bad
+          ? 'problem'
+          : ws.some((w) => w.status === 'running')
+            ? 'reading'
+            : open
+              ? 'watching'
+              : 'calm';
+    const next = ws.find((w) => w.status === 'waiting');
+    rows.push({
+      deployId,
+      target: first.target,
+      targetName: first.targetName,
+      env: first.env,
+      sha: first.sha,
+      release: d?.release ?? null,
+      rollback: !!d?.rollbackOf,
+      at: first.from,
+      ships: (d?.ships ?? []).map((s) => ({ code: s.code, title: s.title, n: s.n })),
+      windows: ws.map((w) => ({ hours: w.hours, status: w.status, result: w.result, to: w.to })),
+      state,
+      partial: done.some((w) => w.result === 'partial'),
+      reason: skipped?.reason ?? '',
+      summary: bad?.summary ?? '',
+      checks:
+        (bad ?? newest)?.sources.flatMap((s) =>
+          s.checks.map((c) => ({
+            source: s.name,
+            name: c.name,
+            before: c.before,
+            after: c.after,
+            ...(c.unit ? { unit: c.unit } : {}),
+            status: c.status,
+          })),
+        ) ?? [],
+      links: (bad ?? newest)?.sources.flatMap((s) => s.links) ?? [],
+      next: next ? { hours: next.hours, to: next.to } : null,
+    });
+  }
+  const rank = (r: ReleaseRow) => (r.state === 'problem' ? 0 : r.state === 'replaced' ? 2 : 1);
+  return rows.sort((a, b) => rank(a) - rank(b) || b.at - a.at).slice(0, 6);
 }

@@ -20,6 +20,7 @@ import {
   renderBoard,
   renderCard,
   statusLine,
+  watchLines,
   wrap,
 } from '../dist/tui.js';
 import { busyBoard, gatedBoard } from './fakes/busy-board.mjs';
@@ -347,4 +348,56 @@ test('an Inbox with no epics is one list, its next five, as before', () => {
   const text = renderBoard(b, { width: 120, source: live, now: 0 }).join('\n');
   assert.doesNotMatch(text, /No epic|merged/);
   assert.match(text, /and 3 more/);
+});
+
+test('the release watch: one line with a pill per release; w opens a row per release, a problem with its numbers', () => {
+  const rel = (extra) => ({
+    deployId: 'd',
+    targetName: 'API',
+    env: 'production',
+    sha: 'abcdef1234',
+    release: 3,
+    rollback: false,
+    at: Date.now(),
+    ships: [{ code: 'PAY-01', title: 'Card charge' }],
+    windows: [
+      { hours: 1, status: 'done', result: 'ok', to: 0 },
+      { hours: 24, status: 'done', result: 'problem', to: 0 },
+      { hours: 72, status: 'waiting', to: 0 },
+    ],
+    state: 'problem',
+    partial: false,
+    reason: '',
+    summary: 'Errors rose on POST /v1/charges.',
+    checks: [
+      { source: 'AWS', name: 'Lambda errors', before: 3, after: 41, status: 'problem' },
+      { source: 'AWS', name: 'p95', before: 410, after: 430, unit: ' ms', status: 'ok' },
+    ],
+    next: { hours: 72, to: 0 },
+    ...extra,
+  });
+  const rs = [
+    rel(),
+    rel({
+      deployId: 'w',
+      targetName: 'Web',
+      release: 13,
+      state: 'replaced',
+      reason: 'A newer release replaced it.',
+      windows: [{ hours: 1, status: 'skipped', to: 0 }],
+      checks: [],
+      next: null,
+    }),
+  ];
+  const shut = watchLines(rs, 120, false, false).join('\n');
+  assert.match(shut, /^W Watching 1 release · 1 needs you +API r3 · Lambda errors 3 → 41 +w ▾$/);
+  assert.doesNotMatch(shut, /Web r13/); // a replaced release has no pill
+  const open = watchLines(rs, 120, false, true).join('\n');
+  assert.match(open, /API r3 +abcdef1 +✓1h─!24h─○72h +Lambda errors 3 → 41/);
+  assert.match(open, /PAY-01 Card charge · out \d\d:\d\d/);
+  assert.match(open, /Watcher: Errors rose on POST \/v1\/charges\./);
+  assert.match(open, /AWS · Lambda errors: 3 → 41/);
+  assert.doesNotMatch(open, /p95/); // only the numbers that went wrong
+  assert.match(open, /Web r13 +abcdef1 +·1h +A newer release replaced it\./);
+  assert.deepEqual(watchLines([], 120, false, true), []);
 });
