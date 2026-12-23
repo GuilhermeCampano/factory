@@ -10,34 +10,57 @@ Three ways to see the board without opening its page. All three read the running
 Prints the board once and exits, sized to the terminal (`--width <n>` to choose, `--no-color` or `NO_COLOR` for plain text):
 
 - the header: the repo, Auto, today's spend against the budget, cards in flight, and **live** with the time;
-- **Needs you**: every stop (approve a plan, questions, a split), a card stopped on an error or paused, a merge that is
-  ready, and a failed deploy, the same rules as `/factory:status`. A red check or a conflict the crew is fixing is not
-  yours, so it shows on the card only;
-- the six stations, Plan to Done, side by side. Each card shows its code, its title on up to two lines, its PR, a red
-  check, and its tasks done. `!` marks a card that needs you, `✗` an error, `‖` a pause, `●B` an agent at work on it
-  (Planner, Builder, Reviewer, Verifier) and `○V` one queued for it. An empty station shrinks to its name; Done keeps its
-  newest three;
-- the next three in the Inbox, with what each waits for, and the crew: who works on what.
+- one row per card, grouped by what it needs, as on the page: **Your turn** (a stop, a card stopped on an error or
+  paused, a merge that is ready, and a failed deploy, the same rules as `/factory:status`), **Working**, **Waiting**
+  (in line for an agent, or held on files another card changes), the next five in the **Inbox** with what each waits
+  for, and the newest three **Done**. A red check or a conflict the crew is fixing is not yours, so it is a Working row;
+- each row: the code, the title on one line, the card's pipeline, then what it says (what you do, or what is happening).
+  The pipeline is one mark per step (Plan, Build, Review, Verify, Merge; with `gate` on, Gate A after Build and Gate B
+  before Merge): `✓` done, `✕` failed, `!` yours, `●` an agent or a gate at it now, `‖` held. A step still to come
+  keeps its shape: `○` an agent's, `□` a gate's ($0), `◇` yours. From 90 columns each mark is followed by its step's
+  letter (`✓P─✓B─✕GA─○R─○V─□GB─◇M`). A card waiting for another names it by code and title. A key under the board says
+  so;
+- the crew: who works on what.
 
 It holds up from 80 columns. With the board off it reads `.factory/state.json` instead and says, in yellow, that this is
 the last state the board saved and when. That file has the cards the crew took, not the Inbox (that lives on GitHub:
 `/factory:status` reads it there).
 
 ```
-me/app · Auto on · $18.40 of $30 today · 7/8 in flight             live 22:24
+me/app · Auto on · $18.40 of $30 today · 7/8 in flight                live 10:34
 ────────────────────────────────────────────────────────────────────────────────
-5 things need you
- ! PAY-04 Split payouts between two shop owners → approve the plan
- ! BOOK-04 Wishlist → stopped: npm test exits 1
- ! BOOK-06 Search by author → answer 2 questions
- ! PAY-03 Payout schedule → merge PR #13
+Your turn · 5
+ PAY-04  Split payouts between two shop own… !─○─○─○─◇  Approve the plan
+ BOOK-04 Wishlist                            ✓─✕─○─○─◇  Stopped: npm test exits…
+ BOOK-06 Search by author                    ✓─✓─✓─!─◇  Answer 2 questions
+ PAY-03  Payout schedule                     ✓─✓─✓─✓─!  Merge PR #13
  ! Web production: deploy failed, roll back or keep it
+
+Working · 5
+ BOOK-03 Order history                       ●─○─○─○─◇  Writing the spec
+ BOOK-02 Checkout flow with saved addresses  ✓─●─○─○─◇  Tasks 2 of 5
+ PAY-05  Payout schedule settings page       ✓─●─○─○─◇  Tasks 0 of 3
+ PAY-02  Refunds                             ✓─✓─●─○─◇  The diff against the sp…
+ PAY-10  Payout emails                       ✓─✓─✓─✓─◇  PR #22 · CI red, the cr…
+
+Waiting · 1
+ PAY-09  Payouts journey                     ✓─✓─✓─○─◇  In line for the verifier
+
+Inbox · 5
+ BOOK-01 Catalogue page
+ BOOK-05 Gift wrapping at checkout                      Waits for BOOK-02 Check…
+ PAY-06  Receipts by email
+ PAY-07  Currency per shop
+ PAY-08  Tax lines on invoices
+
+Done · 4
+ PAY-01  Card charge                         ✓─✓─✓─✓─✓
+ BOOK-00 Shop skeleton                       ✓─✓─✓─✓─✓
+ PAY-00  Stripe keys                         ✓─✓─✓─✓─✓
+  and 1 more
 ────────────────────────────────────────────────────────────────────────────────
- Plan 2     │ Build 3    │ Review 1   │ Verify 2   │ Merge 2    │ Done 4
-────────────┼────────────┼────────────┼────────────┼────────────┼───────────
-!PAY-04     │ BOOK-02 ●B │ PAY-02  ●R │ PAY-09  ○V │!PAY-03     │ PAY-01
- Split      │ Checkout   │ Refunds    │ Payouts    │ Payout     │ Card charge
- payouts…   │ flow with… │ PR#12      │ journey    │ schedule   │
+Crew: planner ● BOOK-03 · builder ● BOOK-02, PAY-05 · reviewer ● PAY-02 · verif…
+✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you
 ```
 
 ## `factory board --watch`
@@ -45,18 +68,21 @@ me/app · Auto on · $18.40 of $30 today · 7/8 in flight             live 22:24
 ![factory board --watch on the demo data: the selected card is highlighted, with its title and the key help below](screenshots/tui.png)
 
 The same board, kept live: it follows the board's event stream and reads it again at most once a second, redraws when
-the window changes size, and waits for the board when it is off. Below the board, the selected card's full title and
+the window changes size, and waits for the board when it is off. A running step turns (a braille spinner), and a row
+whose card just moved to another step lifts for a moment; it redraws line over line, so nothing flickers, and only
+while something runs. Below the board, the selected card's full title and
 its agent's latest line. Keys:
 
 | Key | Does |
 | --- | --- |
-| `↑` `↓` (or `k` `j`) | select a card: the stations left to right, then the Inbox |
-| Enter | open the card in full (below); Esc, ← or Backspace goes back |
+| `↑` `↓` (or `k` `j`) | select a row, top to bottom |
+| Enter | open the row in place: one line per step, Gate A's checks with the lines a failed one sent the Builder (and the ones kept from an earlier pass), Gate B's CI checks, Review's lenses. Enter again closes it |
+| `c` | open the card in full (below); Esc, ← or Backspace goes back |
 | `o` | open the card's issue in the browser |
 | `p` | open its PR |
 | `a` | answer its stop: shows the questions and their options, then takes your answer as on GitHub ("approve", "1a 2b", "retry" or your own words). Empty cancels |
 | `w` | open the board's page |
-| `r` | read the board again now |
+| `r` | on a card Gate A stopped, rerun only its failed checks (the answer `rerun`: same head, $0, no Builder); anywhere else, read the board again now |
 | `q`, Esc or Ctrl-C | quit, leaving the terminal as it was |
 
 An opened card shows what the board's side panel does: its epic, branch and spec, the agent on it, the stop with each

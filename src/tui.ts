@@ -29,6 +29,23 @@ export interface BoardCard {
   progress?: { done: number; total: number } | null;
   doneAt: number;
   waitsFor?: number[];
+  /** The titles of the issues it waits for, by number. */
+  waitsForTitles?: Record<number, string>;
+  /** Gate A's run on the card's head (ADR 0009), when the gates are on. */
+  gate?: {
+    state: string;
+    sha?: string;
+    planned?: string[];
+    names?: string[];
+    checks?: { run: string; name?: string; result: string; kept?: boolean; excerpt?: string[] }[];
+    strays?: string[];
+  } | null;
+  /** The last review's findings per lens, when more than one lens ran. */
+  lenses?: { name: string; findings: number; blockers: number }[];
+  /** The head's CI checks, for Gate B. */
+  checks?: { name: string; status: string }[];
+  /** Cards it waits for before Build: they change the same files. */
+  heldBy?: number[];
 }
 export interface Board {
   repo: string;
@@ -40,6 +57,8 @@ export interface Board {
   loadError?: string | null;
   deployStops?: { targetName: string; env: string; status?: string }[];
   crew?: { name: string; cards: number[] }[];
+  /** The stations, Inbox to Done: with the gates on, Gate A and Gate B are among them. */
+  columns?: string[];
   cards: BoardCard[];
 }
 /** Where the board came from: the running board, or the state file it last saved (and when). */
@@ -48,25 +67,37 @@ export interface Source {
   at: number;
 }
 
-export const GRID = ['Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
-const STAGE_COLUMN: Record<string, string> = {
-  plan: 'Plan',
-  build: 'Build',
-  gate: 'Review',
-  review: 'Review',
-  verify: 'Verify',
-  journey: 'Verify',
-  handoff: 'Merge',
-  merge: 'Merge',
-  done: 'Done',
-  split: 'Done',
-};
+/** The stations, as the board's `columns` names them (src/views.ts): with the gates on, Gate A and Gate B too. */
+export const COLUMNS = ['Inbox', 'Plan', 'Build', 'Review', 'Verify', 'Merge', 'Done'];
+export const GATE_COLUMNS = ['Inbox', 'Plan', 'Build', 'Gate A', 'Review', 'Verify', 'Gate B', 'Merge', 'Done'];
+const stageColumn = (stage: string, gated: boolean): string =>
+  ({
+    plan: 'Plan',
+    build: 'Build',
+    gate: gated ? 'Gate A' : 'Review',
+    review: 'Review',
+    verify: 'Verify',
+    journey: 'Verify',
+    handoff: gated ? 'Gate B' : 'Merge',
+    merge: 'Merge',
+    done: 'Done',
+    split: 'Done',
+  })[stage] ?? 'Plan';
 const DONE_SHOWN = 3;
-const INBOX_SHOWN = 3;
+const INBOX_SHOWN = 5;
 
 // ---------- text ----------
 const ESC = '\x1b[';
-const STYLE = { bold: '1', dim: '2', inverse: '7', red: '31', green: '32', yellow: '33', cyan: '36' } as const;
+const STYLE = {
+  bold: '1',
+  dim: '2',
+  inverse: '7',
+  red: '31',
+  green: '32',
+  yellow: '33',
+  cyan: '36',
+  flash: '48;5;237', // a faint lift behind a row whose step just changed
+} as const;
 type Style = keyof typeof STYLE;
 const paint = (on: boolean, s: string, ...styles: Style[]) =>
   on && styles.length && s ? `${ESC}${styles.map((x) => STYLE[x]).join(';')}m${s}${ESC}0m` : s;
@@ -109,7 +140,6 @@ export function wrap(s: string, w: number, max: number): string[] {
 }
 const hhmm = (t: number) => new Date(t).toTimeString().slice(0, 5);
 const label = (c: BoardCard) => c.code || `#${String(c.number)}`;
-const AGENT = (a: string | null) => (a ? a[0]?.toUpperCase() : '') ?? '';
 
 // ---------- what needs the owner (the same rules as /factory:status) ----------
 export interface Need {
@@ -129,41 +159,227 @@ export function needs(b: Board): Need[] {
     out.push({ card: null, text: `${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it` });
   return out;
 }
-const needsCard = (b: Board) => new Set(needs(b).flatMap((n) => (n.card ? [n.card.number] : [])));
 
-/** The cards in the order the keys move through them: the grid's columns left to right, then the Inbox. */
-export function order(b: Board): BoardCard[] {
-  return [...GRID.flatMap((col) => column(b, col)), ...b.cards.filter((c) => c.column === 'Inbox')];
+// ---------- the rows: one per card, grouped by what it needs, each with its pipeline ----------
+/** The steps a card goes through: the stations between the Inbox and Done. */
+export const stepsOf = (b: Board) => (b.columns ?? COLUMNS).filter((n) => n !== 'Inbox' && n !== 'Done');
+const GATES = new Set(['Gate A', 'Gate B']);
+const ciBad = (c: BoardCard) => (c.checks ?? []).some((k) => /fail|error|cancel|timed_out/i.test(k.status));
+const onDesk = (c: BoardCard) => !!c.waiting || c.ready;
+/** One step's state on a card: done, now, failed, yours, held, waiting its turn, or still to come (''), as the page. */
+export function stepState(b: Board, c: BoardCard, name: string): string {
+  const steps = stepsOf(b);
+  if (c.column === 'Done') return 'd';
+  const at = steps.indexOf(c.column);
+  const i = steps.indexOf(name);
+  if (at < 0 || i > at) return '';
+  if (i < at) return 'd';
+  if (c.error) return 'f';
+  if (name === 'Gate A' && c.gate?.state === 'fail') return 'f';
+  if (name === 'Gate B' && (c.conflicting || ciBad(c))) return 'f';
+  if (onDesk(c)) return 'y';
+  if (c.heldBy?.length) return 'h';
+  if (c.working || c.gate?.state === 'running') return 'n';
+  return 'w';
 }
-function column(b: Board, col: string): BoardCard[] {
-  const cs = b.cards.filter((c) => c.column === col);
-  return col === 'Done' ? cs.sort((x, y) => y.doneAt - x.doneAt).slice(0, DONE_SHOWN) : cs;
+/**
+ * The card's pipeline as one mark per step, joined by a line. The shape says who does a step still to come (○ an
+ * agent, □ a script's gate, ◇ you); a step's mark says where it stands: ✓ done, ✕ failed, ! yours, ● now, ‖ held.
+ */
+export function chain(b: Board, c: BoardCard, frame?: number): { marks: string[]; states: string[] } {
+  const steps = stepsOf(b);
+  const states = steps.map((n) => stepState(b, c, n));
+  const todo = (n: string) => (GATES.has(n) ? '□' : n === 'Merge' ? '◇' : '○');
+  const marks = steps.map((n, i) => {
+    const st = states[i] ?? '';
+    const now = frame == null ? '●' : (SPIN[frame % SPIN.length] ?? '●');
+    return { d: '✓', f: '✕', y: '!', n: now, h: '‖', w: todo(n) }[st] ?? todo(n);
+  });
+  return { marks, states };
+}
+/** The running step turns, a braille spinner, while `factory board --watch` redraws; printed once it is a still ●. */
+const SPIN = ['●', '⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'].slice(1);
+/** Each step's letter after its mark (✓P ✓B ✕GA): Plan, Build, Gate A, Review, Verify, Gate B, Merge. */
+export const LETTER: Record<string, string> = {
+  Plan: 'P',
+  Build: 'B',
+  'Gate A': 'GA',
+  Review: 'R',
+  Verify: 'V',
+  'Gate B': 'GB',
+  Merge: 'M',
+};
+/** The letters fit from 90 columns; narrower, the marks stand alone. */
+export const LETTERS_FROM = 90;
+const MARK_STYLE: Record<string, Style[]> = {
+  d: ['green'],
+  f: ['red', 'bold'],
+  y: ['yellow', 'bold'],
+  n: ['cyan', 'bold'],
+  h: ['yellow'],
+  w: [],
+  '': ['dim'],
+};
+export type Group = 'you' | 'work' | 'wait' | 'inbox' | 'done';
+export const GROUPS: [Group, string][] = [
+  ['you', 'Your turn'],
+  ['work', 'Working'],
+  ['wait', 'Waiting'],
+  ['inbox', 'Inbox'],
+  ['done', 'Done'],
+];
+export function groupOf(c: BoardCard): Group {
+  if (c.column === 'Done') return 'done';
+  if (c.column === 'Inbox') return 'inbox';
+  if (onDesk(c) || c.error || c.paused) return 'you';
+  if (c.heldBy?.length || c.queued || (c.column === 'Gate A' && c.gate?.state === 'queued')) return 'wait';
+  return 'work';
+}
+const HINT: Record<string, string> = {
+  Plan: 'Writing the spec',
+  Build: 'Tasks, tests, draft PR',
+  'Gate A': 'Fast checks, $0',
+  Review: 'The diff against the spec',
+  Verify: 'Every case proved',
+  'Gate B': 'Full CI, $0',
+  Merge: 'Yours to merge',
+};
+/** What the row says on its right: what you do, or what is happening now, in a few words. */
+/** The ticket a card waits for, by its code and title when it is on the board, else its issue's number and title. */
+export function ticketOf(b: Board | null, c: BoardCard, n: number): string {
+  const k = b?.cards.find((x) => x.number === n);
+  if (k) return `${label(k)} ${k.title}`;
+  const t = c.waitsForTitles?.[n];
+  return `#${String(n)}${t ? ` ${t}` : ''}`;
+}
+export function saysOf(c: BoardCard, b: Board | null = null): string {
+  const t = c.waiting
+    ? c.waiting.title
+    : c.error
+      ? `stopped: ${c.error}`
+      : c.paused
+        ? 'paused'
+        : c.ready
+          ? `merge PR #${String(c.pr)}`
+          : c.heldBy?.length
+            ? `waits for ${c.heldBy.map((n) => ticketOf(b, c, n)).join(', ')} (same files)`
+            : c.column === 'Gate A' && c.gate?.state === 'fail'
+              ? 'Gate A failed: back to the Builder'
+              : c.column === 'Gate B' && c.conflicting
+                ? 'conflicts with the base'
+                : c.column === 'Gate B' && ciBad(c)
+                  ? 'CI red'
+                  : c.column === 'Merge' && c.pr && c.ci === 'failing'
+                    ? `PR #${String(c.pr)} · CI red, the crew is on it`
+                    : c.column === 'Merge' && c.pr
+                      ? `PR #${String(c.pr)} · CI running`
+                      : c.column === 'Build' && c.progress?.total
+                        ? `Tasks ${String(c.progress.done)} of ${String(c.progress.total)}`
+                        : c.queued && c.agent
+                          ? `in line for the ${c.agent}`
+                          : c.column === 'Inbox' && c.waitsFor?.length
+                            ? `waits for ${c.waitsFor.map((n) => ticketOf(b, c, n)).join(', ')}`
+                            : (HINT[c.column] ?? '');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** The rows of each group as the board shows them: Done its newest three, the Inbox its next five in board order. */
+function grouped(b: Board): { g: Group; name: string; all: BoardCard[]; shown: BoardCard[] }[] {
+  return GROUPS.map(([g, name]) => {
+    const all = b.cards.filter((c) => groupOf(c) === g);
+    if (g === 'done') all.sort((x, y) => y.doneAt - x.doneAt);
+    const shown = g === 'done' ? all.slice(0, DONE_SHOWN) : g === 'inbox' ? all.slice(0, INBOX_SHOWN) : all;
+    return { g, name, all, shown };
+  }).filter((x) => x.all.length || x.g === 'you');
+}
+/** The cards in the order the keys move through them: the rows top to bottom. */
+export function order(b: Board): BoardCard[] {
+  return grouped(b).flatMap((x) => x.shown);
 }
 
 // ---------- the board ----------
-/** Each station's width out of `room`: an empty one fits its name, the others share the rest evenly. */
-export function columnWidths(b: Board, room: number): number[] {
-  const busy = GRID.map((col) => b.cards.some((c) => c.column === col));
-  const slim = GRID.map((col) => chars(col).length + 2);
-  if (!busy.some(Boolean)) return GRID.map(() => Math.floor(room / GRID.length));
-  const left = room - slim.reduce((t, w, i) => t + (busy[i] ? 0 : w), 0);
-  const n = busy.filter(Boolean).length;
-  let extra = left - Math.floor(left / n) * n; // the columns that don't divide evenly go to the first busy stations
-  return GRID.map((_, i) => (busy[i] ? Math.floor(left / n) + (extra-- > 0 ? 1 : 0) : (slim[i] ?? 8)));
-}
 export interface RenderOpts {
   width: number;
   color?: boolean;
   selected?: number | null;
+  /** The row opened in place (Enter): its steps, a gate's checks and the lines a failed one sent the Builder. */
+  expanded?: number | null;
+  /** The spinner's frame for a running step; without it a running step is a still ●. */
+  frame?: number;
+  /** Rows whose step just changed: drawn with a faint lift for a moment. */
+  flash?: ReadonlySet<number>;
   source: Source;
   now?: number;
 }
 
-/** The board as lines of at most `width` columns: a header, what needs you, the six stations, the Inbox, the crew. */
+/** A gate failed and stopped for you: "rerun" runs only its failed checks again, on the same head, with no Builder. */
+export const canRerun = (c: BoardCard) => c.column === 'Gate A' && c.gate?.state === 'fail' && !!c.waiting;
+const CHECK_MARK: Record<string, [string, Style[]]> = {
+  pass: ['✓', ['green']],
+  flaky: ['✓', ['yellow']],
+  fail: ['✕', ['red', 'bold']],
+};
+const STEP_WORD: Record<string, string> = {
+  d: 'done',
+  n: 'now',
+  f: 'failed',
+  y: 'yours',
+  h: 'held',
+  w: 'waiting its turn',
+  '': '',
+};
+/** A row opened in place: one line per step, a gate's checks (and the lines a failed one sent), Review's lenses. */
+export function expand(b: Board, c: BoardCard, W: number, on: boolean): string[] {
+  const out: string[] = [];
+  const add = (s: string, ...st: Style[]) => out.push(paint(on, fit(s, W).trimEnd(), ...st));
+  const { marks, states } = chain(b, c);
+  for (const [i, name] of stepsOf(b).entries()) {
+    const st = states[i] ?? '';
+    out.push(
+      `   ${paint(on, marks[i] ?? '', ...(MARK_STYLE[st] ?? []))} ${paint(on, fit(name, 8), ...(st ? [] : (['dim'] as Style[])))}${paint(on, STEP_WORD[st] ?? '', 'dim')}`.trimEnd(),
+    );
+    if (name === 'Gate A' && c.gate && st) {
+      const g = c.gate;
+      const planned = g.planned ?? (g.checks ?? []).map((k) => k.run);
+      for (const [j, run] of planned.entries()) {
+        const k = (g.checks ?? []).find((x) => x.run === run);
+        const nm = g.names?.[j] || k?.name || run;
+        const [m, sty] = k ? (CHECK_MARK[k.result] ?? ['·', []]) : ['○', ['dim'] as Style[]];
+        add(`       ${m} ${nm}${k?.kept ? ' (passed before, kept)' : k?.result === 'flaky' ? ' (flaky)' : ''}`, ...sty);
+        if (k?.result === 'fail') for (const l of (k.excerpt ?? []).slice(-8)) add(`           ${l}`, 'dim');
+      }
+      for (const f of g.strays ?? []) add(`       ✕ not committed: ${f}`, 'red');
+    }
+    if (name === 'Gate B' && st && c.checks?.length)
+      for (const k of c.checks) {
+        const bad = /fail|error|cancel|timed_out/i.test(k.status);
+        const ok = /success|pass|neutral|skip/i.test(k.status);
+        add(
+          `       ${bad ? '✕' : ok ? '✓' : '●'} ${k.name}`,
+          ...(bad ? (['red'] as Style[]) : ok ? (['green'] as Style[]) : []),
+        );
+      }
+    if (name === 'Review' && st && (c.lenses?.length ?? 0) > 1)
+      for (const l of c.lenses ?? [])
+        add(
+          `       ${l.findings ? '•' : '✓'} ${l.name}${l.findings ? ` · ${String(l.findings)} found` : ''}`,
+          ...(l.findings ? (['yellow'] as Style[]) : (['green'] as Style[])),
+        );
+  }
+  add(
+    `   Enter closes · c the full card${canRerun(c) ? ' · r reruns only the failed checks ($0, no Builder)' : ''}`,
+    'dim',
+  );
+  return out;
+}
+
+/**
+ * The board as lines of at most `width` columns: a header, then one row per card grouped by what it needs (Your turn,
+ * Working, Waiting, Inbox, Done), each with its code, title, pipeline and what it says, and the crew.
+ */
 export function renderBoard(b: Board, o: RenderOpts): string[] {
   const W = Math.max(60, o.width);
   const on = !!o.color;
-  const mine = needsCard(b);
   const out: string[] = [];
   const rule = paint(on, '─'.repeat(W), 'dim');
 
@@ -182,102 +398,68 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   if (b.loadError) out.push(paint(on, fit(`GitHub could not be read: ${b.loadError}`, W), 'red'));
   out.push(rule);
 
-  // Needs you: full lines, so the ask is readable whatever the width.
-  const ns = needs(b);
-  if (!ns.length) out.push(paint(on, 'Nothing needs you.', 'green'));
-  else {
-    out.push(
-      paint(on, `${String(ns.length)} ${ns.length === 1 ? 'thing needs' : 'things need'} you`, 'bold', 'yellow'),
+  // Each row: code, title (cut with …), the pipeline, what it says. The pipeline lines up in one column.
+  const steps = stepsOf(b);
+  const letters = W >= LETTERS_FROM;
+  const chainW =
+    steps.length * 2 - 1 + (letters ? steps.reduce((t, n) => t + chars(LETTER[n] ?? n[0] ?? '').length, 0) : 0);
+  const codeW = Math.min(10, Math.max(4, ...b.cards.map((c) => chars(label(c)).length))) + 1;
+  const saysW = Math.max(14, Math.min(36, Math.floor(W * 0.3)));
+  const titleW = Math.max(8, W - 1 - codeW - 1 - chainW - 2 - saysW);
+  const row = (c: BoardCard, g: Group) => {
+    const sel = c.number === o.selected;
+    const inv: Style[] = sel ? ['inverse'] : [];
+    const dim: Style[] = g === 'done' ? ['dim'] : [];
+    const lift: Style[] = o.flash?.has(c.number) && !sel ? ['flash', 'bold'] : [];
+    const head = paint(on, ' ' + fit(label(c), codeW) + fit(c.title, titleW) + ' ', ...dim, ...inv, ...lift);
+    const { marks, states } = chain(b, c, o.frame);
+    const line = marks
+      .map((m, i) => {
+        const st = states[i] ?? '';
+        const joint = i
+          ? paint(on, '─', ...(states[i - 1] === 'd' && st ? (['green'] as Style[]) : (['dim'] as Style[])))
+          : '';
+        const letter = letters ? (LETTER[steps[i] ?? ''] ?? '') : '';
+        return joint + paint(on, m + letter, ...(MARK_STYLE[st] ?? []));
+      })
+      .join('');
+    const pipe = g === 'inbox' ? ' '.repeat(chainW) : line;
+    const says = paint(
+      on,
+      '  ' + fit(saysOf(c, b), saysW).trimEnd(),
+      ...(g === 'you' ? (['yellow', 'bold'] as Style[]) : dim),
     );
-    for (const n of ns) {
-      const who = n.card ? `${label(n.card)} ${n.card.title}` : '';
-      const ask = ` → ${n.text}`;
-      const room = W - 3 - chars(ask).length;
-      const text = n.card
-        ? room >= 12
-          ? fit(who, room).trimEnd() + ask
-          : fit(`${label(n.card)}${ask}`, W - 3)
-        : n.text;
-      const sel = n.card && n.card.number === o.selected;
-      out.push(paint(on, fit(` ! ${text}`, W), 'yellow', ...(sel ? (['inverse'] as Style[]) : [])));
+    return head + pipe + says;
+  };
+
+  const groups = grouped(b);
+  for (const [k, x] of groups.entries()) {
+    if (k) out.push('');
+    const n = x.all.length + (x.g === 'you' ? (b.deployStops?.length ?? 0) : 0);
+    if (x.g === 'you' && !n) {
+      out.push(paint(on, 'Nothing needs you.', 'green'));
+      continue;
     }
+    out.push(
+      paint(on, `${x.name} · ${String(n)}`, 'bold', ...(x.g === 'you' ? (['yellow'] as Style[]) : ([] as Style[]))),
+    );
+    for (const c of x.shown) {
+      out.push(row(c, x.g));
+      if (c.number === o.expanded) out.push(...expand(b, c, W, on));
+    }
+    if (x.g === 'you')
+      for (const d of b.deployStops ?? [])
+        out.push(
+          paint(
+            on,
+            fit(` ! ${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it`, W),
+            'yellow',
+          ),
+        );
+    if (x.all.length > x.shown.length)
+      out.push(paint(on, `  and ${String(x.all.length - x.shown.length)} more`, 'dim'));
   }
   out.push(rule);
-
-  // The six stations side by side. Each cell: its marks and code, the title on one line (cut with …), then PR, CI, tasks.
-  // What an agent is doing stays off the cell: open the card (Enter) for it.
-  // An empty station is only as wide as its name, so the busy ones get the room.
-  const widths = columnWidths(b, W - (GRID.length - 1));
-  const cols = GRID.map((col, i) => {
-    const cw = widths[i] ?? 8;
-    const tw = cw - 1;
-    const all = b.cards.filter((c) => c.column === col);
-    const shown = column(b, col);
-    const lines: { text: string; styles: Style[] }[] = [];
-    for (const c of shown) {
-      const need = mine.has(c.number);
-      const mark = need ? '!' : c.error ? '✗' : c.paused ? '‖' : ' ';
-      const who = c.working ? `●${AGENT(c.agent)}` : c.queued ? `○${AGENT(c.agent)}` : '';
-      const head = `${mark}${label(c)}`;
-      const top = who ? `${fit(head, tw - chars(who).length - 1)} ${who}` : head;
-      const sel: Style[] = c.number === o.selected ? ['inverse'] : [];
-      const base: Style[] = col === 'Done' ? ['dim'] : [];
-      lines.push({
-        text: top,
-        styles: [
-          ...base,
-          ...sel,
-          ...(need
-            ? (['yellow', 'bold'] as Style[])
-            : c.error
-              ? (['red'] as Style[])
-              : c.working
-                ? (['cyan'] as Style[])
-                : []),
-        ],
-      });
-      lines.push({ text: ` ${fit(c.title, tw - 1)}`, styles: [...base, ...sel] });
-      const meta = [
-        c.pr ? `PR#${String(c.pr)}` : '',
-        c.ci === 'failing' ? 'CI red' : c.ci === 'pending' && col === 'Merge' ? 'CI…' : '',
-        c.conflicting ? 'conflict' : '',
-        c.progress ? `${String(c.progress.done)}/${String(c.progress.total)}` : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-      if (meta && col !== 'Done')
-        lines.push({ text: ` ${meta}`, styles: [...sel, c.ci === 'failing' ? 'red' : 'dim'] });
-      lines.push({ text: '', styles: [] });
-    }
-    if (all.length > shown.length) lines.push({ text: ` +${String(all.length - shown.length)} more`, styles: ['dim'] });
-    while (lines.at(-1)?.text === '') lines.pop();
-    return { head: `${col} ${all.length ? String(all.length) : ''}`.trim(), lines, cw };
-  });
-  const sep = paint(on, '│', 'dim');
-  out.push(cols.map((c) => paint(on, fit(` ${c.head}`, c.cw), 'bold')).join(sep));
-  out.push(cols.map((c) => paint(on, '─'.repeat(c.cw), 'dim')).join(paint(on, '┼', 'dim')));
-  const rows = Math.max(1, ...cols.map((c) => c.lines.length));
-  for (let r = 0; r < rows; r++)
-    out.push(
-      cols
-        .map((c) => {
-          const l = c.lines[r];
-          return l ? paint(on, fit(l.text, c.cw - 1), ...l.styles) + ' ' : ' '.repeat(c.cw);
-        })
-        .join(sep)
-        .trimEnd(),
-    );
-  out.push(rule);
-
-  // The Inbox: what Auto takes next.
-  const inbox = b.cards.filter((c) => c.column === 'Inbox');
-  out.push(paint(on, `Inbox ${String(inbox.length)}${inbox.length ? ', next up' : ''}`, 'bold'));
-  for (const c of inbox.slice(0, INBOX_SHOWN)) {
-    const waits = c.waitsFor?.length ? ` (waits for ${c.waitsFor.map((n) => `#${String(n)}`).join(', ')})` : '';
-    const sel: Style[] = c.number === o.selected ? ['inverse'] : [];
-    out.push(paint(on, fit(`  ${label(c)} ${c.title}${waits}`, W), ...sel));
-  }
-  if (inbox.length > INBOX_SHOWN) out.push(paint(on, `  and ${String(inbox.length - INBOX_SHOWN)} more`, 'dim'));
 
   // The crew: who works on what.
   if (b.crew?.length) {
@@ -290,6 +472,17 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
       .join(' · ');
     out.push(paint(on, fit(`Crew: ${crew}`, W), 'dim'));
   }
+  const gated = steps.some((n) => GATES.has(n));
+  out.push(
+    paint(
+      on,
+      fit(
+        `✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you${letters && gated ? ' · GA, GB: the gates' : ''}`,
+        W,
+      ),
+      'dim',
+    ),
+  );
   return out.map((l) => l.trimEnd());
 }
 
@@ -444,6 +637,8 @@ export function boardFromState(dir: string): { board: Board; at: number } | null
     spend?: Record<string, number>;
   };
   const day = new Date().toISOString().slice(0, 10);
+  const config = readJson(path.join(dir, 'factory.json'));
+  const gated = !!config.gate;
   const cards = Object.values(s.cards ?? {}).map((c): BoardCard => {
     const stage = String(c.stage);
     return {
@@ -451,7 +646,7 @@ export function boardFromState(dir: string): { board: Board; at: number } | null
       title: str(c.title),
       code: str(c.code),
       url: str(c.url),
-      column: STAGE_COLUMN[stage] ?? 'Plan',
+      column: stageColumn(stage, gated),
       agent: null,
       working: false, // nothing runs while the board is off
       queued: false,
@@ -463,11 +658,20 @@ export function boardFromState(dir: string): { board: Board; at: number } | null
       ready: stage === 'merge' && c.ci === 'passing' && !c.conflicting,
       conflicting: !!c.conflicting,
       doneAt: Number(c.doneAt ?? 0),
+      gate: (c.gate as BoardCard['gate']) ?? null,
+      heldBy: (c.heldBy as number[] | undefined) ?? [],
     };
   });
-  const repo = str(readJson(path.join(dir, 'factory.json')).repo) || path.basename(dir);
+  const repo = str(config.repo) || path.basename(dir);
   return {
-    board: { repo, auto: !!s.auto, spentToday: s.spend?.[day] ?? 0, budget: null, cards },
+    board: {
+      repo,
+      auto: !!s.auto,
+      spentToday: s.spend?.[day] ?? 0,
+      budget: null,
+      columns: gated ? GATE_COLUMNS : COLUMNS,
+      cards,
+    },
     at: fs.statSync(f).mtimeMs,
   };
 }
@@ -541,7 +745,8 @@ export async function statusLineCli(stdin: string): Promise<string> {
 }
 
 // ---------- the live view ----------
-const KEYS = '↑↓ select · Enter open · a answer · o issue · p PR · w web board · r refresh · q quit';
+const KEYS =
+  '↑↓ select · Enter open the row · c card · a answer · r rerun failed / refresh · o issue · p PR · w web · q quit';
 const CARD_KEYS = 'Esc back · ↑↓ next card · a answer · o issue · p PR · r refresh · q quit';
 
 function openUrl(url: string) {
@@ -556,6 +761,10 @@ async function watch(dir: string, port: number, color: boolean) {
   const stdin = process.stdin;
   let cur: { board: Board; source: Source } | null = null;
   let selected: number | null = null;
+  let expanded: number | null = null; // the row opened in place
+  let frame = 0; // the spinner on a running step
+  const seenAt = new Map<number, string>(); // each card's station at the last read
+  const flashUntil = new Map<number, number>(); // rows whose station just changed, lit until then
   let note = '';
   let opened: { card: CardDetail; log: LogLine[] } | null = null; // the card open in full, Enter to Esc
   let busy = false; // answering: the screen belongs to the prompt
@@ -570,7 +779,15 @@ async function watch(dir: string, port: number, color: boolean) {
     const body = opened
       ? renderCard(opened.card, opened.log, { width: W, color })
       : cur
-        ? renderBoard(cur.board, { width: W, color, selected, source: cur.source })
+        ? renderBoard(cur.board, {
+            width: W,
+            color,
+            selected,
+            expanded,
+            frame,
+            flash: new Set([...flashUntil].filter(([, t]) => t > Date.now()).map(([n]) => n)),
+            source: cur.source,
+          })
         : [
             `Waiting for the board on port ${String(port)}…`,
             'Start it with `factory` in the repo; this view picks it up.',
@@ -586,7 +803,8 @@ async function watch(dir: string, port: number, color: boolean) {
       body.length > room
         ? [...body.slice(0, room - 1), paint(color, '… more below: make the window taller', 'dim')]
         : body;
-    out.write(`${ESC}H${ESC}2J${[...shown, ...foot].join('\n')}`);
+    // Home, then each line over the last frame's, clearing its rest, then below: no blank flash between frames.
+    out.write(`${ESC}H${[...shown, ...foot].map((l) => `${l}${ESC}K`).join('\n')}${ESC}J`);
   };
 
   const get = async <T>(what: string, n: number): Promise<T | null> => {
@@ -611,6 +829,12 @@ async function watch(dir: string, port: number, color: boolean) {
   };
   const refresh = async () => {
     const r = await readBoard(dir, port);
+    // A card that moved to another station since the last read lights up for a moment (not on the first read).
+    for (const c of r?.board.cards ?? []) {
+      const was = seenAt.get(c.number);
+      if (was && was !== c.column) flashUntil.set(c.number, Date.now() + 1500);
+      seenAt.set(c.number, c.column);
+    }
     cur = r;
     if (opened) await open();
     else draw();
@@ -643,6 +867,16 @@ async function watch(dir: string, port: number, color: boolean) {
     }
   })();
   const poll = setInterval(() => void refresh(), 15_000); // in case an event is missed
+  // The spinner turns while a step runs, and a lit row fades back: redraw ~8 times a second only then.
+  const tick = setInterval(() => {
+    const now = Date.now();
+    const lit = [...flashUntil.values()].some((t) => t > now);
+    const running = !!cur?.board.cards.some((c) => c.working || c.gate?.state === 'running');
+    for (const [n, t] of flashUntil) if (t <= now - 2000) flashUntil.delete(n);
+    if (!running && !lit && !flashUntil.size) return;
+    frame++;
+    if (!opened) draw();
+  }, 120);
 
   const answer = async () => {
     const c = cur && order(cur.board).find((x) => x.number === selected);
@@ -693,6 +927,20 @@ async function watch(dir: string, port: number, color: boolean) {
     await refresh();
   };
 
+  /** "rerun" on a card Gate A stopped: only its failed checks run again, on the same head. */
+  const rerun = async (c: BoardCard) => {
+    try {
+      const r = await fetch(`http://127.0.0.1:${String(port)}/api/answer?n=${String(c.number)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'rerun' }),
+      });
+      note = r.ok ? `Rerunning the failed checks of ${label(c)}.` : `Not rerun: ${r.statusText}`;
+    } catch (e) {
+      note = `Not rerun: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    await refresh();
+  };
   const move = (d: number) => {
     const cards = cur ? order(cur.board) : [];
     const i = cards.findIndex((c) => c.number === selected);
@@ -708,13 +956,15 @@ async function watch(dir: string, port: number, color: boolean) {
     else if (up || k === '\x1b[B' || k === 'j') {
       move(up ? -1 : 1);
       if (opened) return void open();
-    } else if (k === '\r' && !opened) return void open();
+    } else if (k === '\r' && !opened) expanded = expanded === selected ? null : selected;
+    else if (k === 'c' && !opened) return void open();
     else if (k === 'o' && c?.url) openUrl(c.url);
     else if (k === 'p') {
       if (c?.pr && cur) openUrl(`https://github.com/${cur.board.repo}/pull/${String(c.pr)}`);
       else note = 'This card has no PR yet.';
     } else if (k === 'w') openUrl(`http://localhost:${String(port)}`);
     else if (k === 'a') return void answer();
+    else if (k === 'r' && c && canRerun(c) && cur?.source.live) return void rerun(c);
     else if (k === 'r') return void refresh();
     draw();
   };
@@ -729,6 +979,7 @@ async function watch(dir: string, port: number, color: boolean) {
     quit = () => {
       ac.abort();
       clearInterval(poll);
+      clearInterval(tick);
       if (pending) clearTimeout(pending);
       stdin.setRawMode(false);
       stdin.off('data', onKey);
