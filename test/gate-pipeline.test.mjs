@@ -184,3 +184,71 @@ test('uncommitted files fail the gate', async (t) => {
   const fix = f.sessions().filter((s) => s.agent === 'builder')[1];
   assert.match(fix.prompt, /files that are not committed: `notes\.tmp`/);
 });
+
+test('after a review fix, Gate A keeps the scoped checks the fix did not touch, and the next review checks only the fix', async (t) => {
+  // Each check counts its runs; Types has no paths, so it always runs again.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-keep-'));
+  const commit = (file) =>
+    `mkdir -p ${path.dirname(file)} && echo $RANDOM >> ${file} && git add -A && git commit -qm "x" --no-verify`;
+  const blocker = { bucket: 'blocker', text: 'api/b.ts returns null on an empty list.', where: 'api/b.ts:1' };
+  const f = await factory(
+    {
+      planner: [plan],
+      builder: [
+        { ...built, run: [commit('web/a.ts'), commit('api/b.ts')] },
+        { status: 'fixed', summary: 'Guarded it.', run: [commit('api/b.ts')] },
+      ],
+      reviewer: [{ status: 'blockers', summary: 'One.', reviewers: ['blind'], findings: [blocker] }, clean],
+      verifier: [pass],
+    },
+    {
+      config: {
+        gate: {
+          checks: [
+            { run: 'echo ran >> "$GATE_MARK/web"', name: 'Web tests', paths: ['web/**'] },
+            { run: 'echo ran >> "$GATE_MARK/api"', name: 'API tests', paths: ['api/**'] },
+            { run: 'echo ran >> "$GATE_MARK/types"', name: 'Types' },
+          ],
+        },
+      },
+      env: { GATE_MARK: dir },
+    },
+  );
+  t.after(f.close);
+  await f.run();
+  await f.until('merge');
+  const runs = (k) => fs.readFileSync(path.join(dir, k), 'utf8').trim().split('\n').length;
+  assert.equal(runs('web'), 1, 'the fix touched no web file: Web tests kept their pass');
+  assert.equal(runs('api'), 2);
+  assert.equal(runs('types'), 2, 'a check with no paths always runs again');
+  const card = await f.card();
+  assert.equal(card.gate.checks.find((k) => k.name === 'Web tests').kept, true);
+  const reviews = f.sessions().filter((s) => s.agent === 'reviewer');
+  assert.doesNotMatch(reviews[0].prompt, /Review only the commits since/);
+  assert.match(
+    reviews[1].prompt,
+    /Review only the commits since [0-9a-f]{7,}.*they fix the blockers the last review sent back/s,
+  );
+  assert.match(reviews[1].prompt, /api\/b\.ts returns null on an empty list\./);
+});
+
+test('a high-impact card gets the whole review again after a review fix', async (t) => {
+  const blocker = { bucket: 'blocker', text: 'Empty list throws.', where: 'src/a.js:3' };
+  const f = await factory(
+    {
+      planner: [{ ...plan, impact: 'high' }],
+      builder: [built, { status: 'fixed', summary: 'Guarded it.' }],
+      reviewer: [{ status: 'blockers', summary: 'One.', reviewers: ['blind'], findings: [blocker] }, clean],
+      verifier: [pass],
+    },
+    { config: { gate: { checks: ['true'] } } },
+  );
+  t.after(f.close);
+  await f.run();
+  const c = await f.stopped('approve the plan').catch(() => null);
+  if (c) await f.answer('approve');
+  await f.until('merge');
+  const reviews = f.sessions().filter((s) => s.agent === 'reviewer');
+  assert.equal(reviews.length, 2);
+  assert.doesNotMatch(reviews[1].prompt, /Review only the commits since/);
+});

@@ -5,7 +5,16 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, sh } from './config.js';
-import { failingLines, gateChecks, shareOf, straysOf, type Gate, type GateCheck, type GateRun } from './gate.js';
+import {
+  failingLines,
+  gateChecks,
+  keptFrom,
+  shareOf,
+  straysOf,
+  type Gate,
+  type GateCheck,
+  type GateRun,
+} from './gate.js';
 import { emit, save } from './state.js';
 import { errText, type Card } from './types.js';
 
@@ -28,10 +37,26 @@ async function runOne(c: Card, gate: Gate, files: string[], only?: string[]): Pr
   const sha = (await sh('git', ['rev-parse', 'HEAD'], c.worktree)).trim();
   const log = gateLogFor(c.number, sha);
   // What passed on this head before, when only the failed checks run again; anything else runs in full.
-  const before =
-    only && c.gate?.sha === sha ? c.gate.checks.filter((k) => k.result !== 'fail' && !only.includes(k.run)) : [];
-  if (before.length) fs.appendFileSync(log, `\n# Rerun of the failed checks: ${only?.join(', ') ?? ''}\n`);
-  else fs.writeFileSync(log, '');
+  const rerun = !!only && c.gate?.sha === sha;
+  // After a fix on a new head: a scoped check that passed on the last passing head, and that none of the files changed
+  // since covers, keeps its result (src/gate.ts keptFrom). The fix could not have changed it.
+  const prior = !only && c.gate && c.gate.sha !== sha && c.gate.state === 'pass' ? c.gate : undefined;
+  const since = prior
+    ? await sh('git', ['diff', '--name-only', `${prior.sha}..HEAD`], c.worktree)
+        .then((o) => o.split('\n').filter(Boolean))
+        .catch(() => null)
+    : null;
+  const before = rerun
+    ? (c.gate?.checks ?? []).filter((k) => k.result !== 'fail' && !only.includes(k.run))
+    : keptFrom(gate.checks, prior, since);
+  if (rerun && before.length) fs.appendFileSync(log, `\n# Rerun of the failed checks: ${only.join(', ')}\n`);
+  else
+    fs.writeFileSync(
+      log,
+      before.length
+        ? `# Kept from ${prior?.sha.slice(0, 7) ?? ''}, where they passed and the fix touched none of their paths: ${before.map((k) => k.run).join(', ')}\n`
+        : '',
+    );
   const { run: todo, skipped } = gateChecks(gate.checks, files);
   const run: GateRun = {
     sha,
@@ -47,9 +72,12 @@ async function runOne(c: Card, gate: Gate, files: string[], only?: string[]): Pr
   save();
   emit(c.number, {
     kind: 'progress',
-    text: before.length
-      ? `Gate A on ${sha.slice(0, 7)}: running the ${String(todo.length - before.length)} failed again, ${String(before.length)} kept`
-      : `Gate A on ${sha.slice(0, 7)}: ${String(todo.length)} check${todo.length === 1 ? '' : 's'}${skipped.length ? `, ${String(skipped.length)} not for these paths` : ''}`,
+    text:
+      rerun && before.length
+        ? `Gate A on ${sha.slice(0, 7)}: running the ${String(todo.length - before.length)} failed again, ${String(before.length)} kept`
+        : before.length
+          ? `Gate A on ${sha.slice(0, 7)}: ${String(todo.length - before.length)} to run, ${String(before.length)} kept from ${prior?.sha.slice(0, 7) ?? ''} (the fix touched none of their paths)`
+          : `Gate A on ${sha.slice(0, 7)}: ${String(todo.length)} check${todo.length === 1 ? '' : 's'}${skipped.length ? `, ${String(skipped.length)} not for these paths` : ''}`,
   });
   const failed: { k: GateCheck; out: string }[] = [];
   for (const k of todo) {
