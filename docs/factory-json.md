@@ -300,9 +300,11 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `setup` | string or list of string or object | `factory.json` | runs in each new worktree; a list may scope entries to paths; empty for none ([more](guide.md#factoryjson)) |
 | `setup[].run` | string | `factory.json` | the command, run from the repo root in the card’s worktree (required) |
 | `setup[].paths` | list of string | `factory.json` | globs: runs only when the change touches one |
+| `setup[].name` | string | `factory.json` | a short label the board shows for it, like Unit tests or Boundaries; the command when unset |
 | `verify` | list of string or object | `factory.json` | commands that must all pass before a PR moves on; an entry with paths runs only when the change touches them ([more](guide.md#factoryjson)) |
 | `verify[].run` | string | `factory.json` | the command, run from the repo root in the card’s worktree (required) |
 | `verify[].paths` | list of string | `factory.json` | globs: runs only when the change touches one |
+| `verify[].name` | string | `factory.json` | a short label the board shows for it, like Unit tests or Boundaries; the command when unset |
 | `devServer` | string or object | `factory.json` | a command the Verifier starts, or a stack the factory runs: services with run, env and a ready URL; {port} is the service's own free port, {port:&lt;name>} another's ([more](guide.md#factoryjson)) |
 | `devServer.services` | list of objects | `factory.json` | the services the factory starts for the Verifier, each on a free port of its own (required) |
 | `devServer.services[].name` | string | `factory.json` | what the service is called: {port:&lt;name>} names its port, and the Verifier is told where it runs (required) |
@@ -465,6 +467,7 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `gate.checks` | list of string or object | `factory.json` | the commands Gate A runs in the card's worktree after each Builder round, in order; an entry with paths runs only when the change touches them (required) |
 | `gate.checks[].run` | string | `factory.json` | the command, run from the repo root in the card’s worktree (required) |
 | `gate.checks[].paths` | list of string | `factory.json` | globs: runs only when the change touches one |
+| `gate.checks[].name` | string | `factory.json` | a short label the board shows for it, like Unit tests or Boundaries; the command when unset |
 | `gate.retries` | integer | `factory.json` | how often a failing check runs again before it counts as failing; one that passes on a rerun is marked flaky and does not go back to the Builder (default 2) |
 | `gate.maxLines` | integer | `factory.json` | the most failing lines the Builder is sent for one failing run, all checks together; the whole log stays in .factory/log/ (default 150) |
 | `gate.maxRounds` | integer | `factory.json` | how many times in a row Gate A may send a card back to the Builder before it stops for you (default 2) |

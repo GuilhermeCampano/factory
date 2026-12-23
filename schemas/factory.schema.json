@@ -1071,6 +1071,11 @@
               },
               "minItems": 1,
               "description": "globs: runs only when the change touches one"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "a short label the board shows for it, like Unit tests or Boundaries; the command when unset"
             }
           }
         }

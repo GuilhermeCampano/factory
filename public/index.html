@@ -685,6 +685,352 @@
       .colnone {
         padding: 4px 0 0 16px;
       }
+      /* Pipelines (ADR 0009): one row per card, its steps a line of shapes. Circle: an agent. Square: a script's gate.
+     Diamond: you. Filled when done, ringed while at work, red when it failed or waits for you. */
+      .viewbar {
+        display: flex;
+        justify-content: flex-end;
+        padding: 0 32px;
+        margin-bottom: -8px;
+      }
+      .viewsw {
+        display: flex;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--well);
+      }
+      .viewsw button {
+        padding: 6px 12px;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+        color: var(--sub);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .viewsw button[aria-pressed='true'] {
+        background: var(--card);
+        color: var(--ink);
+        box-shadow: 0 1px 2px var(--shade);
+      }
+      .board.piped {
+        padding: 16px 32px 24px;
+      }
+      .pipes {
+        max-width: 1040px;
+        margin: 0 auto;
+      }
+      .pp-pgroup + .pp-pgroup {
+        margin-top: 20px;
+      }
+      .pp-pgroup h3 {
+        margin: 0 0 8px 6px;
+        color: var(--sub);
+        font-size: 14px;
+        font-weight: 800;
+      }
+      .pp-pgroup h3.pp-mine {
+        color: var(--red);
+      }
+      .pp-pbox {
+        overflow: hidden;
+        border-radius: 16px;
+        background: var(--card);
+      }
+      .pp-prow + .pp-prow {
+        border-top: 1px solid var(--well);
+      }
+      .pp-phead {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr) minmax(0, 300px);
+        gap: 14px;
+        align-items: center;
+        width: 100%;
+        padding: 13px 18px;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .pp-phead:hover,
+      .pp-prow.pp-open .pp-phead {
+        background: var(--lane);
+      }
+      .pp-phead .ticket {
+        justify-self: start;
+      }
+      .pp-ptitle {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        min-width: 0;
+      }
+      .pp-ptitle strong {
+        font-size: 15px;
+      }
+      .pp-psays {
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 700;
+        text-align: right;
+      }
+      .pp-psays.pp-you {
+        color: var(--red);
+      }
+      .pp-pchain {
+        display: flex;
+        align-items: center;
+      }
+      .pp-pchain .pp-pl {
+        width: 14px;
+        border-top: 2px solid var(--well2);
+      }
+      .pp-pchain .pp-pl.pp-d {
+        border-color: var(--sub);
+        opacity: 0.6;
+      }
+      .pp-pn {
+        flex: none;
+        display: block;
+        box-sizing: border-box;
+        width: 12px;
+        height: 12px;
+        border: 2px solid var(--well2);
+        background: var(--card);
+      }
+      .pp-pn.pp-llm {
+        border-radius: 50%;
+      }
+      .pp-pn.pp-gate {
+        border-radius: 2px;
+      }
+      .pp-pn.pp-you {
+        width: 11px;
+        height: 11px;
+        transform: rotate(45deg);
+      }
+      .pp-pn.pp-sd {
+        border-color: var(--sub);
+        background: var(--sub);
+        opacity: 0.6;
+      }
+      .pp-pn.pp-gate.pp-sd {
+        border-color: var(--live);
+        background: var(--live);
+        opacity: 1;
+      }
+      .pp-pn.pp-sn {
+        border-color: var(--ink);
+      }
+      .pp-pn.pp-sw {
+        border-style: dashed;
+        border-color: var(--ink);
+      }
+      .pp-pn.pp-sf,
+      .pp-pn.pp-sy {
+        border-color: var(--red);
+        background: var(--red);
+      }
+      .pp-pn.pp-sh {
+        border-style: dashed;
+        border-color: var(--sub);
+      }
+      .pp-pdetail {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 6px 18px 18px 116px;
+      }
+      .pp-wf {
+        display: flex;
+        align-items: center;
+        overflow-x: auto;
+        padding: 6px 2px 10px;
+      }
+      .pp-wl {
+        flex: 1 0 16px;
+        max-width: 40px;
+        border-top: 2px dashed var(--well2);
+      }
+      .pp-wl.pp-d {
+        border-top-style: solid;
+        border-color: var(--sub);
+        opacity: 0.6;
+      }
+      .pp-wnode {
+        display: flex;
+        flex: none;
+        gap: 8px;
+        align-items: center;
+        padding: 7px 12px 7px 10px;
+        border: 1.5px solid var(--well2);
+        border-radius: 10px;
+        font-size: 13px;
+      }
+      .pp-wnode b {
+        display: block;
+      }
+      .pp-wnode small {
+        color: var(--sub);
+        font-size: 12px;
+      }
+      .pp-wnode.pp-gate {
+        border-style: dashed;
+      }
+      .pp-wnode.pp-sf,
+      .pp-wnode.pp-sy {
+        border-color: var(--red);
+      }
+      .pp-wfan {
+        display: flex;
+        flex: none;
+        flex-direction: column;
+        gap: 5px;
+        padding: 6px 8px;
+        border: 1.5px solid var(--well2);
+        border-radius: 12px;
+      }
+      .pp-wfan.pp-gate {
+        border-style: dashed;
+      }
+      .pp-wfname {
+        color: var(--live);
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .pp-wfan.pp-llm .pp-wfname {
+        color: var(--sub);
+      }
+      .pp-chk {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        max-width: 170px;
+        padding: 3px 8px;
+        border-radius: 7px;
+        background: var(--well);
+        font-size: 12px;
+      }
+      .pp-chk i {
+        flex: none;
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+        background: var(--well2);
+      }
+      .pp-chk.pp-ok i {
+        background: var(--live);
+      }
+      .pp-fan.pp-llm .pp-chk i {
+        border-radius: 50%;
+      }
+      .pp-chk.pp-found i {
+        background: var(--warn);
+      }
+      .pp-chk.pp-flaky i {
+        background: var(--yellow);
+      }
+      .pp-chk.pp-run i {
+        background: var(--live);
+        opacity: 0.45;
+      }
+      .pp-chk.pp-bad {
+        background: var(--redbg);
+        box-shadow: inset 0 0 0 1.5px var(--red);
+      }
+      .pp-chk.pp-bad i {
+        background: var(--red);
+      }
+      .pp-pfail {
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: var(--redbg);
+      }
+      .pp-pfail .pp-x {
+        color: var(--red);
+        font-weight: 800;
+      }
+      .pp-pfail pre {
+        margin: 8px 0;
+        padding: 8px 12px;
+        overflow-x: auto;
+        border-radius: 8px;
+        background: var(--card);
+        font-size: 12.5px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+      }
+      .pp-pfoot {
+        display: flex;
+        gap: 12px;
+        font-size: 13px;
+      }
+      .pp-popen {
+        font-size: 13px;
+      }
+      .pp-pnone {
+        padding: 24px;
+        text-align: center;
+      }
+      @media (max-width: 720px) {
+        .viewsw button {
+          padding: 6px 10px;
+        }
+        .board.piped {
+          padding: 12px;
+        }
+        .pp-phead {
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 6px 10px;
+          padding: 12px 14px;
+        }
+        .pp-phead .ticket {
+          grid-column: 2;
+          grid-row: 1;
+          justify-self: end;
+        }
+        .pp-ptitle {
+          grid-column: 1 / -1;
+          grid-row: 1;
+          padding-right: 80px;
+        }
+        .pp-psays {
+          grid-column: 1 / -1;
+          text-align: left;
+        }
+        .pp-pdetail {
+          padding: 4px 14px 16px;
+        }
+        .pp-wf {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+        .pp-wl {
+          flex: none;
+          width: 0;
+          height: 10px;
+          margin-left: 16px;
+          border-top: 0;
+          border-left: 2px dashed var(--well2);
+        }
+        .pp-wl.pp-d {
+          border-left-style: solid;
+          border-color: var(--sub);
+        }
+        .pp-wfan {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+        .pp-wfname {
+          width: 100%;
+        }
+      }
       /* Who does each station's work (ADR 0009): an agent (costs tokens), a script (costs nothing) or you. */
       .kind {
         display: inline-block;
@@ -1422,7 +1768,7 @@
       }
       /* Epics on the board, and one epic's stories as a chain */
       /* An epic's own page, in place of the board: the brief in tabs on the left, where its stories are on the right */
-      body.paged :is(.zone, .board, .keys, .sttrack) {
+      body.paged :is(.zone, .board, .keys, .sttrack, .viewbar) {
         display: none;
       }
       .page {
@@ -4354,9 +4700,13 @@
       <section aria-label="Crew" class="crew" id="crew"></section>
     </div>
 
+    <div class="viewbar">
+      <div class="viewsw" id="viewsw" role="group" aria-label="Board view" title="Switch the view (V)"></div>
+    </div>
     <nav class="sttrack" id="sttrack" aria-label="Stations"></nav>
     <main aria-label="Board" class="board" id="boardmain">
       <div class="cols" id="cols"></div>
+      <div class="pipes" id="pipes" hidden></div>
       <div id="boardnote" hidden></div>
     </main>
     <main class="page" id="page" tabindex="-1" hidden></main>
@@ -4755,7 +5105,8 @@
           { class: 'pips', 'aria-hidden': 'true' },
           list.map((r) => h('i', { class: `pip ${r}` })),
         );
-      function gateLine(c) {
+      // What a card's gate says in one line: pips (one per check) and words. Columns and Pipelines both use it.
+      function gateSays(c) {
         if (c.column === 'Gate A' && c.gate) {
           const g = c.gate;
           const done = g.checks || [];
@@ -4771,7 +5122,7 @@
                 : g.state === 'pass'
                   ? `${planned.length} passed`
                   : 'queued';
-          return h('span', { class: 'gline sub' }, pipsEl(pips), h('span', {}, text));
+          return { pips, text };
         }
         if (c.column === 'Gate B') {
           const ks = c.checks || [];
@@ -4787,20 +5138,229 @@
                   : bad
                     ? `${bad} failed`
                     : `${pips.filter((p) => p === 'ok').length} of ${ks.length} passed`;
-          return h(
-            'span',
-            { class: 'gline sub' },
-            ks.length ? pipsEl(pips) : null,
-            h('span', { class: 'cut' }, `CI ${text}`),
-          );
+          return { pips: ks.length ? pips : null, text: `CI ${text}` };
         }
         if (c.heldBy?.length)
-          return h(
-            'span',
-            { class: 'gline sub' },
-            h('span', { class: 'cut' }, `Waits for ${c.heldBy.map((n) => `#${n}`).join(', ')}: same files`),
-          );
+          return { pips: null, text: `Waits for ${c.heldBy.map((n) => `#${n}`).join(', ')}: same files` };
         return null;
+      }
+      function gateLine(c) {
+        const g = gateSays(c);
+        if (!g) return null;
+        return h(
+          'span',
+          { class: 'gline sub' },
+          g.pips ? pipsEl(g.pips) : null,
+          h('span', { class: c.column === 'Gate A' ? null : 'cut' }, g.text),
+        );
+      }
+
+      // ---------- Pipelines: the board as one row per card, its steps a line of shapes (ADR 0009) ----------
+      // A circle is an agent's step, a square a script's gate, a diamond yours: the shape says who, so no tag says it
+      // again. Rows group by what they need: you, an agent at work, a wait. A row opens in place to its workflow graph.
+      let boardView = localStorage.getItem('factory-view') === 'pipes' ? 'pipes' : 'cols';
+      let pipeOpen = null;
+      function setView(v) {
+        boardView = v;
+        localStorage.setItem('factory-view', v);
+        paintBoard();
+      }
+      const pipeSteps = () => board.columns.filter((n) => n !== 'Inbox' && n !== 'Done');
+      const shapeOf = (n) => `pp-${GATES.includes(n) ? 'gate' : n === 'Merge' ? 'you' : 'llm'}`;
+      // Each step's state on a card: done, now, failed, yours, held, waiting its turn, or still to come.
+      function stepState(c, name) {
+        const steps = pipeSteps();
+        const at = steps.indexOf(c.column);
+        const i = steps.indexOf(name);
+        if (c.column === 'Done') return 'd';
+        if (at < 0 || i > at) return '';
+        if (i < at) return 'd';
+        if (c.error) return 'f';
+        if (name === 'Gate A' && c.gate?.state === 'fail') return 'f';
+        if (name === 'Gate B' && (c.conflicting || (c.checks || []).some((k) => checkMark(k.status)[0] === '')))
+          return 'f';
+        if (onDesk(c)) return 'y';
+        if (c.heldBy?.length) return 'h';
+        if (c.working || c.gate?.state === 'running') return 'n';
+        return 'w';
+      }
+      const STEP_SAYS = { d: 'done', n: 'working', f: 'failed', y: 'yours', h: 'held', w: 'waiting', '': 'to come' };
+      function chainEl(c) {
+        const steps = pipeSteps();
+        const states = steps.map((n) => stepState(c, n));
+        return h(
+          'span',
+          {
+            class: 'pp-pchain',
+            role: 'img',
+            'aria-label': steps.map((n, i) => `${n} ${STEP_SAYS[states[i]]}`).join(', '),
+          },
+          steps.map((n, i) => [
+            i ? h('i', { class: `pp-pl${states[i - 1] === 'd' && states[i] ? ' pp-d' : ''}` }) : null,
+            h('i', { class: `pp-pn ${shapeOf(n)} pp-s${states[i] || 't'}`, title: n }),
+          ]),
+        );
+      }
+      const pipeGroup = (c) =>
+        onDesk(c) || c.error
+          ? 'you'
+          : c.column === 'Inbox'
+            ? 'inbox'
+            : c.heldBy?.length || c.paused || c.queued || (c.column === 'Gate A' && c.gate?.state === 'queued')
+              ? 'wait'
+              : 'work';
+      const PIPE_GROUPS = [
+        ['you', 'Your turn'],
+        ['work', 'Working'],
+        ['wait', 'Waiting'],
+        ['inbox', 'Inbox'],
+      ];
+      const saysOf = (c) => {
+        const t = c.error ? 'Stopped on an error' : gateSays(c)?.text || noteOf(c) || HINT[c.column] || '';
+        return t.charAt(0).toUpperCase() + t.slice(1);
+      };
+      function pipeRow(c, group) {
+        const open = pipeOpen === c.number;
+        const id = `pipe-${c.number}`;
+        return h(
+          'div',
+          { key: c.number, class: `pp-prow${open ? ' pp-open' : ''}` },
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'pp-phead',
+              'aria-expanded': String(open),
+              'aria-controls': open ? id : null,
+              onclick: () => {
+                pipeOpen = open ? null : c.number;
+                paintBoard();
+              },
+            },
+            h('span', { class: 'ticket' }, c.code || `#${c.number}`),
+            h(
+              'span',
+              { class: 'pp-ptitle' },
+              h('strong', { class: 'cut', title: c.title }, c.title),
+              group !== 'inbox' ? chainEl(c) : null,
+            ),
+            h('span', { class: `pp-psays${group === 'you' ? ' pp-yours' : ''}` }, saysOf(c)),
+          ),
+          open ? h('div', { class: 'pp-pdetail', id }, pipeDetail(c)) : null,
+        );
+      }
+      // One step of the graph, or a gate fanned out into its checks, Review into its lenses (like a CI workflow).
+      function wfNode(c, name) {
+        const st = stepState(c, name);
+        const RES = { pass: 'ok', fail: 'bad', flaky: 'flaky' };
+        let fan = null;
+        if (name === 'Gate A' && c.gate) {
+          const g = c.gate;
+          const done = g.checks || [];
+          const planned = g.planned || done.map((k) => k.run);
+          fan = planned.map((run, i) => [
+            g.names?.[i] || done[i]?.name || run,
+            done[i] ? RES[done[i].result] : run === g.current ? 'run' : '',
+          ]);
+          if (g.strays?.length) fan.push(['stray files', 'bad']);
+        } else if (name === 'Gate B' && st && c.checks?.length)
+          fan = c.checks.map((k) => [k.name, { ok: 'ok', '': 'bad' }[checkMark(k.status)[0]] || 'run']);
+        else if (name === 'Review' && c.lenses?.length > 1 && st !== '')
+          fan = c.lenses.map((l) => [`${l.name}${l.findings ? ` · ${l.findings}` : ''}`, l.findings ? 'found' : 'ok']);
+        if (fan)
+          return h(
+            'div',
+            { class: `pp-wfan ${shapeOf(name)}`, role: 'group', 'aria-label': name },
+            h('span', { class: 'pp-wfname' }, name, shapeOf(name) === 'pp-gate' ? ' · $0' : ''),
+            fan.map(([label, r]) =>
+              h(
+                'span',
+                { class: `pp-chk pp-${r || 'todo'}`, title: label },
+                h('i'),
+                h('code', { class: 'cut' }, label),
+              ),
+            ),
+          );
+        return h(
+          'div',
+          { class: `pp-wnode ${shapeOf(name)} pp-s${st || 't'}` },
+          h('i', { class: `pp-pn ${shapeOf(name)} pp-s${st || 't'}` }),
+          h('span', {}, h('b', {}, name), h('small', {}, STEP_SAYS[st])),
+        );
+      }
+      function pipeDetail(c) {
+        const steps = pipeSteps();
+        const failed =
+          c.column === 'Gate A' && c.gate?.state === 'fail'
+            ? (c.gate.checks || []).filter((k) => k.result === 'fail')
+            : [];
+        const ciBad = c.column === 'Gate B' ? (c.checks || []).filter((k) => checkMark(k.status)[0] === '') : [];
+        return [
+          h(
+            'div',
+            { class: 'pp-wf' },
+            steps.map((n, i) => [
+              i ? h('i', { class: `pp-wl${stepState(c, steps[i - 1]) === 'd' ? ' pp-d' : ''}` }) : null,
+              wfNode(c, n),
+            ]),
+          ),
+          failed.map((k) =>
+            h(
+              'div',
+              { class: 'pp-pfail' },
+              h(
+                'p',
+                {},
+                h('span', { class: 'pp-x' }, '✕ '),
+                k.name ? [h('b', {}, k.name), ' · '] : null,
+                h('code', {}, k.run),
+              ),
+              h('pre', { class: 'mono' }, (k.excerpt || []).join('\n')),
+              h(
+                'p',
+                { class: 'sub pp-pfoot' },
+                h('span', { class: 'grow' }, `The Builder got these ${plural(k.excerpt?.length || 0, 'line')}`),
+                h(
+                  'a',
+                  { href: `/api/gate-log?n=${c.number}`, target: '_blank', rel: 'noopener' },
+                  `Full log · ${plural(c.gate.logLines || 0, 'line')} ↗`,
+                ),
+              ),
+            ),
+          ),
+          c.gate?.strays?.length && c.column === 'Gate A'
+            ? h('p', { class: 'sub' }, `Not committed: ${c.gate.strays.join(', ')}`)
+            : null,
+          ciBad.length ? checksList(ciBad) : null,
+          h('p', { class: 'pp-popen' }, h('a', { href: `#/card/${c.number}` }, 'Open the card')),
+        ];
+      }
+      function pipesEl() {
+        const cards = board.cards.filter((c) => c.column !== 'Done');
+        const groups = PIPE_GROUPS.map(([k, name]) => [k, name, cards.filter((c) => pipeGroup(c) === k)]).filter(
+          ([, , list]) => list.length,
+        );
+        if (!groups.length) return h('p', { class: 'sub pp-pnone' }, 'Nothing in flight. Done cards are in Columns.');
+        return groups.map(([k, name, list]) =>
+          h(
+            'section',
+            { key: k, class: 'pp-pgroup', 'aria-label': name },
+            h('h3', { class: k === 'you' ? 'pp-mine' : null }, `${name} · ${list.length}`),
+            h(
+              'div',
+              { class: 'pp-pbox' },
+              list.map((c) => pipeRow(c, k)),
+            ),
+          ),
+        );
+      }
+      function viewSwitch() {
+        return [
+          ['cols', 'Columns'],
+          ['pipes', 'Pipelines'],
+        ].map(([v, label]) =>
+          h('button', { type: 'button', 'aria-pressed': String(boardView === v), onclick: () => setView(v) }, label),
+        );
       }
 
       function inboxOrder() {
@@ -5241,8 +5801,13 @@
         $('menubadge').textContent = n || '';
         const st = boardState();
         if (st === 'loading') return renderLoading();
-        $('cols').hidden = !!st;
-        $('sttrack').hidden = !!st;
+        const pipes = boardView === 'pipes' && !st;
+        $('cols').hidden = !!st || pipes;
+        $('sttrack').hidden = !!st || pipes;
+        $('pipes').hidden = !pipes;
+        $('boardmain').classList.toggle('piped', pipes);
+        paint($('viewsw'), viewSwitch());
+        if (pipes) paint($('pipes'), pipesEl());
         $('boardnote').hidden = !st;
         paint(
           $('boardnote'),
@@ -9585,6 +10150,7 @@
           ['Y', 'Your turn'],
           ['1 – 4', 'Board, Epics, Activity, Deploy'],
           ['T', 'Switch between light and dark'],
+          ['V', 'Switch the board between Columns and Pipelines'],
           ['?', 'This list'],
           ['Alt + ↑↓', 'Move an Inbox card up or down the queue'],
           ['←→', 'On an epic, switch tabs; on a screenshot, go to the next one'],
@@ -9986,6 +10552,7 @@
           e.preventDefault();
           openMenu();
         } else if (k === 't') toggleTheme();
+        else if (k === 'v' && board && !pageKey) setView(boardView === 'pipes' ? 'cols' : 'pipes');
         else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && pageKey?.startsWith('#/epic/')) {
           const tbs = [...document.querySelectorAll('#page .etabs .tb')],
             i = tbs.findIndex((b) => b.getAttribute('aria-selected') === 'true');

@@ -937,3 +937,55 @@ test('with a gate, Gate A and Gate B are stations, a card shows the lines the Bu
     f.close();
   }
 });
+
+test('Pipelines shows a row per card grouped by what it needs, and a row opens in place on its workflow', async ({
+  page,
+}) => {
+  const failing = 'echo "src/a.ts:3:1 error: wrong"; exit 1';
+  const f = await factory(
+    {
+      planner: [{ ...highImpactPlan, impact: 'low' }],
+      builder: [{ status: 'built', summary: 'Built it.', pr: 3 }, { hang: true }],
+      reviewer: [],
+      verifier: [],
+    },
+    {
+      issues,
+      config: {
+        gate: {
+          checks: [
+            { run: 'true', name: 'Lint' },
+            { run: failing, name: 'Unit tests' },
+          ],
+          retries: 0,
+          maxRounds: 1,
+        },
+      },
+    },
+  );
+  try {
+    await f.run();
+    await f.until((c) => c.gate?.state === 'fail');
+    await page.goto(f.url + '/#/');
+    await page.getByRole('button', { name: 'Pipelines' }).click();
+    await expect(page.locator('#cols')).toBeHidden();
+    const row = page.getByRole('button', { name: /PAY-01/ });
+    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(row.getByRole('img')).toHaveAttribute('aria-label', /Gate A failed/);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    const graph = page.getByRole('group', { name: 'Gate A' });
+    await expect(graph.getByText('Lint')).toBeVisible();
+    await expect(graph.getByText('Unit tests')).toBeVisible();
+    await expect(page.locator('.pp-pfail pre')).toContainText('src/a.ts:3:1 error: wrong');
+    await expect(page.getByRole('link', { name: /Full log/ })).toHaveAttribute('href', '/api/gate-log?n=1');
+    await expectNoAxeViolations(page);
+    // The view sticks across loads, and V switches back.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Pipelines' })).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('v');
+    await expect(page.locator('#cols')).toBeVisible();
+  } finally {
+    f.close();
+  }
+});

@@ -88,6 +88,7 @@ import {
   awsPlanPrompt,
   lensPrompt,
   lensesFor,
+  lensCounts,
   plainReview,
   settledIn,
   standardsPrompt,
@@ -1216,6 +1217,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     const nothingLeft = r.status === 'blockers' && settled.length > 0 && !toFix(findings).length;
     // The merge box says it plainly; the Reviewer's own summary stays in its session and the spec's Review log.
     c.review = plainReview(r.status === 'clean' || nothingLeft, reviewersOf(r), findings);
+    c.lenses = lensCounts(reviewersOf(r), findings);
     if (r.status === 'clean' || nothingLeft) {
       await closeRound(c, 'nothing');
       if (lane === 'noVerify') {

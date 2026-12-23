@@ -295,6 +295,8 @@ export interface Card {
   summary?: string;
   pr?: number;
   review?: string;
+  /** The last review's lenses and what each raised (src/lenses.ts lensCounts), for the board's Review step. */
+  lenses?: { name: string; findings: number; blockers: number }[];
   verified?: string;
   /** The lane its change took when it last reached Review (src/lanes.ts); unset for the full way. */
   lane?: Exclude<Lane, 'full'>;

@@ -32,6 +32,7 @@ async function runOne(c: Card, gate: Gate, files: string[]): Promise<GateRun> {
     checks: [],
     skipped: skipped.map((k) => k.run),
     planned: todo.map((k) => k.run),
+    names: todo.map((k) => k.name ?? ''),
     log: path.relative(DATA, log),
   };
   c.gate = run;
@@ -46,7 +47,14 @@ async function runOne(c: Card, gate: Gate, files: string[]): Promise<GateRun> {
     save();
     emit(c.number, { kind: 'progress', text: `Gate A: ${k.run}` });
     let res = await exec(k.run, c.worktree, log, gate.timeoutMin * 60_000);
-    const check: GateCheck = { run: k.run, result: 'pass', code: res.code, ms: res.ms, runs: 1 };
+    const check: GateCheck = {
+      run: k.run,
+      ...(k.name ? { name: k.name } : {}),
+      result: 'pass',
+      code: res.code,
+      ms: res.ms,
+      runs: 1,
+    };
     // A failing check runs again: a flaky test should not cost the Builder a round, and should be named as flaky.
     let out = res.out;
     for (let i = 0; res.code !== 0 && i < gate.retries; i++) {

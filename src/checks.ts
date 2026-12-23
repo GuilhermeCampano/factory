@@ -7,6 +7,8 @@ export type CheckEntry = string | { run: string; paths?: string[] };
 export interface Check {
   run: string;
   paths: string[];
+  /** A short label for the board ("Unit tests"); the command when unset. */
+  name?: string;
 }
 
 /** Every form the config allows, as checks: a string, a list of strings and objects, or nothing. */
@@ -15,9 +17,10 @@ export function checksOf(v: unknown): Check[] {
   return list.flatMap((x): Check[] => {
     if (typeof x === 'string') return x.trim() ? [{ run: x.trim(), paths: [] }] : [];
     if (x && typeof x === 'object' && typeof (x as { run?: unknown }).run === 'string') {
-      const o = x as { run: string; paths?: unknown };
+      const o = x as { run: string; paths?: unknown; name?: unknown };
       const paths = Array.isArray(o.paths) ? o.paths.filter((p): p is string => typeof p === 'string' && !!p) : [];
-      return [{ run: o.run.trim(), paths }];
+      const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : undefined;
+      return [{ run: o.run.trim(), paths, ...(name ? { name } : {}) }];
     }
     return [];
   });

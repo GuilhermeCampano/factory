@@ -124,6 +124,8 @@ export function summary(i: Item) {
     gate: c?.gate ?? null,
     // Cards in flight it waits for before Build, because they change the same files.
     heldBy: c?.heldBy ?? [],
+    // The last review's lenses and what each raised.
+    lenses: c?.lenses ?? [],
     // On the owner's desk to merge only once CI passed on the latest commit and the branch merges cleanly.
     ready: c?.stage === 'merge' && mergeReady(c.ci, c.conflicting ? 'CONFLICTING' : undefined),
     checks: c?.checks || [],
