@@ -3,9 +3,11 @@
 // alone is merged by the factory when git can do it cleanly. The rules are pure in src/cifix.ts; this does the work.
 import { record } from './activity.js';
 import { ciKey, ciTrouble, latestChecks, runIdOf } from './cifix.js';
-import { cfg, sh } from './config.js';
+import { cfg } from './config.js';
 import { gh } from './github.js';
 import { gateOf } from './gate.js';
+import { conflictItem, settledLine } from './conflicts.js';
+import { mergeBase } from './mergebase.js';
 import { localCiBusy, localCiFailing, retryLocalCi } from './localcirun.js';
 import { ciFix } from './pipeline.js';
 import type { GhPr } from './snapshot.js';
@@ -25,19 +27,6 @@ async function rerunActions(c: Card, pr: GhPr): Promise<boolean> {
   return true;
 }
 
-/** Merges the base into the card's branch and pushes it; false when git can't do it alone (a real conflict). */
-async function mergeBase(c: Card): Promise<boolean> {
-  try {
-    await sh('git', ['fetch', '-q', 'origin', cfg.base], c.worktree);
-    await sh('git', ['merge', '--no-edit', `origin/${cfg.base}`], c.worktree);
-    await sh('git', ['push', '-q', 'origin', `HEAD:refs/heads/${c.branch}`], c.worktree);
-    return true;
-  } catch {
-    await sh('git', ['merge', '--abort'], c.worktree).catch(() => '');
-    return false;
-  }
-}
-
 /**
  * What to do about a red or conflicting PR, once per head. `problems` are the Builder's items (src/cifix.ts
  * ciProblems). Retries first; only a real failure, or a conflict git can't merge, goes to the Builder.
@@ -50,11 +39,22 @@ export async function handleRed(c: Card, pr: GhPr, problems: string[], local: bo
   if (trouble === 'conflict') {
     c.ciSent = key;
     save();
-    if (await mergeBase(c)) {
-      record('factory', `Merged ${cfg.base} into PR #${String(c.pr)}: it no longer conflicts.`, { card: c.number });
+    const m = await mergeBase(c);
+    if (m.ok) {
+      record(
+        'factory',
+        m.settled.length
+          ? `${settledLine(cfg.base, m.settled)} PR #${String(c.pr)} no longer conflicts.`
+          : `Merged ${cfg.base} into PR #${String(c.pr)}: it no longer conflicts.`,
+        { card: c.number },
+      );
       return;
     }
-    return ciFix(c, problems, head, { count: false });
+    // Only the files no rule settles are the Builder's: say which.
+    const items = m.left.length
+      ? problems.map((p) => (/^The branch conflicts with /.test(p) ? conflictItem(cfg.base, m.left) : p))
+      : problems;
+    return ciFix(c, items, head, { count: false });
   }
   // A red head runs once more first: a flaky test or a refused run should not cost a fix round.
   const ref = { card: c.number, pr: c.pr ?? 0, sha: head, branch: c.branch };

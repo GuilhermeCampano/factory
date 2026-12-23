@@ -20,9 +20,18 @@ export interface GateConfig {
   timeoutMin?: number;
   /** Fail when the Builder left files uncommitted or untracked in the worktree (default true). */
   strays?: boolean;
+  /** Merge the base branch in before the checks when it moved, settling conflicts by `conflicts` rules (default true). */
+  mergeBase?: boolean;
 }
 
-export const GATE_DEFAULTS = { retries: 2, maxLines: 150, maxRounds: 2, timeoutMin: 20, strays: true } as const;
+export const GATE_DEFAULTS = {
+  retries: 2,
+  maxLines: 150,
+  maxRounds: 2,
+  timeoutMin: 20,
+  strays: true,
+  mergeBase: true,
+} as const;
 
 /** The gate's settings with their defaults, or null when factory.json has no `gate`: the card goes from Build to Review as before. */
 export type Gate = Required<Omit<GateConfig, 'checks'>> & { checks: Check[] };
@@ -39,6 +48,7 @@ export function gateOf(v: GateConfig | undefined | null): Gate | null {
     maxRounds: n(v.maxRounds, GATE_DEFAULTS.maxRounds, 1),
     timeoutMin: n(v.timeoutMin, GATE_DEFAULTS.timeoutMin, 1),
     strays: v.strays ?? GATE_DEFAULTS.strays,
+    mergeBase: v.mergeBase ?? GATE_DEFAULTS.mergeBase,
   };
 }
 

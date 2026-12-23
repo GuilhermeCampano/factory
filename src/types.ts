@@ -1,5 +1,6 @@
 // The records the factory reads and keeps, shared by every module.
 import type { GateConfig, GateRun } from './gate.js';
+import type { ConflictRule } from './conflicts.js';
 import type { EffortLevel, PermissionMode, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Finding } from './speclog.js';
 import type { CheckEntry } from './checks.js';
@@ -46,6 +47,8 @@ export interface Config {
   localCi?: LocalCi;
   /** Gate A (src/gate.ts, ADR 0009): checks the factory runs itself between Build and Review. Unset: Build goes straight to Review. */
   gate?: GateConfig;
+  /** Rules that settle conflicts in some files when the base is merged in (src/conflicts.ts); any other conflict is the Builder's. */
+  conflicts?: ConflictRule[];
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;

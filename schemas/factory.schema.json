@@ -976,9 +976,42 @@
         "strays": {
           "type": "boolean",
           "description": "fail when the Builder left files uncommitted or untracked in the worktree (default true)"
+        },
+        "mergeBase": {
+          "type": "boolean",
+          "description": "merge the base branch into the card's branch before the checks when it moved, settling conflicts by the `conflicts` rules; a conflict no rule settles goes back to the Builder (default true)"
         }
       },
       "description": "Gate A: checks the factory runs itself, with no agent, between Build and Review (ADR 0009). A pass costs no tokens; a failure sends the Builder only the failing lines. Unset: a card goes from Build straight to Review"
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["paths", "take"],
+        "additionalProperties": false,
+        "properties": {
+          "paths": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "globs of the files this rule settles"
+          },
+          "take": {
+            "enum": ["base", "branch", "both"],
+            "description": "base: the base branch's version (then regenerate it with `run`); branch: the card's version; both: every line from both sides (a changelog, a list)"
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "description": "a command run in the worktree once the files are settled, such as one that regenerates them; {files} is replaced by the settled files, shell-quoted"
+          }
+        }
+      },
+      "description": "Mechanical conflicts: when the factory merges the base branch into a card's branch (Gate A, or a conflicting PR in Merge), a conflict in a file that matches a rule is settled by it, with no agent. A conflict in any other file is a real code conflict and goes to the Builder"
     },
     "requiredChecks": {
       "type": "array",
