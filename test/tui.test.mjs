@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process';
 import {
   boardFromState,
   chain,
+  epicProgress,
+  inboxGroups,
   fit,
   needs,
   order,
@@ -98,7 +100,7 @@ test('Done shows its newest three; the Inbox its next five in board order, and w
   assert.match(text, /and 1 more/);
   assert.match(
     text,
-    /Inbox · 5\n BOOK-01 +Catalogue page\n BOOK-05 +Gift wrapping at checkout +Waits for BOOK-02 Checkout flow wit…\n PAY-06/,
+    /Inbox · 5\n BOOK-01 +Catalogue page +Next up\n BOOK-05 +Gift wrapping at checkout +Waits for BOOK-02 Checkout flow wit…\n PAY-06/,
   );
 });
 
@@ -271,4 +273,78 @@ test('a row keeps the title to one line, cut with an ellipsis', () => {
   assert.equal(rows.length, 1);
   assert.match(rows[0], /Look[^─]*… ✓P─✓B─●R/);
   assert.ok(rows.every((l) => !l.includes('unreadable')));
+});
+
+// An epic of 9 stories: 2 merged, 1 in flight, 6 in the Inbox; one of 2 with 1 in the Inbox; one story with no epic.
+const epicBoard = () => {
+  const inbox = (number, code, title) => ({
+    ...busyBoard.cards[0],
+    number,
+    code,
+    title,
+    column: 'Inbox',
+    waitsFor: [],
+  });
+  const cards = [
+    inbox(40, 'PLAY-03', 'Star meter'),
+    inbox(41, 'PLAY-04', 'Streak freeze'),
+    inbox(50, 'PAY-06', 'Receipts by email'),
+    inbox(42, 'PLAY-05', 'Sound on a right answer'),
+    inbox(43, 'PLAY-06', 'Daily goal'),
+    inbox(44, 'PLAY-07', 'Badges'),
+    inbox(60, '', 'Bump Node to 24'),
+    inbox(45, 'PLAY-08', 'Leaderboard'),
+  ];
+  const st = (number, column, closed = false) => ({ number, column, closed });
+  return {
+    ...busyBoard,
+    deployStops: [],
+    cards,
+    epics: [
+      {
+        number: 30,
+        code: 'PLAY',
+        title: 'Play mode',
+        stories: [
+          st(31, 'Closed', true),
+          st(32, 'Done'),
+          st(33, 'Build'),
+          ...[40, 41, 42, 43, 44, 45].map((n) => st(n, 'Inbox')),
+        ],
+      },
+      { number: 35, code: 'PAY', title: 'Payouts', stories: [st(36, 'Done'), st(50, 'Inbox')] },
+    ],
+  };
+};
+
+test('the Inbox groups its cards by epic in run order, each epic with its progress, a big one folded', () => {
+  const b = epicBoard();
+  assert.deepEqual(epicProgress(b.epics[0]), { merged: 2, flight: 1, total: 9 });
+  const groups = inboxGroups(b, b.cards);
+  assert.deepEqual(
+    groups.map((g) => [g.epic?.code ?? null, g.cards.length, g.shown.map((c) => c.number)]),
+    [
+      ['PLAY', 6, [40, 41, 42]],
+      ['PAY', 1, [50]],
+      [null, 1, [60]],
+    ],
+  );
+  const text = renderBoard(b, { width: 120, source: live, now: 0 }).join('\n');
+  assert.match(text, /Inbox · 8\n PLAY +Play mode +█+░+ +2 of 9 merged · 1 in flight\n PLAY-03 +Star meter +Next up\n/);
+  assert.match(
+    text,
+    / +\+ 3 more in PLAY\n PAY +Payouts +█+░+ +1 of 2 merged\n PAY-06 +Receipts by email\n +No epic\n #60 +Bump Node to 24/,
+  );
+  // The keys move only through the rows drawn.
+  assert.deepEqual(
+    order(b).map((c) => c.number),
+    [40, 41, 42, 50, 60],
+  );
+});
+
+test('an Inbox with no epics is one list, its next five, as before', () => {
+  const b = { ...epicBoard(), epics: [] };
+  const text = renderBoard(b, { width: 120, source: live, now: 0 }).join('\n');
+  assert.doesNotMatch(text, /No epic|merged/);
+  assert.match(text, /and 3 more/);
 });

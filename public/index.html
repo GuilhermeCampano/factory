@@ -683,6 +683,98 @@
       .pp-prow + .pp-prow {
         border-top: 1px solid var(--well);
       }
+      /* The Inbox by epic: a header with its progress (green merged, blue in flight), then its cards */
+      .pp-epic + .pp-epic {
+        border-top: 1px solid var(--well);
+      }
+      .pp-ephead {
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr) auto;
+        gap: 14px;
+        align-items: center;
+        padding: 12px 18px 10px;
+        background: var(--lane);
+      }
+      .pp-epcode {
+        justify-self: start;
+        font:
+          800 11px/1 ui-monospace,
+          Menlo,
+          monospace;
+        letter-spacing: 0.02em;
+        color: var(--sub);
+        border: 1.5px solid var(--well);
+        border-radius: 999px;
+        padding: 5px 8px;
+      }
+      .pp-epname {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+      }
+      .pp-epname strong {
+        font-size: 15px;
+      }
+      .pp-noepic .pp-epname {
+        color: var(--sub);
+        font-weight: 700;
+      }
+      .pp-epbar {
+        flex: none;
+        display: flex;
+        width: 150px;
+        height: 6px;
+        border-radius: 3px;
+        overflow: hidden;
+        background: var(--well);
+      }
+      .pp-epm {
+        background: var(--V);
+      }
+      .pp-epf {
+        background: var(--P);
+      }
+      .pp-epcount {
+        flex: none;
+        color: var(--sub);
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      .pp-eplink {
+        font-size: 13.5px;
+        color: var(--sub);
+      }
+      .pp-epmore {
+        display: block;
+        width: 100%;
+        border: 0;
+        border-top: 1px solid var(--well);
+        background: none;
+        color: var(--sub);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        text-align: left;
+        padding: 12px 18px 12px 116px;
+        min-height: 44px;
+        cursor: pointer;
+      }
+      .pp-nextup {
+        display: inline-block;
+        background: var(--ink);
+        color: var(--card);
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 12px;
+      }
+      .pp-epmore:hover {
+        text-decoration: underline;
+      }
+      .pp-epmore:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: -3px;
+      }
       .deskrow {
         display: grid;
         grid-template-columns: 72px minmax(0, 1fr) auto auto;
@@ -1021,6 +1113,25 @@
         .pp-phead {
           grid-template-columns: minmax(0, 1fr) auto;
           gap: 6px 10px;
+          padding: 12px 14px;
+        }
+        .pp-ephead {
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 6px 10px;
+          padding: 12px 14px 8px;
+        }
+        .pp-epcode,
+        .pp-noepic > span:first-child {
+          display: none;
+        }
+        .pp-epname {
+          flex-wrap: wrap;
+          gap: 4px 10px;
+        }
+        .pp-epbar {
+          width: 100px;
+        }
+        .pp-epmore {
           padding: 12px 14px;
         }
         .pp-phead .ticket {
@@ -5013,7 +5124,9 @@
         ['done', 'Done'],
       ];
       const saysOf = (c) => {
-        const t = c.error ? 'Stopped on an error' : gateSays(c)?.text || noteOf(c) || HINT[c.column] || '';
+        const t = c.error
+          ? 'Stopped on an error'
+          : gateSays(c)?.text || noteOf(c) || (c.column === 'Inbox' ? '' : HINT[c.column]) || '';
         return t.charAt(0).toUpperCase() + t.slice(1);
       };
       // A row is the cursor's item (nav-c<n>): a click or Enter opens it in place, the card's side menu is one link
@@ -5053,7 +5166,8 @@
                     onkeydown: (e) => {
                       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                         e.preventDefault();
-                        reorder(c.number, e.key === 'ArrowUp' ? -1 : 1);
+                        if (board.epics?.length) moveInEpic(c.number, e.key === 'ArrowUp' ? -1 : 1);
+                        else reorder(c.number, e.key === 'ArrowUp' ? -1 : 1);
                       }
                     },
                   }
@@ -5066,7 +5180,9 @@
               h('strong', { class: 'cut', title: c.title }, c.title),
               inbox ? null : chainEl(c),
             ),
-            h('span', { class: `pp-psays${group === 'you' ? ' pp-yours' : ''}` }, saysOf(c)),
+            inbox && saysOf(c) === 'Next up'
+              ? h('span', { class: 'pp-psays' }, h('span', { class: 'pp-nextup' }, 'Next up'))
+              : h('span', { class: `pp-psays${group === 'you' ? ' pp-yours' : ''}` }, saysOf(c)),
           ),
           open ? h('div', { class: 'pp-pdetail', id }, pipeDetail(c)) : null,
         );
@@ -5203,19 +5319,112 @@
                     ondragover: (e) => e.preventDefault(),
                     ondrop: (e) => {
                       e.preventDefault();
+                      const n = Number(e.dataTransfer.getData('text/plain'));
                       const target = e.target.closest('.pp-prow[data-n]');
-                      reorder(
-                        Number(e.dataTransfer.getData('text/plain')),
-                        0,
-                        target ? Number(target.dataset.n) : null,
-                      );
+                      // Within its epic only: the epics keep their place in the run order.
+                      if (target && epicNumOf(Number(target.dataset.n)) !== epicNumOf(n)) return;
+                      if (target) return reorder(n, 0, Number(target.dataset.n));
+                      const own = inboxOrder().filter((x) => epicNumOf(x) === epicNumOf(n));
+                      moveAfter(n, own[own.length - 1]);
                     },
                   }
                 : { class: 'pp-pbox' },
-              list.length ? list.map((c) => pipeRow(c, k)) : h('p', { class: 'sub pp-pnone' }, NONE.Inbox),
+              !list.length
+                ? h('p', { class: 'sub pp-pnone' }, NONE.Inbox)
+                : k === 'inbox'
+                  ? inboxEl(list)
+                  : list.map((c) => pipeRow(c, k)),
             ),
           ),
         );
+      }
+      // ---------- the Inbox by epic: each epic where its first card would run, with its progress; a big one folded ----------
+      const FOLD_OVER = 4,
+        FOLD_TO = 3;
+      const epicOpen = new Set();
+      const epicOfCard = (n) => board.epics?.find((d) => d.stories.some((x) => x.number === n)) || null;
+      const epicNumOf = (n) => epicOfCard(n)?.number ?? null;
+      function inboxGroups(list) {
+        const groups = [];
+        for (const c of list) {
+          const d = epicOfCard(c.number);
+          const g = groups.find((x) => (x.epic?.number ?? null) === (d?.number ?? null));
+          if (g) g.cards.push(c);
+          else groups.push({ epic: d, cards: [c] });
+        }
+        return groups;
+      }
+      function epicHead(d) {
+        if (!d)
+          return h('div', { class: 'pp-ephead pp-noepic' }, h('span'), h('span', { class: 'pp-epname' }, 'No epic'));
+        const total = toMerge(d).length,
+          done = d.stories.filter(merged).length,
+          flight = toMerge(d).filter((x) => !x.closed && !['Inbox', 'Done', 'Closed'].includes(x.column)).length;
+        const w = (x) => `${total ? (100 * x) / total : 0}%`;
+        const count = `${done} of ${total} merged${flight ? ` · ${flight} in flight` : ''}`;
+        return h(
+          'div',
+          { class: 'pp-ephead' },
+          h('span', { class: 'pp-epcode' }, d.code || `#${d.number}`),
+          h(
+            'span',
+            { class: 'pp-epname' },
+            h('strong', { class: 'cut', title: d.title }, d.title),
+            h(
+              'span',
+              { class: 'pp-epbar', role: 'img', 'aria-label': count },
+              h('i', { class: 'pp-epm', style: `width: ${w(done)}` }),
+              h('i', { class: 'pp-epf', style: `width: ${w(flight)}` }),
+            ),
+            h('span', { class: 'pp-epcount num' }, count),
+          ),
+          h('a', { class: 'pp-eplink', href: `#/epic/${d.number}` }, 'Open the epic'),
+        );
+      }
+      function inboxEl(list) {
+        const groups = inboxGroups(list);
+        // No epic among them: one plain list, as before.
+        if (groups.every((g) => !g.epic)) return list.map((c) => pipeRow(c, 'inbox'));
+        return groups.flatMap((g) => {
+          const key = g.epic?.number ?? 'none';
+          const fold = g.cards.length > FOLD_OVER && !epicOpen.has(key);
+          const shown = fold ? g.cards.slice(0, FOLD_TO) : g.cards;
+          return [
+            h('section', { key: `ep-${key}`, class: 'pp-epic', 'aria-label': g.epic ? g.epic.title : 'No epic' }, [
+              epicHead(g.epic),
+              ...shown.map((c) => pipeRow(c, 'inbox')),
+              fold
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'pp-epmore',
+                      onclick: () => {
+                        epicOpen.add(key);
+                        paintBoard();
+                      },
+                    },
+                    `+ ${g.cards.length - shown.length} more in ${g.epic ? g.epic.title : 'No epic'}`,
+                  )
+                : null,
+            ]),
+          ];
+        });
+      }
+      /** Alt + ↑↓ moves a card past its neighbour in the same epic. */
+      function moveInEpic(n, delta) {
+        const own = inboxOrder().filter((x) => epicNumOf(x) === epicNumOf(n));
+        const i = own.indexOf(n),
+          to = own[i + delta];
+        if (to == null) return;
+        if (delta < 0) reorder(n, 0, to);
+        else moveAfter(n, to);
+      }
+      function moveAfter(n, after) {
+        const order = inboxOrder().filter((x) => x !== n);
+        const at = order.indexOf(after);
+        const next = order[at + 1];
+        reorder(n, 0, next ?? null);
       }
       function inboxOrder() {
         return board.cards.filter((c) => c.column === 'Inbox').map((c) => c.number);

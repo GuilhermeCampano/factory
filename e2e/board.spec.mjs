@@ -981,3 +981,71 @@ test('a card Gate A stopped reruns only its failed checks from its row, and pass
     f.close();
   }
 });
+
+test('the Inbox groups its cards by epic, each with its progress, and a big epic folds', async ({ page }) => {
+  const f = await stoppedBoard();
+  try {
+    // Seven Inbox cards in one epic (7 of 16 merged, 2 in flight), one in a small epic, one with none.
+    await page.route('**/api/board', async (route) => {
+      const r = await route.fetch();
+      const d = await r.json();
+      const base = {
+        ...d.cards[0],
+        column: 'Inbox',
+        stage: 'inbox',
+        waiting: null,
+        working: false,
+        waitsFor: [],
+        pr: null,
+      };
+      const card = (number, code, title) => ({ ...base, number, code, title });
+      const play = [100, 101, 102, 103, 104, 105, 106];
+      d.cards = [
+        ...d.cards,
+        ...play.map((n, i) => card(n, `PLAY-0${i + 1}`, `Play story ${i + 1}`)),
+        card(120, 'PAY-06', 'Receipts by email'),
+        card(130, '', 'Bump Node to 24'),
+      ];
+      const st = (number, column, closed = false) => ({ number, code: '', title: '', column, closed });
+      d.epics = [
+        {
+          number: 90,
+          code: 'PLAY',
+          title: 'Play mode',
+          url: '',
+          features: [],
+          design: [],
+          stories: [
+            ...[91, 92, 93, 94, 95, 96, 97].map((n) => st(n, 'Closed', true)),
+            st(98, 'Build'),
+            st(99, 'Review'),
+            ...play.map((n) => st(n, 'Inbox')),
+          ],
+        },
+        {
+          number: 110,
+          code: 'PAY',
+          title: 'Payouts',
+          url: '',
+          features: [],
+          design: [],
+          stories: [st(111, 'Done'), st(120, 'Inbox')],
+        },
+      ];
+      await route.fulfill({ response: r, json: d });
+    });
+    await page.goto(f.url);
+    const inbox = page.locator('section.pp-pgroup[aria-label="Inbox"]');
+    const epic = (name) => inbox.locator(`section.pp-epic[aria-label="${name}"]`);
+    await expect(inbox.locator('section.pp-epic')).toHaveCount(3);
+    await expect(epic('Play mode').locator('.pp-epbar')).toHaveAttribute('aria-label', '7 of 16 merged · 2 in flight');
+    await expect(epic('Play mode').locator('.pp-prow')).toHaveCount(3);
+    await expect(epic('Payouts').locator('.pp-epcount')).toHaveText('1 of 2 merged');
+    await expect(epic('No epic').locator('.pp-prow')).not.toHaveCount(0);
+    await expect(inbox.locator('.pp-nextup')).toHaveCount(1);
+    await epic('Play mode').getByRole('button', { name: '+ 4 more in Play mode' }).click();
+    await expect(epic('Play mode').locator('.pp-prow')).toHaveCount(7);
+  } finally {
+    await f.close();
+  }
+});
