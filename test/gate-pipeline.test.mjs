@@ -122,6 +122,49 @@ test('a gate that keeps failing stops for the owner after maxRounds; "fixed" run
   assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 2);
 });
 
+test('"rerun" runs only the failed checks again on the same head, with no Builder', async (t) => {
+  // Lint counts its runs; the test fails until a service is "up" (a marker outside the worktree).
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rerun-'));
+  const f = await factory(
+    {
+      planner: [plan],
+      builder: [built, { status: 'fixed', summary: 'Tried.' }],
+      reviewer: [clean],
+      verifier: [pass],
+    },
+    {
+      config: {
+        gate: {
+          checks: [
+            { run: 'echo ran >> "$GATE_MARK/lint"', name: 'Lint' },
+            {
+              run: 'test -f "$GATE_MARK/up" || { echo "src/api.ts:9:1 error: service down"; exit 1; }',
+              name: 'API tests',
+            },
+          ],
+          retries: 0,
+          maxRounds: 1,
+        },
+      },
+      env: { GATE_MARK: dir },
+    },
+  );
+  t.after(f.close);
+  await f.run();
+  const c = await f.stopped('Gate A failed 2 times in a row');
+  assert.match(c.waiting.questions[0].text, /Reply "rerun"/);
+  const lintRuns = () => fs.readFileSync(path.join(dir, 'lint'), 'utf8').trim().split('\n').length;
+  assert.equal(lintRuns(), 2);
+  fs.writeFileSync(path.join(dir, 'up'), '');
+  await f.answer('rerun');
+  await f.until('merge');
+  const card = await f.card();
+  assert.equal(lintRuns(), 2, 'Lint passed on this head and did not run again');
+  assert.equal(card.gate.checks[0].kept, true);
+  assert.equal(card.gate.checks[1].result, 'pass');
+  assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 2);
+});
+
 test('uncommitted files fail the gate', async (t) => {
   const f = await factory(
     {

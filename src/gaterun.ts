@@ -13,17 +13,25 @@ let chain: Promise<unknown> = Promise.resolve();
 export const gateLogFor = (n: number, sha: string) =>
   path.join(DATA, 'log', `gate-${String(n)}-${sha.slice(0, 12)}.log`);
 
-/** Runs Gate A on the worktree's head, after the gates queued before it. The card's `gate` follows it as it goes. */
-export function runGate(c: Card, gate: Gate, files: string[]): Promise<GateRun> {
-  const next = chain.catch(() => {}).then(() => runOne(c, gate, files));
+/**
+ * Runs Gate A on the worktree's head, after the gates queued before it. The card's `gate` follows it as it goes.
+ * With `only` (the owner's "rerun"), a check outside it that passed on this same head keeps its result and does not
+ * run again: only the failed checks run, at no cost to the Builder.
+ */
+export function runGate(c: Card, gate: Gate, files: string[], only?: string[]): Promise<GateRun> {
+  const next = chain.catch(() => {}).then(() => runOne(c, gate, files, only));
   chain = next;
   return next;
 }
 
-async function runOne(c: Card, gate: Gate, files: string[]): Promise<GateRun> {
+async function runOne(c: Card, gate: Gate, files: string[], only?: string[]): Promise<GateRun> {
   const sha = (await sh('git', ['rev-parse', 'HEAD'], c.worktree)).trim();
   const log = gateLogFor(c.number, sha);
-  fs.writeFileSync(log, '');
+  // What passed on this head before, when only the failed checks run again; anything else runs in full.
+  const before =
+    only && c.gate?.sha === sha ? c.gate.checks.filter((k) => k.result !== 'fail' && !only.includes(k.run)) : [];
+  if (before.length) fs.appendFileSync(log, `\n# Rerun of the failed checks: ${only?.join(', ') ?? ''}\n`);
+  else fs.writeFileSync(log, '');
   const { run: todo, skipped } = gateChecks(gate.checks, files);
   const run: GateRun = {
     sha,
@@ -39,10 +47,17 @@ async function runOne(c: Card, gate: Gate, files: string[]): Promise<GateRun> {
   save();
   emit(c.number, {
     kind: 'progress',
-    text: `Gate A on ${sha.slice(0, 7)}: ${String(todo.length)} check${todo.length === 1 ? '' : 's'}${skipped.length ? `, ${String(skipped.length)} not for these paths` : ''}`,
+    text: before.length
+      ? `Gate A on ${sha.slice(0, 7)}: running the ${String(todo.length - before.length)} failed again, ${String(before.length)} kept`
+      : `Gate A on ${sha.slice(0, 7)}: ${String(todo.length)} check${todo.length === 1 ? '' : 's'}${skipped.length ? `, ${String(skipped.length)} not for these paths` : ''}`,
   });
   const failed: { k: GateCheck; out: string }[] = [];
   for (const k of todo) {
+    const kept = before.find((x) => x.run === k.run);
+    if (kept) {
+      run.checks.push({ ...kept, kept: true });
+      continue;
+    }
     run.current = k.run;
     save();
     emit(c.number, { kind: 'progress', text: `Gate A: ${k.run}` });

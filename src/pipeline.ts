@@ -1091,13 +1091,16 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
   // the Builder only the failing lines, and the whole log stays in a file.
   async gate(c) {
     const gate = gateOf(cfg.gate);
+    // "rerun": only the checks that failed run again on the same head, no Builder (a flake, a service that was down).
+    let only: string[] | undefined;
     if (c.answer) {
-      // The owner answered a gate stop: "fixed" or "retry" runs the gate again on the branch as it is now; other words
-      // go to the Builder as a fix, with one more gate round after it.
+      // The owner answered a gate stop: "fixed" or "retry" runs the gate again on the branch as it is now; "rerun" runs
+      // only the failed checks again; other words go to the Builder as a fix, with one more gate round after it.
       const a = c.answer;
       await followBranch(c);
       c.gateRounds = gate?.maxRounds ?? 0;
-      if (!/^\s*(fixed|retry)\b/i.test(a)) return ownerFix(c);
+      if (/^\s*rerun\b/i.test(a)) only = (c.gate?.checks ?? []).filter((k) => k.result === 'fail').map((k) => k.run);
+      else if (!/^\s*(fixed|retry)\b/i.test(a)) return ownerFix(c);
       c.answer = null;
     }
     // The gate was taken out of factory.json while the card waited: on to Review, as without one.
@@ -1139,7 +1142,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     }
     const files = await changedFiles(c);
     await scopedSetup(c, files);
-    const run = await runGate(c, gate, files);
+    const run = await runGate(c, gate, files, only);
     if (run.state === 'pass') {
       c.gateRounds = 0;
       record('factory', passLine(run), { card: c.number });
@@ -1157,7 +1160,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (c.gateRounds > gate.maxRounds)
       return stop(c, `Gate A failed ${plural(c.gateRounds, 'time')} in a row`, [
         {
-          text: `Gate A still fails on ${run.sha.slice(0, 7)} after ${plural(gate.maxRounds, 'fix round')}:\n\n${items.join('\n\n')}\n\nReply with what the Builder should do, or fix it on the branch yourself and reply "fixed".`,
+          text: `Gate A still fails on ${run.sha.slice(0, 7)} after ${plural(gate.maxRounds, 'fix round')}:\n\n${items.join('\n\n')}\n\nReply "rerun" to run only the failed checks again (a flake, a service that was down), with what the Builder should do, or fix it on the branch yourself and reply "fixed".`,
           options: [],
         },
       ]);

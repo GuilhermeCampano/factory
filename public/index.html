@@ -970,6 +970,18 @@
         gap: 12px;
         font-size: 13px;
       }
+      .pp-rerun {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      .pp-rerun .btn {
+        flex: none;
+        white-space: nowrap;
+      }
+      .pp-rerun p {
+        font-size: 13px;
+      }
       .pp-popen {
         font-size: 13px;
       }
@@ -5312,8 +5324,8 @@
                 'p',
                 {},
                 h('span', { class: 'pp-x' }, '✕ '),
-                k.name ? [h('b', {}, k.name), ' · '] : null,
-                h('code', {}, k.run),
+                // A named check says its name; the command is one hover away.
+                k.name ? h('b', { title: k.run }, k.name) : h('code', {}, k.run),
               ),
               h('pre', { class: 'mono' }, (k.excerpt || []).join('\n')),
               h(
@@ -5332,8 +5344,32 @@
             ? h('p', { class: 'sub' }, `Not committed: ${c.gate.strays.join(', ')}`)
             : null,
           ciBad.length ? checksList(ciBad) : null,
+          onDesk(c) && failed.length ? rerunBox(c, failed) : null,
           h('p', { class: 'pp-popen' }, h('a', { href: `#/card/${c.number}` }, 'Open the card')),
         ];
+      }
+      // A card that Gate A stopped: run only its failed checks again on the same commit, at $0 and with no Builder.
+      function rerunBox(c, failed) {
+        const names = failed.map((k) => k.name || k.run);
+        const rerun = async (e) => {
+          e.currentTarget.disabled = true;
+          const ok = await api(`/api/answer?n=${c.number}`, { text: 'rerun' }).then(
+            () => true,
+            () => false,
+          );
+          if (ok) flash(`Running ${names.join(', ')} again on #${c.number}.`);
+          load();
+        };
+        return h(
+          'div',
+          { class: 'pp-rerun' },
+          h('button', { type: 'button', class: 'btn', onclick: rerun }, 'Rerun failed'),
+          h(
+            'p',
+            { class: 'sub' },
+            `Only ${names.join(', ')} ${names.length === 1 ? 'runs' : 'run'} again on ${c.gate.sha.slice(0, 7)}, $0, no Builder. If ${names.length === 1 ? 'it passes' : 'they pass'}, Gate A passes. To change the code instead, open the card and tell the Builder.`,
+          ),
+        );
       }
       function pipesEl() {
         const cards = board.cards.filter((c) => c.column !== 'Done');
@@ -7420,11 +7456,13 @@
                 h(
                   'span',
                   { class: 'sub num' },
-                  k
-                    ? `${k.result === 'flaky' ? 'flaky · ' : k.result === 'fail' ? 'failed · ' : ''}${secs(k.ms)}${k.runs > 1 ? ` · ran ${k.runs}×` : ''}`
-                    : run === g.current
-                      ? 'running'
-                      : 'waiting',
+                  k?.kept
+                    ? 'passed before, kept'
+                    : k
+                      ? `${k.result === 'flaky' ? 'flaky · ' : k.result === 'fail' ? 'failed · ' : ''}${secs(k.ms)}${k.runs > 1 ? ` · ran ${k.runs}×` : ''}`
+                      : run === g.current
+                        ? 'running'
+                        : 'waiting',
                 ),
               );
             }),

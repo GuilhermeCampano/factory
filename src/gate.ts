@@ -68,6 +68,8 @@ export interface GateCheck {
   ms: number;
   /** How many times it ran: 1, or more when it failed and ran again. */
   runs: number;
+  /** Passed on this head before and kept by a rerun of the failed checks, without running again. */
+  kept?: boolean;
   /** For a failing check: the lines the Builder was sent. */
   excerpt?: string[];
   /** For a failing check: how many lines it printed in all. */
