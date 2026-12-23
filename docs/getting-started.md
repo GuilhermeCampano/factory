@@ -43,7 +43,7 @@ Without a pin, add it by hand: `/plugin marketplace add GuilhermeCampano/factory
 The board's page is optional. `factory` (or `scripts/factory.sh`) runs the board's server and the crew in one terminal; everything else works from another, in the same repo:
 
 ```sh
-factory board --watch            # the board, live: ↑↓ select a card, Enter opens it, a answers its stop, o/p open the issue/PR, q quits
+factory board --watch            # the board, live: ↑↓ select a card, Enter opens it, a answers its stop, h shows every key, q quits
 factory board                    # the same, printed once (sized to the terminal; it reads .factory/state.json when the board is off)
 factory status                   # what needs you first, each stop with its questions, then every column (--json for a script)
 factory answer 12 "1a 2b"        # answer a stop: "approve" a plan, questions by number and letter, "retry"

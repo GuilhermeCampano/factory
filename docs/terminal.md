@@ -24,6 +24,9 @@ Prints the board once and exits, sized to the terminal (`--width <n>` to choose,
   letter (`✓─✓─✕GA─○─○─□─◇`), the rest stand alone. A card waiting for another names it by code and title. A key under the board says
   so.
 
+With `watch` on and no release to read, one line says so: `W Watch on · PostHog, AWS · starts after the next deploy from
+the board`.
+
 It holds up from 80 columns. With the board off it reads `.factory/state.json` instead and says, in yellow, that this is
 the last state the board saved and when. That file has the cards the crew took, not the Inbox (that lives on GitHub:
 `/factory:status` reads it there).
@@ -69,7 +72,8 @@ The same board, kept live: it follows the board's event stream and reads it agai
 the window changes size, and waits for the board when it is off. A running step turns (a braille spinner), and a row
 whose card just moved to another step lifts for a moment; it redraws line over line, so nothing flickers, and only
 while something runs. Below the board, the selected card's full title and
-its agent's latest line. Keys:
+its agent's latest line, then the keys that do something on that card now. `h` shows them all, with what the marks and
+letters mean:
 
 | Key | Does |
 | --- | --- |
@@ -79,14 +83,16 @@ its agent's latest line. Keys:
 | `o` | open the card's issue in the browser |
 | `p` | open its PR |
 | `a` | answer its stop: shows the questions and their options, then takes your answer as on GitHub ("approve", "1a 2b", "retry" or your own words). Empty cancels |
+| `m` | send a message to the agent working on the card, as `factory say` does: it keeps working and reads it at its next step. Empty cancels |
 | `w` | open or close the release watch: under the line that says how many releases the watcher reads, a row per release with its windows (`✓1h─!24h─○72h`), what it reads as, and a problem's numbers |
 | `b` | open the board's page |
-| `r` | on a card Gate A stopped, rerun only its failed checks (the answer `rerun`: same head, $0, no Builder); anywhere else, read the board again now |
+| `r` | on a card Gate A stopped, rerun only its failed checks (the answer `rerun`: same head, $0, no Builder) |
+| `h` (or `?`) | the help screen: every key, the marks and the steps' letters. `h` or Esc goes back |
 | `q`, Esc or Ctrl-C | quit, leaving the terminal as it was |
 
 An opened card shows what the board's side panel does: its epic, branch and spec, the agent on it, the stop with each
 question and its lettered options, the PR with its CI and failing checks and the diff's size, the spec's tasks and QA
-cases ticked, and the agent's last lines of log. It stays live; `↑` `↓` move to the next card, and `a`, `o` and `p`
+cases ticked, and the agent's last lines of log. It stays live; `↑` `↓` move to the next card, and `a`, `m`, `r`, `o` and `p`
 work there too.
 
 ![A card opened in the terminal](screenshots/terminal-card.png)

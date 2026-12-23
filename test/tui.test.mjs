@@ -12,6 +12,7 @@ import {
   chain,
   epicProgress,
   inboxGroups,
+  keysFor,
   fit,
   needs,
   order,
@@ -19,6 +20,7 @@ import {
   readBoard,
   renderBoard,
   renderCard,
+  renderHelp,
   statusLine,
   sparkLine,
   watchLines,
@@ -408,4 +410,53 @@ test('a sparkline in blocks: before and after on one scale from zero', () => {
   assert.equal(sparkLine(undefined), null);
   assert.deepEqual(sparkLine({ before: [0, 0], after: [7, 7] }), ['▁▁', '██']);
   assert.deepEqual(sparkLine({ before: [0, 7], after: [] }), ['▁█', '']);
+});
+
+test('the keys under the live board are only those that do something on the selected card', () => {
+  const base = { number: 1, url: 'https://github.com/me/app/issues/1', column: 'Plan', waiting: null, pr: null };
+  const keys = (c, o = {}) => keysFor(c && { ...base, ...c }, { live: true, width: 120, ...o });
+  assert.equal(keys({}), 'Enter steps · c details · o issue · h help · q quit');
+  assert.equal(keys({ working: true }), 'm message · Enter steps · c details · o issue · h help · q quit');
+  const waiting = { title: 'Approve the plan', kind: 'approve' };
+  assert.equal(keys({ waiting }), 'a answer · Enter steps · c details · h help · q quit');
+  assert.equal(keys({ pr: 7 }), 'p open PR · Enter steps · c details · h help · q quit');
+  const stopped = { column: 'Gate A', gate: { state: 'fail' }, waiting, pr: 7 };
+  assert.match(keys(stopped), /^a answer · r rerun failed checks · p open PR · /);
+  // With the board off nothing can be answered, rerun or sent; with no card only help and quit are left.
+  assert.doesNotMatch(keys({ ...stopped, working: true }, { live: false }), /answer|rerun|message/);
+  assert.equal(keys(null), 'h help · q quit');
+  assert.match(keys({}, { releases: true }), /w watch/);
+  assert.equal(keys({ waiting }, { opened: true }), 'Esc back · a answer · ↑↓ next card · h help · q quit');
+  // Too narrow for all of them, help and quit stay.
+  const tight = keys({ ...stopped, working: true }, { width: 60, releases: true });
+  assert.ok(width(tight) <= 60, tight);
+  assert.match(tight, /^a answer .* h help · q quit$/);
+});
+
+test('the help screen has every key, the marks and the letters of this board', () => {
+  for (const w of [60, 80, 120]) {
+    const lines = renderHelp(gatedBoard, { width: w });
+    for (const l of lines) assert.ok(width(l) <= w, `${width(l)} > ${w}: ${l}`);
+    const text = lines.join('\n');
+    for (const k of ['Enter', 'c', 'a', 'm', 'r', 'p', 'o', 'w', 'b', 'q'])
+      assert.match(text, new RegExp(`^ ${k} `, 'm'));
+    for (const m of '✓●✕!‖○□◇') assert.ok(text.includes(` ${m} `), m);
+    assert.match(text, /P Plan · B Build · GA Gate A · R Review/);
+  }
+  assert.doesNotMatch(renderHelp(busyBoard, { width: 80 }).join('\n'), /GA Gate A/);
+});
+
+test('the live board leaves the legend to the help screen; printed once it keeps it', () => {
+  const at = { width: 120, source: live, now: 0 };
+  assert.match(renderBoard(gatedBoard, at).join('\n'), /✓ done/);
+  assert.doesNotMatch(renderBoard(gatedBoard, { ...at, legend: false }).join('\n'), /✓ done/);
+});
+
+test('a watch that is on with no release to read says so; one that is off says nothing', () => {
+  const at = (watch, w = 120) => renderBoard({ ...busyBoard, releases: [], watch }, { width: w, source: live, now: 0 });
+  const on = { on: true, sources: ['PostHog', 'AWS'] };
+  assert.match(at(on).join('\n'), /\nW Watch on · PostHog, AWS · starts after the next deploy from the board\n/);
+  for (const l of at(on, 80)) assert.ok(width(l) <= 80, l);
+  assert.doesNotMatch(at({ on: false, sources: [] }).join('\n'), /Watch on/);
+  assert.doesNotMatch(at(undefined).join('\n'), /Watch on/);
 });

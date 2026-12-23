@@ -64,6 +64,8 @@ export interface Board {
   epics?: BoardEpic[];
   /** OPS-04: the releases the watcher reads now or read in the past day (src/watch.ts releaseRows). */
   releases?: BoardRelease[];
+  /** Whether `watch` is on in factory.json, and the names of the sources it reads. */
+  watch?: { on: boolean; sources: string[] };
 }
 export interface BoardRelease {
   deployId: string;
@@ -386,6 +388,8 @@ export interface RenderOpts {
   now?: number;
   /** The release watch opened (w): a row per release under its line. */
   watchOpen?: boolean;
+  /** false: no key to the marks under the board. The live view has it on its help screen (h). */
+  legend?: boolean;
 }
 
 /** A gate failed and stopped for you: "rerun" runs only its failed checks again, on the same head, with no Builder. */
@@ -549,6 +553,13 @@ export function watchLines(rs: BoardRelease[], W: number, on: boolean, open: boo
   }
   return out;
 }
+/** With `watch` on and no release to read, one line says so: an empty board must not look like a watch that is off. */
+function watchIdle(b: Board, W: number, on: boolean): string[] {
+  if (!b.watch?.on) return [];
+  const lead = 'W Watch on';
+  const rest = ` · ${b.watch.sources.join(', ')} · starts after the next deploy from the board`;
+  return [paint(on, lead, 'bold') + paint(on, fit(rest, W - lead.length).trimEnd(), 'dim')];
+}
 const short7 = (sha: string) => sha.slice(0, 7);
 const BLOCKS = '▁▂▃▄▅▆▇█';
 /** A check's points as block characters, before and after the release, on one scale. */
@@ -589,7 +600,7 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     );
   if (b.loadError) out.push(paint(on, fit(`GitHub could not be read: ${b.loadError}`, W), 'red'));
   out.push(rule);
-  const watch = watchLines(b.releases ?? [], W, on, !!o.watchOpen);
+  const watch = b.releases?.length ? watchLines(b.releases, W, on, !!o.watchOpen) : watchIdle(b, W, on);
 
   // Each row: code, title (cut with …), the pipeline, what it says. The pipeline lines up in one column.
   const steps = stepsOf(b);
@@ -714,17 +725,12 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   }
   out.push(rule);
 
-  const gated = steps.some((n) => GATES.has(n));
-  out.push(
-    paint(
-      on,
-      fit(
-        `✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you${gated ? ' · GA, GB: the gates' : ''}`,
-        W,
-      ),
-      'dim',
-    ),
-  );
+  if (o.legend !== false) {
+    const gates = steps.some((n) => GATES.has(n)) ? ' · GA, GB: the gates' : '';
+    out.push(
+      paint(on, fit(`✓ done  ● now  ✕ failed  ! yours  ‖ held · ○ an agent  □ a gate ($0)  ◇ you${gates}`, W), 'dim'),
+    );
+  }
   return out.map((l) => l.trimEnd());
 }
 
@@ -987,9 +993,71 @@ export async function statusLineCli(stdin: string): Promise<string> {
 }
 
 // ---------- the live view ----------
-const KEYS =
-  '↑↓ select · Enter open the row · c card · a answer · r rerun failed / refresh · o issue · p PR · w watch · b web · q quit';
-const CARD_KEYS = 'Esc back · ↑↓ next card · a answer · o issue · p PR · r refresh · q quit';
+/**
+ * The keys that do something on this card now, most useful first. Too long for the width, the ones before help and quit
+ * go: the help screen (h) has them all.
+ */
+export function keysFor(
+  c: BoardCard | null,
+  o: { live: boolean; opened?: boolean; releases?: boolean; width: number },
+) {
+  const mine = c && o.live && c.waiting;
+  const keys = [
+    ...(o.opened ? ['Esc back'] : []),
+    ...(mine ? ['a answer'] : []),
+    ...(c && o.live && canRerun(c) ? ['r rerun failed checks'] : []),
+    ...(c?.pr ? ['p open PR'] : []),
+    ...(c?.working && o.live ? ['m message'] : []),
+    ...(c && !o.opened ? ['Enter steps', 'c details'] : []),
+    ...(o.opened ? ['↑↓ next card'] : []),
+    ...(c?.url && !c.pr && !mine ? ['o issue'] : []),
+    ...(o.releases && !o.opened ? ['w watch'] : []),
+  ];
+  const end = ['h help', 'q quit'];
+  const line = () => [...keys, ...end].join(' · ');
+  while (keys.length && chars(line()).length > o.width) keys.pop();
+  return line();
+}
+
+const HELP_KEYS: [string, string][] = [
+  ['↑ ↓', 'choose a card'],
+  ['Enter', "show or hide the card's steps in the list"],
+  ['c', 'open the card in full: questions, tasks, checks, log'],
+  ['a', 'answer a card that waits for you'],
+  ['m', 'send a message to the agent working on the card'],
+  ['r', 'rerun only the checks that failed at Gate A ($0)'],
+  ['p', "open the card's pull request in the browser"],
+  ['o', "open the card's GitHub issue in the browser"],
+  ['w', 'show or hide each watched release'],
+  ['b', 'open the full board in the browser'],
+  ['q', 'close this view; the factory keeps running'],
+];
+const HELP_MARKS: [string, string, Style[]][] = [
+  ['✓', 'done', ['green']],
+  ['●', 'an agent or a check is on it now', ['cyan']],
+  ['✕', 'failed', ['red']],
+  ['!', 'waits for you', ['yellow']],
+  ['‖', 'held or paused', []],
+  ['○', 'to come: an agent does it', []],
+  ['□', 'to come: a gate, checks run by a script ($0)', []],
+  ['◇', 'to come: you do it', []],
+];
+/** The help screen (h): every key, the marks and the steps' letters. */
+export function renderHelp(b: Board | null, o: { width: number; color?: boolean }): string[] {
+  const W = Math.max(60, o.width);
+  const on = !!o.color;
+  const row = (k: string, what: string, ...st: Style[]) =>
+    ` ${paint(on, fit(k, 7), ...st)}${fit(what, W - 8).trimEnd()}`;
+  const letters = (b ? stepsOf(b) : []).map((n) => `${LETTER[n] ?? ''} ${n}`).join(' · ');
+  return [
+    paint(on, 'Keys', 'bold'),
+    ...HELP_KEYS.map(([k, what]) => row(k, what, 'bold')),
+    '',
+    paint(on, "Marks in a card's steps", 'bold'),
+    ...HELP_MARKS.map(([m, what, st]) => row(m, what, ...st)),
+    ...(letters ? ['', paint(on, 'Steps, in order', 'bold'), ` ${fit(letters, W - 1).trimEnd()}`] : []),
+  ];
+}
 
 function openUrl(url: string) {
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
@@ -1010,7 +1078,8 @@ async function watch(dir: string, port: number, color: boolean) {
   const flashUntil = new Map<number, number>(); // rows whose station just changed, lit until then
   let note = '';
   let opened: { card: CardDetail; log: LogLine[] } | null = null; // the card open in full, Enter to Esc
-  let busy = false; // answering: the screen belongs to the prompt
+  let help = false; // the help screen (h)
+  let busy = false; // typing an answer or a message: the screen belongs to the prompt
   let quit: () => void = () => {};
 
   const draw = () => {
@@ -1019,29 +1088,38 @@ async function watch(dir: string, port: number, color: boolean) {
     const H = out.rows || 40;
     const cards = cur ? order(cur.board) : [];
     if (selected == null || !cards.some((c) => c.number === selected)) selected = cards[0]?.number ?? null;
-    const body = opened
-      ? renderCard(opened.card, opened.log, { width: W, color })
-      : cur
-        ? renderBoard(cur.board, {
-            width: W,
-            color,
-            selected,
-            expanded,
-            frame,
-            flash: new Set([...flashUntil].filter(([, t]) => t > Date.now()).map(([n]) => n)),
-            source: cur.source,
-            watchOpen,
-          })
-        : [
-            `Waiting for the board on port ${String(port)}…`,
-            'Start it with `factory` in the repo; this view picks it up.',
-          ];
+    const body = help
+      ? renderHelp(cur?.board ?? null, { width: W, color })
+      : opened
+        ? renderCard(opened.card, opened.log, { width: W, color })
+        : cur
+          ? renderBoard(cur.board, {
+              width: W,
+              color,
+              selected,
+              expanded,
+              frame,
+              flash: new Set([...flashUntil].filter(([, t]) => t > Date.now()).map(([n]) => n)),
+              source: cur.source,
+              watchOpen,
+              legend: false,
+            })
+          : [
+              `Waiting for the board on port ${String(port)}…`,
+              'Start it with `factory` in the repo; this view picks it up.',
+            ];
     const sel = cards.find((c) => c.number === selected);
     const detail = sel
       ? `${label(sel)} ${sel.title}${sel.line ? ` · ${sel.line.agent}: ${sel.line.text}` : sel.last ? ` · ${sel.last}` : ''}`
       : '';
-    const keys = paint(color, fit(note || (opened ? CARD_KEYS : KEYS), W), note ? 'yellow' : 'dim');
-    const foot = opened ? [keys] : [paint(color, fit(detail, W), 'bold'), keys];
+    const can = keysFor(sel ?? null, {
+      live: !!cur?.source.live,
+      opened: !!opened,
+      releases: !!cur?.board.releases?.length,
+      width: W,
+    });
+    const keys = paint(color, fit(note || (help ? 'h or Esc back · q quit' : can), W), note ? 'yellow' : 'dim');
+    const foot = opened || help ? [keys] : [paint(color, fit(detail, W), 'bold'), keys];
     const room = H - foot.length;
     const shown =
       body.length > room
@@ -1119,70 +1197,88 @@ async function watch(dir: string, port: number, color: boolean) {
     for (const [n, t] of flashUntil) if (t <= now - 2000) flashUntil.delete(n);
     if (!running && !lit && !flashUntil.size) return;
     frame++;
-    if (!opened) draw();
+    if (!opened && !help) draw();
   }, 120);
 
-  const answer = async () => {
-    const c = cur && order(cur.board).find((x) => x.number === selected);
-    if (!c?.waiting || !cur?.source.live) {
-      note = c?.waiting
-        ? 'The board is off: start it to answer.'
-        : 'This card is not waiting on you: nothing to answer.';
-      draw();
-      return;
+  const post = async (what: 'answer' | 'message', c: BoardCard, text: string, ok: string, bad: string) => {
+    try {
+      const r = await fetch(`http://127.0.0.1:${String(port)}/api/${what}?n=${String(c.number)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const body = (await r.json().catch(() => ({}))) as { error?: string };
+      note = r.ok ? ok : `${bad}: ${body.error ?? r.statusText}`;
+    } catch (e) {
+      note = `${bad}: ${e instanceof Error ? e.message : String(e)}`;
     }
+  };
+  /** Clear the screen for `lines` and a prompt; what was typed, or '' when it was left empty or closed. */
+  const ask = async (lines: string[]): Promise<string> => {
     busy = true;
     stdin.setRawMode(false);
     stdin.off('data', onKey);
-    out.write(`${ESC}H${ESC}2J${ESC}?25h`);
-    const w = c.waiting;
-    const lines = [
-      paint(color, `${label(c)} ${c.title}`, 'bold'),
-      paint(color, w.title, 'yellow'),
-      '',
-      ...stopLines(w),
-    ];
-    lines.push(
-      '',
-      paint(color, 'Answer as on GitHub: "approve", "1a 2b", "retry" or your own words. Empty cancels.', 'dim'),
-    );
-    out.write(lines.join('\n') + '\n\n');
+    out.write(`${ESC}H${ESC}2J${ESC}?25h${lines.join('\n')}\n\n`);
     const rl = readline.createInterface({ input: stdin, output: out });
-    const text = await new Promise<string>((ok) => rl.question('> ', ok));
+    const text = await new Promise<string>((ok) => {
+      rl.on('close', () => {
+        ok('');
+      });
+      rl.question('> ', ok);
+    });
     rl.close();
-    if (text.trim()) {
-      try {
-        const r = await fetch(`http://127.0.0.1:${String(port)}/api/answer?n=${String(c.number)}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text }),
-        });
-        const body = (await r.json().catch(() => ({}))) as { error?: string };
-        note = r.ok ? `Answered ${label(c)}.` : `Not answered: ${body.error ?? r.statusText}`;
-      } catch (e) {
-        note = `Not answered: ${e instanceof Error ? e.message : String(e)}`;
-      }
-    } else note = 'Cancelled.';
     out.write(`${ESC}?25l`);
     stdin.setRawMode(true);
     stdin.resume();
     stdin.on('data', onKey);
     busy = false;
+    return text.trim();
+  };
+  const say = (text: string) => {
+    note = text;
+    draw();
+  };
+
+  const answer = async (c: BoardCard | null | undefined) => {
+    if (!c?.waiting) {
+      say('This card is not waiting on you: nothing to answer.');
+      return;
+    }
+    if (!cur?.source.live) {
+      say('The board is off: start it to answer.');
+      return;
+    }
+    const text = await ask([
+      paint(color, `${label(c)} ${c.title}`, 'bold'),
+      paint(color, c.waiting.title, 'yellow'),
+      '',
+      ...stopLines(c.waiting),
+      '',
+      paint(color, 'Answer as on GitHub: "approve", "1a 2b", "retry" or your own words. Empty cancels.', 'dim'),
+    ]);
+    if (text) await post('answer', c, text, `Answered ${label(c)}.`, 'Not answered');
+    else note = 'Cancelled.';
+    await refresh();
+  };
+  /** A message to the agent on the card, as `factory say` sends it: it goes on working and reads it at its next step. */
+  const message = async (c: BoardCard | null | undefined) => {
+    if (!c?.working || !cur?.source.live) {
+      say('No agent is working on this card now.');
+      return;
+    }
+    const who = c.agent ?? 'agent';
+    const text = await ask([
+      paint(color, `${label(c)} ${c.title}`, 'bold'),
+      paint(color, `A message to the ${who}. It keeps working and reads it at its next step. Empty cancels.`, 'dim'),
+    ]);
+    if (text) await post('message', c, text, `Sent to the ${who} on ${label(c)}.`, 'Not sent');
+    else note = 'Cancelled.';
     await refresh();
   };
 
   /** "rerun" on a card Gate A stopped: only its failed checks run again, on the same head. */
   const rerun = async (c: BoardCard) => {
-    try {
-      const r = await fetch(`http://127.0.0.1:${String(port)}/api/answer?n=${String(c.number)}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: 'rerun' }),
-      });
-      note = r.ok ? `Rerunning the failed checks of ${label(c)}.` : `Not rerun: ${r.statusText}`;
-    } catch (e) {
-      note = `Not rerun: ${e instanceof Error ? e.message : String(e)}`;
-    }
+    await post('answer', c, 'rerun', `Rerunning the failed checks of ${label(c)}.`, 'Not rerun');
     await refresh();
   };
   const move = (d: number) => {
@@ -1194,7 +1290,12 @@ async function watch(dir: string, port: number, color: boolean) {
     const k = buf.toString();
     const c = cur && order(cur.board).find((x) => x.number === selected);
     note = '';
-    if (k === 'q' || k === '\x03' || (k === '\x1b' && !opened)) return quit();
+    if (k === 'q' || k === '\x03' || (k === '\x1b' && !opened && !help)) return quit();
+    if (help) {
+      if (k === 'h' || k === '?' || k === '\x1b' || k === '\x7f' || k === '\x1b[D') help = false;
+      draw();
+      return;
+    }
     const up = k === '\x1b[A' || k === 'k';
     if (opened && (k === '\x1b' || k === '\x7f' || k === '\x1b[D')) opened = null;
     else if (up || k === '\x1b[B' || k === 'j') {
@@ -1208,9 +1309,13 @@ async function watch(dir: string, port: number, color: boolean) {
       else note = 'This card has no PR yet.';
     } else if (k === 'b') openUrl(`http://localhost:${String(port)}`);
     else if (k === 'w' && !opened) watchOpen = !watchOpen;
-    else if (k === 'a') return void answer();
-    else if (k === 'r' && c && canRerun(c) && cur?.source.live) return void rerun(c);
-    else if (k === 'r') return void refresh();
+    else if (k === 'h' || k === '?') help = true;
+    else if (k === 'a') return void answer(c);
+    else if (k === 'm') return void message(c);
+    else if (k === 'r') {
+      if (c && canRerun(c) && cur?.source.live) return void rerun(c);
+      note = 'This card has no failed checks to rerun.';
+    }
     draw();
   };
 
