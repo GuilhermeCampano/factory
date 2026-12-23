@@ -142,6 +142,25 @@ export function plainReview(clean: boolean, reviewers: 'solo' | string[], findin
 }
 
 /**
+ * Each lens that ran and what it raised, for the board's Review step (ADR 0009): `solo` for a solo review. A finding
+ * from a lens the list does not name (or with none) still counts, under its own name or `other`.
+ */
+export function lensCounts(
+  reviewers: 'solo' | string[],
+  findings: { bucket: string; lens?: string }[],
+): { name: string; findings: number; blockers: number }[] {
+  const out = (reviewers === 'solo' ? ['solo'] : reviewers).map((name) => ({ name, findings: 0, blockers: 0 }));
+  for (const f of findings) {
+    const name = reviewers === 'solo' ? 'solo' : f.lens?.trim() || 'other';
+    let row = out.find((x) => x.name === name);
+    if (!row) out.push((row = { name, findings: 0, blockers: 0 }));
+    row.findings++;
+    if (f.bucket === 'blocker') row.blockers++;
+  }
+  return out;
+}
+
+/**
  * The repo's standards for every lens (#236): its truth docs from factory.json `context` (archive left out) and the
  * files of the repo lenses that run. Reviewers otherwise see only the diff and their lens file, so a rule the repo
  * wrote down (an effect cleans up, a boto3 client sets retries) never reaches them. Nothing when there are none.

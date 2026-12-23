@@ -43,10 +43,10 @@ fs.writeFileSync(
     // Gate A and Gate B (ADR 0009): the factory runs the fast checks itself between Build and Review.
     gate: {
       checks: [
-        'npm run typecheck',
-        'npm run lint',
-        'npm test -- --coverage',
-        { run: 'npm run e2e:changed', paths: ['public/**', 'e2e/**'] },
+        { run: 'npm run typecheck', name: 'Types' },
+        { run: 'npm run lint', name: 'Lint' },
+        { run: 'npm test -- --coverage', name: 'Unit tests' },
+        { run: 'npm run e2e:changed', name: 'e2e', paths: ['public/**', 'e2e/**'] },
       ],
     },
     conflicts: [{ paths: ['CHANGELOG.md'], take: 'both' }],
@@ -199,6 +199,13 @@ const cards = {
     pr: 13,
     ci: 'passing',
     impact: 'medium',
+    // The last review's lenses: Pipelines fans Review out into them.
+    lenses: [
+      { name: 'blind', findings: 0, blockers: 0 },
+      { name: 'edge cases', findings: 2, blockers: 1 },
+      { name: 'acceptance', findings: 1, blockers: 0 },
+      { name: 'structure', findings: 0, blockers: 0 },
+    ],
     // One session per station, with what each cost (the card's stations show minutes and dollars).
     timeline: [
       ['plan', 'planner', 9, 0.62, 410_000],
@@ -224,11 +231,13 @@ const cards = {
       at: NOW - 600e3,
       end: NOW - 420e3,
       planned: ['npm run typecheck', 'npm run lint', 'npm test -- --coverage'],
+      names: ['Types', 'Lint', 'Unit tests'],
       checks: [
-        { run: 'npm run typecheck', result: 'pass', code: 0, ms: 21_000, runs: 1 },
-        { run: 'npm run lint', result: 'flaky', code: 0, ms: 30_000, runs: 2 },
+        { run: 'npm run typecheck', name: 'Types', result: 'pass', code: 0, ms: 21_000, runs: 1 },
+        { run: 'npm run lint', name: 'Lint', result: 'flaky', code: 0, ms: 30_000, runs: 2 },
         {
           run: 'npm test -- --coverage',
+          name: 'Unit tests',
           result: 'fail',
           code: 1,
           ms: 128_000,

@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { factory } from './fakes/factory.mjs';
 import { checkText } from '../dist/format.js';
 import { readSpecLog } from '../dist/speclog.js';
-import { plainReview } from '../dist/lenses.js';
+import { lensCounts, plainReview } from '../dist/lenses.js';
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const SPEC = 'docs/specs/issue-1-sort-the-list.md';
@@ -354,6 +354,24 @@ test('the merge box says the review in one plain line, from the findings', () =>
     'One reviewer found 1 problem to fix and 1 question for you.',
   );
   assert.equal(plainReview(false, ['blind'], [f('blocker'), f('blocker')]), 'One reviewer found 2 problems to fix.');
+});
+
+test("the board's Review step counts each lens's findings, solo as one", () => {
+  const f = (bucket, lens) => ({ bucket, lens });
+  assert.deepEqual(lensCounts('solo', [f('blocker', 'solo'), f('nit')]), [{ name: 'solo', findings: 2, blockers: 1 }]);
+  assert.deepEqual(
+    lensCounts(
+      ['blind', 'edge cases', 'acceptance'],
+      [f('blocker', 'edge cases'), f('nit', 'edge cases'), f('nit', 'aws guidance'), f('nit')],
+    ),
+    [
+      { name: 'blind', findings: 0, blockers: 0 },
+      { name: 'edge cases', findings: 2, blockers: 1 },
+      { name: 'acceptance', findings: 0, blockers: 0 },
+      { name: 'aws guidance', findings: 1, blockers: 0 },
+      { name: 'other', findings: 1, blockers: 0 },
+    ],
+  );
 });
 
 test('the hand-off sends back what `factory validate` rejects on the branch, then marks it ready once fixed', async (t) => {

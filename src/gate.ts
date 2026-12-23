@@ -58,6 +58,8 @@ export const gateChecks = (checks: Check[], files: string[]) => scoped(checks, f
 /** One check's outcome on one head. */
 export interface GateCheck {
   run: string;
+  /** Its label from factory.json, for the board. */
+  name?: string;
   /** pass, fail, or flaky: failed first, then passed when run again. */
   result: 'pass' | 'fail' | 'flaky';
   /** The exit code of its last run (null when it was stopped or could not start). */
@@ -83,6 +85,8 @@ export interface GateRun {
   current?: string;
   /** Every check this run will run, in order: the board shows one pip each. */
   planned?: string[];
+  /** Each planned check's label from factory.json ('' for none), in the same order. */
+  names?: string[];
   checks: GateCheck[];
   /** Scoped checks the change touched none of the paths of. */
   skipped: string[];
