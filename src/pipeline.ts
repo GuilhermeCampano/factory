@@ -1182,16 +1182,20 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     c.lane = lane === 'full' ? undefined : lane;
     if (lane === 'light') {
       c.reviewFrom = undefined;
+      c.reviewFixes = undefined;
       c.review = laneNote(lane);
       c.verified = laneNote(lane);
       record('factory', 'Skipped Review and Verify: the change touches only `lanes.light` paths.', { card: c.number });
       move(c, 'handoff');
       return;
     }
-    // After a CI fix only the new commits need a review: the rest passed an earlier round.
-    const only = c.reviewFrom
-      ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`
-      : '';
+    // After a fix only the new commits need a review: the rest passed an earlier round. A fix for a review's blockers
+    // names them, so the Reviewer checks each is fixed and the fix adds nothing wrong, not the whole PR again.
+    const only = !c.reviewFrom
+      ? ''
+      : c.reviewFixes?.length
+        ? `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix the blockers the last review sent back. Check that each one is fixed, and that the fix adds no new problem; the rest of the PR passed that review, so don't review it again.\n\nThe blockers:\n${c.reviewFixes.map((t) => `- ${t}`).join('\n')}`
+        : `\n\nReview only the commits since ${c.reviewFrom} (\`git diff ${c.reviewFrom}..HEAD\`): they fix what CI or a conflict sent back; the rest passed an earlier review.`;
     const evidence =
       lane === 'noVerify'
         ? ''
@@ -1203,8 +1207,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       'reviewer',
       `${ctx(c)} PR #${c.pr}. Impact: ${c.impact || 'not set'}.${only}${lensPrompt(cfg.review, aws, files)}${standards}${rulesPrompt(cfg.persistentFacts ?? [])}${evidence}`,
     );
-    if (r) c.reviewFrom = undefined;
     if (!r) return;
+    c.reviewFrom = undefined;
+    c.reviewFixes = undefined;
     // A finding an earlier round settled (fixed, rejected with a reason, logged) is not raised again (src/lenses.ts).
     const specFile = path.join(c.worktree, specPath(c));
     const earlier = fs.existsSync(specFile) ? (readSpecLog(fs.readFileSync(specFile, 'utf8')).log.reviewLog ?? []) : [];
@@ -1234,6 +1239,10 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       const items = toFix(findings).length ? toFix(findings) : r.items || [];
       record('reviewer', `Sent it back with ${plural(items.length, 'blocker')} to fix.`, { card: c.number });
       c.reverifyFrom = undefined; // a fix for the review, not only for CI: Verify runs in full
+      // The next review checks only the fix, unless the card is high impact: then the whole panel runs again.
+      const head = c.impact === 'high' ? '' : await sh('git', ['rev-parse', 'HEAD'], c.worktree).catch(() => '');
+      c.reviewFrom = head.trim() || undefined;
+      c.reviewFixes = c.reviewFrom ? items : undefined;
       await fix(c, items);
     } else await stop(c, 'review questions', r.questions || []);
   },
@@ -1541,6 +1550,7 @@ export async function ciFix(c: Card, items: string[], head: string, { count = tr
     );
     openRound(c, ['ci'], findings);
     c.reviewFrom = head || undefined;
+    c.reviewFixes = undefined;
     // Only a CI fix narrows the next Verify; a review or Verifier finding in between brings back the full run.
     c.reverifyFrom = c.verifiedHead;
     c.handoffRuns = []; // the branch changes: the hand-off workflows run again

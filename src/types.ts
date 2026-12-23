@@ -268,6 +268,8 @@ export interface Card {
   respecs?: number;
   /** After a CI fix: the head before it, so the Reviewer reviews only the commits since. */
   reviewFrom?: string;
+  /** With `reviewFrom` after a review's blockers: the blockers those commits fix, so the next review checks them alone. */
+  reviewFixes?: string[];
   /** The head the last passing Verify proved, so a CI-only fix re-verifies only what changed since (#235). */
   verifiedHead?: string;
   /** Set by a CI fix: the next Verify re-runs only the cases the commits since this head could touch. */

@@ -55,6 +55,20 @@ export function gateOf(v: GateConfig | undefined | null): Gate | null {
 /** The checks the gate runs for the files a change touches, and the scoped ones it leaves out. */
 export const gateChecks = (checks: Check[], files: string[]) => scoped(checks, files);
 
+/**
+ * After a fix, what Gate A keeps from the last head it passed: a check scoped by `paths` that passed there, when none
+ * of the files changed since that head (`since`) is in its paths, so the fix could not have changed its result. A
+ * check with no paths (a whole-program type check) always runs again. No passing run before, or no diff: keeps nothing.
+ */
+export function keptFrom(checks: Check[], prior: GateRun | undefined, since: string[] | null): GateCheck[] {
+  if (!prior || prior.state !== 'pass' || since == null) return [];
+  const untouched = scoped(checks, since).skipped.filter((k) => k.paths.length);
+  return untouched.flatMap((k) => {
+    const was = prior.checks.find((x) => x.run === k.run && x.result !== 'fail');
+    return was ? [{ ...was, kept: true }] : [];
+  });
+}
+
 /** One check's outcome on one head. */
 export interface GateCheck {
   run: string;
