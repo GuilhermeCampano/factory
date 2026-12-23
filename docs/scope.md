@@ -1,6 +1,6 @@
 # Scope: what's built and what's proven
 
-Every planned feature is built and tested with fakes (a fake Agent SDK and a fake `gh`). None has run with real agents on a real repo yet: that is the TRY epic on [factory-playground](https://github.com/GuilhermeCampano/factory-playground), which ends with v1.0. Epics and tickets live as [issues](https://github.com/GuilhermeCampano/factory/issues) in this repo.
+Every planned feature is built and tested with fakes (a fake Agent SDK and a fake `gh`). Real agents have run it on [factory-playground](https://github.com/GuilhermeCampano/factory-playground) (the TRY epic, stopped after five stories) and on Saolora's stories since 11 December 2026; the table below still lists each stage's planned proof. Epics and tickets live as [issues](https://github.com/GuilhermeCampano/factory/issues) in this repo.
 
 | Stage | Built | Proven on a real run |
 |---|---|---|

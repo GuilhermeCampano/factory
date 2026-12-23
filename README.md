@@ -2,60 +2,87 @@
 
 **You decide what to build. A crew of Claude Code agents builds it, and proves it works before you merge.**
 
-You write the idea, the UX and the architecture, and click merge and deploy. The crew plans, builds, reviews and verifies each story as a pull request, so you read proof instead of re-testing the change yourself. It runs on Claude Code today.
+You write the idea, the UX and the architecture, and click merge and deploy. The crew plans, builds, reviews and verifies each GitHub issue as a pull request, so you read proof instead of re-testing the change yourself. It runs on Claude Code and drives [Saolora](https://github.com/GuilhermeCampano/saolora).
 
-![The board: the crew at the top, what waits on you on the right, and a column per station](docs/screenshots/board.png)
-<sub>The board in the browser, with sample data.</sub>
-
-![factory board --watch: what needs you, a column per station, the inbox and the crew](docs/screenshots/tui.png)
-<sub>The same board in a terminal (`factory board --watch`), with sample data. [Terminal guide →](docs/terminal.md)</sub>
+![The board: the crew at the top, what waits on you on the right, and a row per card](docs/screenshots/board.png)
+<sub>The board in the browser, with sample data: one row per card, its whole pipeline as a line of steps (circle an agent, square a script, diamond you), grouped into Your turn, Working, Waiting, Inbox and Done. The terminal draws the same rows (`factory board --watch`, [terminal guide](docs/terminal.md)).</sub>
 
 ## What you do, what the crew does
 
 - **You:** decide the idea, the UX and the architecture, answer the odd question, read the evidence, click merge, click deploy.
 - **The crew:** plans each story, builds it with tests, reviews the diff, and proves each criterion in a browser.
+- **Scripts, with no agent and no tokens:** run your checks before review (Gate A) and follow CI before merge (Gate B).
 
 ```mermaid
 flowchart TD
-  idea["<b>1 · Idea</b> (you)<br/>PRD, UX, architecture, stories"]
+  idea["<b>1 · Idea</b> (you)<br/>PRD, UX, mockups, architecture, stories"]
   plan["<b>2 · Plan</b><br/>spec, may ask you"]
-  build["<b>3 · Build</b><br/>code, tests, PR, CI"]
+  build["<b>3 · Build</b><br/>code, tests, draft PR"]
+  gatea["<b>Gate A</b> (script)<br/>your checks"]
   review["<b>4 · Review</b><br/>review lenses"]
   verify["<b>5 · Verify</b><br/>proof in a browser"]
+  gateb["<b>Gate B</b> (script)<br/>CI on the final head"]
   merge["<b>6 · Merge</b> (you)"]
   deploy["<b>7 · Deploy</b> (you, one click)"]
   watch["<b>8 · Watch the release</b>"]
-  idea --> plan --> build --> review --> verify --> merge --> deploy --> watch
+  idea --> plan --> build --> gatea --> review --> verify --> gateb --> merge --> deploy --> watch
+  gatea -. failing lines .-> build
   review -. blockers .-> build
   verify -. fails .-> build
+  gateb -. red CI .-> build
   watch -. findings become new issues .-> plan
   classDef human fill:#fff4e5,stroke:#d97706,color:#000
+  classDef script fill:#eef2ff,stroke:#6366f1,color:#000,stroke-dasharray:4 3
   class idea,merge,deploy human
+  class gatea,gateb script
 ```
 
-<sub>Orange is you.</sub>
+<sub>Orange is you, dashed blue is a script.</sub>
+
+## Everything it does, in short
+
+| Stage | What happens |
+|---|---|
+| **Idea** | `factory idea "…"` walks you through forge (go, smaller or drop), PRD, UX with mockups of every state, architecture and stories, one decision at a time. It ends with an `epic` issue and one sub-issue per story. |
+| **Inbox** | Your open issues, in your order (`P0`–`P3` or drag). With Auto on, the crew takes the next one whenever it is free, up to `maxInFlight` cards at once. |
+| **Plan** | The Planner writes a spec (criteria, tasks, a QA matrix), rates its impact, takes the small decisions itself and logs them, and asks you only the rest, each with a recommended answer. A high-impact plan waits for your approval. |
+| **Build** | The Builder works in its own git worktree, one task at a time with a test for each, reviews its own diff, and opens a draft PR. |
+| **Gate A** | Optional. The factory runs your checks on the new head itself; a failure sends the Builder only the failing lines, never the whole log. Flaky checks are retried, not sent back, and **Rerun failed** runs only the checks that failed. |
+| **Review** | Reviewers in parallel (blind, edge cases, acceptance, structure, plus your own lenses) send back real blockers only, and post one walkthrough for you with a diagram of the change. |
+| **Verify** | The Verifier starts your dev stack on free ports and proves every criterion in a browser at phone and desktop widths, or with the request and answer for an API. |
+| **Gate B and Merge** | The PR's CI (GitHub Actions or a local run) on the exact head; red CI and conflicts go back to the Builder. Then you merge. |
+| **Deploy** | One click per target: what ships, a confirm, a health check, the version it runs, and a rollback. |
+| **Watch** | After a release, the watcher reads your sources at 1 h, 24 h and 72 h and files what it finds as new issues. |
+| **Learn** | Retros, change requests mid-epic (`factory impact`), and a log of deferred work. |
+
+Lanes keep small changes cheap: a docs-only change skips Review and Verify, a test or CI change skips Verify. Every stop is a `Factory · needs you` comment on the issue and a card on the board's **Your turn**, so you can answer from the board, the terminal (`factory answer 12 "1a 2b"`) or GitHub. Nothing merges or deploys without your click ([ADR 0004](docs/decisions/0004-never-merges.md)).
+
+## Does it fit my stack?
+
+Mostly yes. The factory never assumes a language or framework: everything about your project is a shell command or a glob in `factory.json`. What it does assume is the workflow around the code.
+
+| Adapts to your project | Fixed |
+|---|---|
+| `setup`, `verify` and `gate` checks: any commands (`npm test`, `uv run pytest`, `go test ./...`, `cargo clippy`), each scoped to paths if you like | Code on **GitHub**: issues are the inbox, PRs are the output, `gh` must be signed in |
+| `devServer`: one command or a stack of services (web, API, fakes) on ports the factory picks | Agents are **Claude Code** (Agent SDK); each agent's model and effort is yours to set |
+| `deploy.targets`: any command or GitHub workflow per environment, with health and version URLs | The factory itself needs **Node 22**, whatever your app is written in |
+| `review`: turn lenses off or add your own from a Markdown file; `lanes`, `highImpact`, `conflicts` rules | Verify is best at **web UIs and HTTP APIs** (Playwright, requests). A CLI, library or mobile app gets tests and command output as proof, not screens |
+| Watch sources: any command, or the built-in PostHog, AWS and Anthropic readers | |
+| Evidence: on the board, in the PR, a Claude artifact or S3 behind your CDN | |
+
+Two places still lean on Node projects: the first run guesses `setup` and `verify` from `package.json` (on any other stack, write them yourself), and the examples use npm. Saolora runs it on React and Vite plus FastAPI with uv, [factory-playground](https://github.com/GuilhermeCampano/factory-playground) on plain dependency-free JavaScript.
 
 ## Why the evidence report exists
 
-Every card ends with a report you can read in a minute. It exists for two reasons:
+Every card ends with a report you can read in a minute, for two reasons:
 
 1. **To confirm the feature really works.** Each acceptance criterion and edge case has its proof next to it: a screenshot, a test, or the request and response.
-2. **To show what happens inside the app.** The flow, the requests and responses, and the code that decides each outcome. You learn the system as it grows, so you write better prompts and make better architecture choices.
+2. **To show what happens inside the app.** The flow, the wire and the code that decides each outcome, so you learn the system as it grows.
 
 The score is honest: "6 pass, 1 partial, 1 for you". A partial case names the proof it lacks, and a case only you can check is listed for you, never hidden.
 
 ![The top of an evidence report: the score by result and the diagram of how the change works](docs/screenshots/evidence-top.png)
 <sub>The top of a report (sample data): the score, then how the change works.</sub>
-
-![One case of an evidence report: its screenshot, the requests and answers, and the code that decides it](docs/screenshots/evidence-case.png)
-<sub>One case, open: the screenshot, the wire, and the deciding code.</sub>
-
-## Quality gates
-
-- Every card runs your repo's own checks (typecheck, lint, tests) and follows the PR's CI.
-- A reviewer reads the diff through several lenses: blind, edge cases, acceptance, structure.
-- A verifier proves each criterion in a real browser.
-- Nothing merges or deploys without your click.
 
 ## Quick start
 
@@ -65,23 +92,23 @@ cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the b
 ~/.factory/node_modules/.bin/factory validate                     # factory.json, specs, epics and evidence against their formats
 ```
 
-Needs Node 22, `gh auth login` and Claude Code signed in. The first run writes a `factory.json` for you to check and commit. To try it on a small sample app first, follow the [getting started guide](docs/getting-started.md); more screens are in the [gallery](docs/gallery.md).
+Needs Node 22, `gh auth login` and Claude Code signed in. The first run writes a `factory.json` for you to check and commit: the smallest one is a dozen lines ([factory.example.json](factory.example.json)), every field is in [docs/factory-json.md](docs/factory-json.md). Per-machine settings (cards at once, budgets, models) go in the gitignored `factory.local.json`. To try it on a small sample app first, follow the [getting started guide](docs/getting-started.md). `npm run sim` shows the board with cards moving through the whole pipeline, with no GitHub and no cost.
 
 ## Status
 
-Every planned feature is built and tested with a fake Agent SDK and a fake `gh`: idea to merge, deploy with rollback, the release watcher, retros, the Projects mirror. Next is proving it with real agents on factory-playground, then v1.0 ([TRY](https://github.com/GuilhermeCampano/factory/issues/81)), then Saolora moves onto it. [What's built and what's proven, stage by stage →](docs/scope.md)
+Version 0.1.0, before 1.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
 
 ## Docs
 
 - [Getting started](docs/getting-started.md): the playground walkthrough, your own repo, the skills, the terminal commands
-- [Using the factory](docs/guide.md): setup, ideas and epics, the board, the pipeline, what each agent may use, `factory.json`
+- [Using the factory](docs/guide.md): ideas and epics, the board, the pipeline, gates, lanes, evidence, deploys, what each agent may use
+- [factory.json](docs/factory-json.md): every field of `factory.json` and `factory.local.json`, with a minimal and a full example
 - [The board in a terminal](docs/terminal.md): `factory board`, live with `--watch`, and a line for Claude Code's status line
-- [factory.json](docs/factory-json.md): every field of `factory.json` and `factory.local.json`, generated from the schema, with a minimal and a full example
-- [Artifact formats](docs/format/README.md): every file the factory writes or reads, field by field, with examples
+- [Artifact formats](docs/format/README.md): every file the factory writes or reads, field by field
 - [Pipeline](docs/pipeline.md): every move a card can make, generated from the code
 - [Gallery](docs/gallery.md): every screen, built and planned
-- [Saolora parity](docs/migration/saolora-parity.md): every rule of Saolora's in-repo factory and where it lives here (MIG-01)
 - [Scope](docs/scope.md): what's built and what's proven on a real run, stage by stage
+- [Saolora parity](docs/migration/saolora-parity.md): every rule of Saolora's old in-repo factory and where it lives here
 - [Developing it](docs/development.md): releases, the code, the checks
 - [Decisions](docs/decisions/README.md): the ADRs, why it's built the way it is
 - [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md): how to send a change, and how to report a hole privately
