@@ -5,6 +5,16 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ## [Unreleased]
 
+### Changed
+
+- Fewer keys to remember in `factory board --watch`. The footer shows only the keys the selected row can use (`a answer  ⏎ open  o issue  : commands  ? help`), and `?` opens every key and the marks' legend in a frame over the board, so the legend line under the board is gone. Enter opens the card and Space peeks at the row in place (`c` is gone); `o` opens the PR, or the issue without one (`p` is gone); `r` only reruns failed checks, since the view reads the board by itself. Esc no longer quits: it closes what is open.
+- Shorter text in the terminal, each thing said once: the header drops "5 need you · 10 working" (the groups below count them), and the hints that repeated the footer are gone.
+
+### Added
+
+- `:` in `factory board --watch` opens the commands: type part of a name ("ope", "rerun"), choose with ↑↓ and run with Enter. It lists only what the selected row and the board allow, each with its key for next time.
+- `node scripts/tui-shots.mjs` draws the terminal screenshots in `docs/screenshots` from the sample board.
+
 ## [1.2.0] - 2026-12-23
 
 A smaller review panel: three reviewers on most cards instead of one per standards file.

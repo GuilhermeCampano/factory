@@ -3,14 +3,14 @@
 Three ways to see the board without opening its page. All three read the running board's `/api/board` at `port` in
 `factory.json` (or `FACTORY_PORT`), the same data the page shows.
 
-![The board in a terminal, 120 columns](screenshots/terminal-board.png)
+![The board in a terminal, 100 columns](screenshots/terminal-board.png)
 
 ## `factory board`
 
 Prints the board once and exits, sized to the terminal (`--width <n>` to choose, `--no-color` or `NO_COLOR` for plain text):
 
-- the header: the repo, how many things need you and how many cards are working, Auto, today's spend against the
-  budget, cards in flight, and **live** with the time;
+- the header: the repo, Auto, today's spend against the budget, cards in flight, and **live** with the time (the
+  groups below count what needs you and what is working);
 - one row per card, grouped as on the page: **Working**, which opens on a **Needs you** band (a stop, a card stopped on
   an error or paused, a merge that is ready, and a failed deploy, the same rules as `/factory:status`) and goes on with
   **In progress**; the release watch; **Waiting** (in line for an agent, or held on files another card changes); the
@@ -29,7 +29,7 @@ the last state the board saved and when. That file has the cards the crew took, 
 `/factory:status` reads it there).
 
 ```
-me/app · 5 need you · 10 working · Auto on · $18.40 of $30 today · 7… live 10:34
+me/app · Auto on · $18.40 of $30 today · 7/8 in flight                live 10:34
 ────────────────────────────────────────────────────────────────────────────────
 Working · 10
  Needs you · 5
@@ -63,31 +63,42 @@ Done · 4
 
 ## `factory board --watch`
 
-![factory board --watch on the demo data: the selected card is highlighted, with its title and the key help below](screenshots/tui.png)
+![factory board --watch on the sample data: the selected row is lit, its full title and its keys below](screenshots/tui.png)
 
 The same board, kept live: it follows the board's event stream and reads it again at most once a second, redraws when
 the window changes size, and waits for the board when it is off. A running step turns (a braille spinner), and a row
 whose card just moved to another step lifts for a moment; it redraws line over line, so nothing flickers, and only
-while something runs. Below the board, the selected card's full title and
-its agent's latest line. Keys:
+while something runs. Below the board: the selected row's full title and its agent's latest line, then **only the keys
+that row can use**, such as `a answer  ⏎ open  o issue  : commands  ? help` on a card that waits for you. The marks'
+legend is in `?`, not under the board.
 
 | Key | Does |
 | --- | --- |
 | `↑` `↓` (or `k` `j`) | select a row, top to bottom |
-| Enter | open the row in place: one line per step, Gate A's checks with the lines a failed one sent the Builder (and the ones kept from an earlier pass), Gate B's CI checks, Review's lenses. Enter again closes it |
-| `c` | open the card in full (below); Esc, ← or Backspace goes back |
-| `o` | open the card's issue in the browser |
-| `p` | open its PR |
+| Enter | open the card in full (below); Esc, ← or Backspace goes back |
+| Space | peek at the row in place: one line per step, Gate A's checks with the lines a failed one sent the Builder (and the ones kept from an earlier pass), Gate B's CI checks, Review's lenses. Space again closes it |
 | `a` | answer its stop: shows the questions and their options, then takes your answer as on GitHub ("approve", "1a 2b", "retry" or your own words). Empty cancels |
+| `o` | open its PR in the browser, or its issue when it has no PR |
+| `r` | on a card Gate A stopped, rerun only its failed checks (the answer `rerun`: same head, $0, no Builder) |
 | `w` | open or close the release watch: under the line that says how many releases the watcher reads, a row per release with its windows (`✓1h─!24h─○72h`), what it reads as, and a problem's numbers |
 | `b` | open the board's page |
-| `r` | on a card Gate A stopped, rerun only its failed checks (the answer `rerun`: same head, $0, no Builder); anywhere else, read the board again now |
-| `q`, Esc or Ctrl-C | quit, leaving the terminal as it was |
+| `:` | the commands (below) |
+| `?` | every key and what the marks mean, in a frame over the board; any key closes it |
+| `q` or Ctrl-C | quit, leaving the terminal as it was |
+
+![? over the board: the keys by what they act on, and the marks](screenshots/tui-help.png)
+
+**Commands.** `:` opens a box where you find any action by name, so no key needs remembering: type part of it ("ope",
+"rerun", "iss"), choose with `↑` `↓`, run with Enter, Esc closes. It lists only what the selected row and the board
+allow now, each with its key for next time. It also has what has no key: open the issue when the card has a PR, and
+read the board again.
+
+![: over the board: "ope" finds the three commands that open something](screenshots/tui-commands.png)
 
 An opened card shows what the board's side panel does: its epic, branch and spec, the agent on it, the stop with each
 question and its lettered options, the PR with its CI and failing checks and the diff's size, the spec's tasks and QA
-cases ticked, and the agent's last lines of log. It stays live; `↑` `↓` move to the next card, and `a`, `o` and `p`
-work there too.
+cases ticked, and the agent's last lines of log. It stays live; `↑` `↓` move to the next card, and its keys work there
+too.
 
 ![A card opened in the terminal](screenshots/terminal-card.png)
 
