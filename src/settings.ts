@@ -4,7 +4,7 @@ import type { ErrorObject } from 'ajv/dist/2020.js';
 import { fromLines } from './checks.js';
 import { isStack } from './devstack.js';
 import { DEFAULT_BRANCH, templateProblem } from './naming.js';
-import { validator } from './format.js';
+import { MODEL_SAYS, oneError, validator } from './format.js';
 import { CREW, type AgentName } from './types.js';
 
 /** The fields the board edits. `repo` and `port` need a restart, and `owners` and `agentEnv` widen what reaches the crew: those stay in the file. */
@@ -83,6 +83,7 @@ const SAYS: Partial<Record<string, (e: ErrorObject) => string>> = {
   permissionMode: (e) => `One of ${(e.params as { allowedValues: string[] }).allowedValues.join(', ')}.`,
 };
 function say(field: string, e: ErrorObject): string {
+  if (field.endsWith('.model')) return `One of ${MODEL_SAYS}.`;
   const own = SAYS[field];
   if (own) return own(e);
   if (e.keyword === 'enum') return `One of ${(e.params as { allowedValues: string[] }).allowedValues.join(', ')}.`;
@@ -179,13 +180,15 @@ export function configProblems(file: unknown): string[] {
     ...own,
     // An `if`/`then` error only repeats the `required` one under it.
     ...(validate.errors ?? [])
-      .filter((e) => e.keyword !== 'if')
+      .filter((e) => e.keyword !== 'if' && oneError(e))
       .map(
         (e) =>
           `factory.json${e.instancePath ? ` ${e.instancePath.slice(1).replace(/\//g, '.')}` : ''}: ${
             e.keyword === 'additionalProperties'
               ? `unknown field “${(e.params as { additionalProperty: string }).additionalProperty}”`
-              : e.message
+              : e.keyword === 'anyOf'
+                ? MODEL_SAYS
+                : e.message
           }`,
       ),
   ];

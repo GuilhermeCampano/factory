@@ -19,6 +19,10 @@ import {
   rowKeys,
   screen,
   splitKeys,
+  settingsChange,
+  settingsLines,
+  settingKey,
+  stepSetting,
   pickTakeOver,
   chain,
   epicProgress,
@@ -601,4 +605,53 @@ test('? help on an 80 by 24 terminal: three columns, the marks and the bottom ed
     assert.doesNotThrow(() => screen({ ...base, width: w, help: true }));
     assert.doesNotThrow(() => screen({ ...base, width: w, palette: { q: '', at: 0 } }));
   }
+});
+
+test('Settings: the crew as a grid and the limits; ←→ changes a choice into the draft, saved as one change', () => {
+  const view = {
+    crew: [
+      { name: 'planner', model: 'claude-opus-5-6', effort: 'high', limit: 1 },
+      { name: 'builder', model: 'claude-opus-5-6', effort: 'medium', limit: 2 },
+    ],
+    maxInFlight: 8,
+    dailyBudgetUsd: null,
+    cardBudgetUsd: null,
+  };
+  let st = { view, draft: {}, row: 1, col: 0 };
+  assert.equal(settingKey(st), 'crew.builder.model');
+  st = stepSetting(st, 1);
+  assert.deepEqual(st.draft, { 'crew.builder.model': 'claude-opus-5-5' });
+  st = stepSetting(st, -1);
+  assert.deepEqual(st.draft, {}, 'back to the saved choice: no change');
+  st = stepSetting({ ...st, col: 1 }, 1);
+  st = stepSetting({ ...st, row: 2, col: 0 }, -1);
+  assert.equal(settingKey({ ...st, row: 2 }), 'maxInFlight');
+  assert.deepEqual(settingsChange(st.draft), { crew: { builder: { effort: 'high' } }, maxInFlight: 6 });
+  const text = settingsLines(st, 80, false).join('\n');
+  assert.match(text, /Planner +Opus 5\.6 +high +1/);
+  assert.match(text, /Cards in flight +‹ 6 ›/);
+  assert.match(text, /Daily budget +none/);
+  assert.match(text, /2 changes not saved: s saves them to factory.local.json/);
+  for (const l of boxed('Settings', settingsLines(st, 78, true), 78, true)) assert.equal(width(plainText(l)), 78);
+  // The Opus list wraps round: from Haiku, → goes back to Opus 5.6.
+  const last = {
+    view: { ...view, crew: [{ name: 'builder', model: 'haiku', effort: 'low', limit: 1 }] },
+    draft: {},
+    row: 0,
+    col: 0,
+  };
+  assert.equal(stepSetting(last, 1).draft['crew.builder.model'], 'claude-opus-5-6');
+});
+
+test('Settings: a saved value the choices lack steps from where it is, never to "none"', () => {
+  const view = { crew: [], maxInFlight: 7, dailyBudgetUsd: 25, cardBudgetUsd: 3 };
+  const at = (row, d) => stepSetting({ view, draft: {}, row, col: 0 }, d).draft;
+  assert.deepEqual(at(1, 1), { dailyBudgetUsd: 30 });
+  assert.deepEqual(at(1, -1), { dailyBudgetUsd: 20 });
+  assert.deepEqual(at(0, 1), { maxInFlight: 8 });
+  assert.deepEqual(at(2, -1), { cardBudgetUsd: 2 });
+  const pinned = {
+    view: { ...view, crew: [{ name: 'builder', model: 'claude-sonnet-5-5', effort: 'low', limit: 1 }] },
+  };
+  assert.equal(stepSetting({ ...pinned, draft: {}, row: 0, col: 0 }, 1).draft['crew.builder.model'], 'claude-opus-5-6');
 });

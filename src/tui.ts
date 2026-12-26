@@ -1101,6 +1101,7 @@ const HELP: { title: string; keys: [string, string][] }[] = [
     keys: [
       [':', 'commands'],
       ['A', 'Auto on or off'],
+      [',', 'settings'],
       ['w', 'release watch'],
       ['b', 'web board'],
       ['?', 'this help'],
@@ -1162,6 +1163,7 @@ export const COMMANDS: Command[] = [
   { id: 'interrupt', name: 'Interrupt and tell the agent' },
   { id: 'takeover', name: 'Take over in Claude Code', key: 't' },
   { id: 'auto', name: 'Auto on or off', key: 'A' },
+  { id: 'settings', name: 'Settings: models, effort, budgets', key: ',' },
   { id: 'watch', name: 'Release watch', key: 'w' },
   { id: 'web', name: 'Open the web board', key: 'b' },
   { id: 'refresh', name: 'Read the board again' },
@@ -1183,6 +1185,7 @@ export function commandsFor(c: BoardCard | null | undefined, x: KeyCtx): Command
     interrupt: !!c && hasAgent(c) && x.live,
     takeover: !!c && hasAgent(c) && x.live,
     auto: x.live,
+    settings: x.live,
     watch: !!x.releases && !x.opened,
   };
   return COMMANDS.filter((m) => ok[m.id] ?? true);
@@ -1219,6 +1222,140 @@ export function paletteLines(q: string, matches: Command[], at: number, w: numbe
   return out;
 }
 
+// ---------- settings (, or :settings): this machine's crew and limits, saved to factory.local.json ----------
+/** What GET /api/settings gives the terminal: each agent's model, effort and cards at once, and the three limits. */
+export interface SettingsView {
+  crew: { name: string; model: string; effort: string; limit: number }[];
+  maxInFlight: number | null;
+  dailyBudgetUsd: number | null;
+  cardBudgetUsd: number | null;
+}
+/** The models to pick from: a pinned version, or the newest one Claude Code knows. */
+export const MODELS: [string, string][] = [
+  ['claude-opus-5-6', 'Opus 5.6'],
+  ['claude-opus-5-5', 'Opus 5.5'],
+  ['opus', 'Opus, newest'],
+  ['claude-sonnet-5-6', 'Sonnet 5.6'],
+  ['sonnet', 'Sonnet, newest'],
+  ['haiku', 'Haiku, newest'],
+];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const LIMIT_CHOICES: Record<string, (number | null)[]> = {
+  maxInFlight: [null, 1, 2, 3, 4, 5, 6, 8, 10],
+  dailyBudgetUsd: [null, 5, 10, 20, 30, 50, 100],
+  cardBudgetUsd: [null, 1, 2, 5, 10, 20],
+};
+const LIMIT_NAME: Record<string, string> = {
+  maxInFlight: 'Cards in flight',
+  dailyBudgetUsd: 'Daily budget',
+  cardBudgetUsd: 'Card budget',
+};
+export interface SettingsState {
+  view: SettingsView;
+  /** Changes not saved yet: `crew.builder.model`, `maxInFlight`, … */
+  draft: Record<string, unknown>;
+  /** The row (each agent, then each limit) and, on an agent, the column: 0 model, 1 effort, 2 cards at once. */
+  row: number;
+  col: number;
+  /** What the draft does to a story's cost (POST /api/estimate), when the crew changed. */
+  estimate?: string;
+}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const modelName = (m: string) => MODELS.find(([id]) => id === m)?.[1] ?? m;
+const shown = (v: unknown) => (typeof v === 'number' || typeof v === 'string' ? String(v) : '');
+const money = (v: unknown) => (v == null ? 'none' : `$${shown(v)}`);
+/** The value a setting has with the draft on top. */
+export function settingValue(st: SettingsState, key: string): unknown {
+  if (key in st.draft) return st.draft[key];
+  const [head, agent, field] = key.split('.');
+  if (head === 'crew') return st.view.crew.find((a) => a.name === agent)?.[field as 'model' | 'effort' | 'limit'];
+  return st.view[key as keyof Omit<SettingsView, 'crew'>];
+}
+/** The key the cursor is on. */
+export function settingKey(st: SettingsState): string {
+  const a = st.view.crew[st.row];
+  if (a) return `crew.${a.name}.${['model', 'effort', 'limit'][st.col] ?? 'model'}`;
+  return Object.keys(LIMIT_CHOICES)[st.row - st.view.crew.length] ?? 'maxInFlight';
+}
+/** ← or →: the next choice for the setting under the cursor, kept in the draft (back to the saved one, it leaves it). */
+export function stepSetting(st: SettingsState, d: 1 | -1): SettingsState {
+  const key = settingKey(st);
+  const field = key.split('.')[2];
+  const list: unknown[] =
+    field === 'model'
+      ? MODELS.map(([id]) => id)
+      : field === 'effort'
+        ? EFFORTS
+        : field === 'limit'
+          ? [1, 2, 3, 4]
+          : (LIMIT_CHOICES[key] ?? []);
+  const now = settingValue(st, key);
+  // A saved value the choices lack ($25, a pinned Sonnet 5.5) joins them where it belongs, so a step moves from it.
+  if (!list.includes(now)) {
+    const at = typeof now === 'number' ? list.findIndex((x) => typeof x === 'number' && x > now) : 0;
+    list.splice(at < 0 ? list.length : at, 0, now);
+  }
+  const i = list.indexOf(now);
+  const next = list[(i + d + list.length) % list.length];
+  const same = settingValue({ ...st, draft: {} }, key) === next;
+  const draft = Object.fromEntries(Object.entries({ ...st.draft, [key]: next }).filter(([k]) => !(same && k === key)));
+  return { ...st, draft, estimate: undefined };
+}
+/** The change POST /api/settings takes: `crew` by agent, the limits as they are. */
+export function settingsChange(draft: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const crew: Record<string, Record<string, unknown>> = {};
+  for (const [k, v] of Object.entries(draft)) {
+    const [head, agent = '', field = ''] = k.split('.');
+    if (head === 'crew') (crew[agent] ??= {})[field] = v;
+    else out[k] = v;
+  }
+  if (Object.keys(crew).length) out.crew = crew;
+  return out;
+}
+/** The Settings box's body: the crew as a grid, then the limits; the cursor's value between ‹ ›, a changed one in yellow. */
+export function settingsLines(st: SettingsState, w: number, on: boolean): string[] {
+  const inner = w - 4;
+  const cell = (key: string, text: string, width: number, here: boolean) => {
+    const styles: Style[] = here ? ['inverse', 'cyan'] : key in st.draft ? ['yellow', 'bold'] : [];
+    return paint(on, fit(here ? `‹ ${text} ›` : `  ${text}`, width), ...styles);
+  };
+  const out = [
+    '',
+    paint(on, `${fit('Crew', 16)}${fit('  Model', 18)}${fit('  Effort', 12)}  Cards at once`, 'bold', 'yellow'),
+  ];
+  st.view.crew.forEach((a, r) => {
+    const v = (f: string) => shown(settingValue(st, `crew.${a.name}.${f}`));
+    const here = (c: number) => st.row === r && st.col === c;
+    out.push(
+      fit(cap(a.name), 16) +
+        cell(`crew.${a.name}.model`, modelName(v('model')), 18, here(0)) +
+        cell(`crew.${a.name}.effort`, v('effort'), 12, here(1)) +
+        cell(`crew.${a.name}.limit`, v('limit'), 10, here(2)),
+    );
+  });
+  out.push('', paint(on, 'Limits', 'bold', 'yellow'));
+  Object.keys(LIMIT_CHOICES).forEach((k, i) => {
+    const v = settingValue(st, k);
+    const text = k === 'maxInFlight' ? (v == null ? 'no cap' : shown(v)) : money(v);
+    out.push(fit(LIMIT_NAME[k] ?? k, 16) + cell(k, text, 18, st.row === st.view.crew.length + i));
+  });
+  out.push('');
+  if (st.estimate) out.push(paint(on, fit(st.estimate, inner), 'yellow'));
+  const n = Object.keys(st.draft).length;
+  out.push(
+    paint(
+      on,
+      n
+        ? `${n === 1 ? '1 change' : `${String(n)} changes`} not saved: s saves ${n === 1 ? 'it' : 'them'} to factory.local.json.`
+        : 'Saved in factory.local.json, for this machine only.',
+      'dim',
+    ),
+    paint(on, 'Commands, branch and high impact are in factory.json: e opens it.', 'dim'),
+  );
+  return out;
+}
+
 export interface ScreenState {
   board: Board | null;
   source: Source | null;
@@ -1234,6 +1371,7 @@ export interface ScreenState {
   opened?: { card: CardDetail; log: LogLine[] } | null;
   help?: boolean;
   palette?: { q: string; at: number } | null;
+  settings?: SettingsState | null;
   note?: string;
   /** The header's clock; the real time without it. */
   now?: number;
@@ -1268,34 +1406,49 @@ export function screen(s: ScreenState): string[] {
     : '';
   const keys = s.note
     ? paint(color, fit(s.note, W), 'yellow')
-    : s.help
-      ? keyLine([{ key: 'esc', word: 'close' }], W, color)
-      : s.palette
-        ? keyLine(
-            [
-              { key: '↑↓', word: 'choose' },
-              { key: '⏎', word: 'run' },
-              { key: 'esc', word: 'close' },
-            ],
-            W,
-            color,
-          )
-        : keyLine(rowKeys(sel, ctx), W, color);
+    : s.settings
+      ? keyLine(
+          [
+            { key: '↑↓', word: 'row' },
+            { key: 'tab', word: 'column' },
+            { key: '←→', word: 'change' },
+            { key: 's', word: 'save' },
+            { key: 'e', word: 'factory.json' },
+            { key: 'esc', word: 'close' },
+          ],
+          W,
+          color,
+        )
+      : s.help
+        ? keyLine([{ key: 'esc', word: 'close' }], W, color)
+        : s.palette
+          ? keyLine(
+              [
+                { key: '↑↓', word: 'choose' },
+                { key: '⏎', word: 'run' },
+                { key: 'esc', word: 'close' },
+              ],
+              W,
+              color,
+            )
+          : keyLine(rowKeys(sel, ctx), W, color);
   const foot = s.opened ? [keys] : [paint(color, fit(detail, W), 'bold'), keys];
   const room = H - foot.length;
   let shown = body.length > room ? [...body.slice(0, room - 1), paint(color, '… more below', 'dim')] : body;
   const bw = Math.min(W - 2, 80);
   const pw = Math.min(bw, 66);
-  const box = s.help
-    ? boxed('Keys', helpLines(bw, color, !!board && stepsOf(board).some((n) => GATES.has(n))), bw, color)
-    : s.palette
-      ? boxed(
-          'Commands',
-          paletteLines(s.palette.q, matchCommands(commandsFor(sel, ctx), s.palette.q), s.palette.at, pw, color),
-          pw,
-          color,
-        )
-      : null;
+  const box = s.settings
+    ? boxed('Settings', settingsLines(s.settings, bw, color), bw, color)
+    : s.help
+      ? boxed('Keys', helpLines(bw, color, !!board && stepsOf(board).some((n) => GATES.has(n))), bw, color)
+      : s.palette
+        ? boxed(
+            'Commands',
+            paletteLines(s.palette.q, matchCommands(commandsFor(sel, ctx), s.palette.q), s.palette.at, pw, color),
+            pw,
+            color,
+          )
+        : null;
   if (box) {
     while (shown.length < Math.min(room, box.length + 2)) shown = [...shown, ''];
     shown = overlay(shown, box.slice(0, Math.max(0, room - 2)), W, 2, color);
@@ -1329,6 +1482,7 @@ async function watch(dir: string, port: number, color: boolean) {
   let watchOpen = false; // the release watch opened (w)
   let help = false; // the ? help over the board
   let palette: { q: string; at: number } | null = null; // the : commands over the board
+  let settings: SettingsState | null = null; // , : this machine's crew and limits
   let frame = 0; // the spinner on a running step
   const seenAt = new Map<number, string>(); // each card's station at the last read
   const flashUntil = new Map<number, number>(); // rows whose station just changed, lit until then
@@ -1364,6 +1518,7 @@ async function watch(dir: string, port: number, color: boolean) {
       opened,
       help,
       palette,
+      settings,
       note,
     });
     // Home, then each line over the last frame's, clearing its rest, then below: no blank flash between frames.
@@ -1606,6 +1761,113 @@ async function watch(dir: string, port: number, color: boolean) {
     const i = cards.findIndex((c) => c.number === selected);
     selected = cards[Math.min(cards.length - 1, Math.max(0, i + d))]?.number ?? null;
   };
+  /** , : this machine's crew and limits, from the board. */
+  const openSettings = async () => {
+    if (!cur?.source.live) {
+      note = 'Board off: start it to change settings.';
+      return draw();
+    }
+    const view = await get<SettingsView>('settings', 0);
+    if (!view) {
+      note = 'Settings could not be read.';
+      return draw();
+    }
+    settings = { view, draft: {}, row: 0, col: 0 };
+    draw();
+  };
+  /** What a crew change does to a story's cost, from past stories (the board's own estimate). */
+  const estimateDraft = async () => {
+    const st = settings;
+    if (!st) return;
+    const crew = settingsChange(st.draft).crew;
+    if (!crew) return;
+    try {
+      const r = await fetch(`http://127.0.0.1:${String(port)}/api/estimate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ crew }),
+      });
+      const b = (await r.json()) as { text?: string };
+      if (settings === st && b.text) settings = { ...st, estimate: b.text };
+    } catch {
+      // no estimate: the change still saves
+    }
+    draw();
+  };
+  const saveSettings = async () => {
+    const st = settings;
+    if (!st || !Object.keys(st.draft).length) {
+      note = 'Nothing to save.';
+      return draw();
+    }
+    try {
+      const r = await fetch(`http://127.0.0.1:${String(port)}/api/settings`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(settingsChange(st.draft)),
+      });
+      const b = (await r.json().catch(() => ({}))) as SettingsView & {
+        error?: string;
+        errors?: Record<string, string>;
+      };
+      if (!r.ok) {
+        note = `Not saved: ${Object.values(b.errors ?? {})[0] ?? b.error ?? r.statusText}`;
+        return draw();
+      }
+      // A choice changed while the save was on its way stays in the draft; the saved ones leave it.
+      const sent = st.draft;
+      const now = settings ?? st;
+      const left = Object.fromEntries(Object.entries(now.draft).filter(([k, v]) => !(k in sent && sent[k] === v)));
+      settings = { ...now, view: b, draft: left, estimate: undefined };
+      note = 'Saved. The next step uses it.';
+    } catch (e) {
+      note = `Not saved: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    draw();
+  };
+  /** e: factory.json in your editor, checked when you close it. The board reads it again when it restarts. */
+  const editProject = async () => {
+    const file = path.join(dir, 'factory.json');
+    const editor = process.env.VISUAL || process.env.EDITOR || 'vi';
+    await handOver(
+      () =>
+        new Promise<void>((ok) => {
+          spawn('sh', ['-c', `${editor} "$0"`, file], { stdio: 'inherit' })
+            .on('exit', () => ok())
+            .on('error', () => ok());
+        }),
+    );
+    try {
+      const { configProblems } = await import('./settings.js');
+      // Parsed here, not with readJson, so a file broken in the editor says how.
+      const problems = configProblems(JSON.parse(fs.readFileSync(file, 'utf8')) as unknown);
+      note = problems.length
+        ? `factory.json: ${problems[0] ?? ''}`
+        : 'factory.json checks out. Restart the board to use it.';
+    } catch (e) {
+      note = `factory.json: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    draw();
+  };
+  /** Keys while Settings is open. */
+  const settingsKey = (k: string) => {
+    const st = settings;
+    if (!st) return;
+    const rows = st.view.crew.length + 3;
+    if (k === '\x1b') {
+      note = Object.keys(st.draft).length ? 'Not saved.' : '';
+      settings = null;
+    } else if (k === '\x1b[A' || k === 'k') settings = { ...st, row: Math.max(0, st.row - 1) };
+    else if (k === '\x1b[B' || k === 'j') settings = { ...st, row: Math.min(rows - 1, st.row + 1) };
+    else if (k === '\t') settings = { ...st, col: (st.col + 1) % 3 };
+    else if (k === '\x1b[Z') settings = { ...st, col: (st.col + 2) % 3 };
+    else if (k === '\x1b[C' || k === '\x1b[D') {
+      settings = stepSetting(st, k === '\x1b[C' ? 1 : -1);
+      void estimateDraft();
+    } else if (k === 's') return void saveSettings();
+    else if (k === 'e') return void editProject();
+    draw();
+  };
   /** Do a command: a key and the : commands both land here. */
   const act = (id: string): void => {
     const c = selCard();
@@ -1646,6 +1908,8 @@ async function watch(dir: string, port: number, color: boolean) {
         return void takeOver();
       case 'auto':
         return void toggleAuto();
+      case 'settings':
+        return void openSettings();
       case 'rerun':
         if (c && canRerun(c) && cur?.source.live) return void rerun(c);
         note = 'Nothing to rerun.';
@@ -1674,6 +1938,7 @@ async function watch(dir: string, port: number, color: boolean) {
     m: 'message',
     t: 'takeover',
     A: 'auto',
+    ',': 'settings',
     w: 'watch',
     b: 'web',
   };
@@ -1681,7 +1946,7 @@ async function watch(dir: string, port: number, color: boolean) {
     const k = buf.toString();
     // Keys typed faster than a read come in one chunk ("jj", "j\x1b[A"): one key at a time, an arrow kept whole.
     // Inside : they are text, which the box reads itself.
-    if (!palette && !help && k.length > 1) {
+    if (!palette && !help && !settings && k.length > 1) {
       const keys = splitKeys(k);
       if (keys.length > 1) {
         for (const one of keys) onKey(Buffer.from(one));
@@ -1692,6 +1957,7 @@ async function watch(dir: string, port: number, color: boolean) {
     if (k === '\x03') return quit();
     const up = k === '\x1b[A' || k === 'k';
     const down = k === '\x1b[B' || k === 'j';
+    if (settings) return settingsKey(k);
     if (help) {
       help = false; // any key closes it
       return draw();

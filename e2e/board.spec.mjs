@@ -505,9 +505,9 @@ test('Settings checks a change before saving it, and saves the crew’s model an
     await page.goto(f.url + '/#/settings/crew');
     await page.getByLabel('Builder model').selectOption('sonnet');
     await page.getByLabel('Builder effort').selectOption('high');
-    await expect(page.locator('[id="e-crew.builder.model"]')).toHaveText('Opus in agents/builder.md');
+    await expect(page.locator('[id="e-crew.builder.model"]')).toHaveText('Opus 5.6 in agents/builder.md');
     await expect(bar).toContainText('3 unsaved changes');
-    await expect(bar).toContainText('3 fix rounds, Builder uses Sonnet, Builder uses high effort');
+    await expect(bar).toContainText('3 fix rounds, Builder uses Sonnet, newest, Builder uses high effort');
     // The cost of the crew change: no story has run yet, so there is nothing to estimate from.
     await expect(bar.locator('#setcost')).toHaveText('No past stories to estimate the cost from yet');
     await expectNoAxeViolations(page);

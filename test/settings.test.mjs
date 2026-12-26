@@ -79,7 +79,7 @@ test('the crew keeps only the choices that differ from each agent’s own file',
 test('a model or effort the schema does not know is refused on that agent’s field', () => {
   const r = checkSettings(FILE, { crew: { builder: { model: 'gpt-5' }, deployer: { model: 'opus' } } }, DEFAULTS);
   assert.equal(r.next, null);
-  assert.match(r.errors['crew.builder.model'], /One of opus, sonnet, haiku/);
+  assert.match(r.errors['crew.builder.model'], /opus, sonnet or haiku, or a model ID such as claude-opus-5-6/);
   assert.match(r.errors['crew.deployer'], /no such agent/);
 });
 
@@ -141,5 +141,13 @@ test('a saved change reaches factory.json and the next session; a refused one ch
   await f.run();
   await f.until('merge');
   const models = Object.fromEntries(f.sessions().map((s) => [s.agent, s.model]));
-  assert.deepEqual(models, { planner: 'opus', builder: 'sonnet', reviewer: 'sonnet', verifier: 'sonnet' });
+  assert.deepEqual(models, { planner: 'claude-opus-5-6', builder: 'sonnet', reviewer: 'sonnet', verifier: 'sonnet' });
+});
+
+test('a pinned model version is a model: claude-opus-5-6 saves, a made-up ID does not', () => {
+  const ok = checkSettings(FILE, { crew: { builder: { model: 'claude-opus-5-6' } } }, DEFAULTS);
+  assert.deepEqual(ok.errors, {});
+  assert.equal(ok.next.crew.builder.model, 'claude-opus-5-6');
+  const bad = checkSettings(FILE, { crew: { builder: { model: 'claude-opus-latest' } } }, DEFAULTS);
+  assert.match(bad.errors['crew.builder.model'], /model ID such as claude-opus-5-6/);
 });

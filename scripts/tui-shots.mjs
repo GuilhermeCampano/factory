@@ -50,6 +50,26 @@ const frames = {
   'tui-help': screen({ ...base, help: true }),
   // The watcher at work: in the header, a flagged release in Needs you, and w open on its releases.
   'tui-watcher': screen({ ...base, board: watchedBoard, frame: 1, watchOpen: true, height: 40 }),
+  'tui-settings': screen({
+    ...base,
+    settings: {
+      view: {
+        crew: [
+          { name: 'planner', model: 'claude-opus-5-6', effort: 'high', limit: 1 },
+          { name: 'builder', model: 'claude-opus-5-6', effort: 'medium', limit: 2 },
+          { name: 'reviewer', model: 'sonnet', effort: 'medium', limit: 1 },
+          { name: 'verifier', model: 'sonnet', effort: 'medium', limit: 1 },
+        ],
+        maxInFlight: 8,
+        dailyBudgetUsd: null,
+        cardBudgetUsd: null,
+      },
+      draft: { 'crew.reviewer.model': 'claude-sonnet-5-6' },
+      row: 2,
+      col: 0,
+      estimate: 'The Reviewer on Sonnet 5.6: about the same per story ($0.31).',
+    },
+  }),
   'tui-commands': screen({ ...base, palette: { q: 'ope', at: 0 } }),
   'terminal-card': screen({ ...base, selected: 11, opened: { card, log } }),
   // `factory board` without --watch: printed once, with the legend.

@@ -1,5 +1,5 @@
 ---
-model: opus
+model: claude-opus-5-6
 effort: medium
 tools: Read, Grep, Glob, Bash, Write, Edit, WebSearch, WebFetch, Agent
 skills: factory:build

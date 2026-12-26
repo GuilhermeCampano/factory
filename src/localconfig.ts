@@ -4,7 +4,7 @@
 // defaults fill what neither sets. Pure: config.ts and the server do the I/O.
 import fs from 'node:fs';
 import path from 'node:path';
-import { validator } from './format.js';
+import { MODEL_SAYS, oneError, validator } from './format.js';
 
 export const LOCAL_FILE = 'factory.local.json';
 /** The fields that belong to the machine, not the project. Anything else in factory.local.json is refused. */
@@ -60,14 +60,18 @@ export function localProblems(local: unknown): string[] {
   validator('factory'); // its schema holds the fields the local one points at
   const validate = validator('factory-local');
   if (validate(local)) return [];
-  return (validate.errors ?? []).map(
-    (e) =>
-      `${LOCAL_FILE}${e.instancePath ? ` ${e.instancePath.slice(1).replace(/\//g, '.')}` : ''}: ${
-        e.keyword === 'additionalProperties'
-          ? `“${(e.params as { additionalProperty: string }).additionalProperty}” is not a setting for one machine: it belongs in factory.json`
-          : e.message
-      }`,
-  );
+  return (validate.errors ?? [])
+    .filter(oneError)
+    .map(
+      (e) =>
+        `${LOCAL_FILE}${e.instancePath ? ` ${e.instancePath.slice(1).replace(/\//g, '.')}` : ''}: ${
+          e.keyword === 'additionalProperties'
+            ? `“${(e.params as { additionalProperty: string }).additionalProperty}” is not a setting for one machine: it belongs in factory.json`
+            : e.keyword === 'anyOf'
+              ? MODEL_SAYS
+              : e.message
+        }`,
+    );
 }
 
 /**

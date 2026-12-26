@@ -247,3 +247,8 @@ export function setFields(text: string, fields: Record<string, unknown>): string
   for (const [k, v] of Object.entries(fields)) doc.set(k, v);
   return `---\n${doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n$/, '')}\n---\n${text.slice(m[0].length)}`;
 }
+
+/** An agent's `model` is one of two shapes (an alias or a model ID): its refusal says both, once. */
+export const MODEL_SAYS = 'opus, sonnet or haiku, or a model ID such as claude-opus-5-6';
+/** A schema error worth showing: the branches under an `anyOf` only repeat the `anyOf` error above them. */
+export const oneError = (e: { schemaPath: string }) => !e.schemaPath.includes('/anyOf/');

@@ -31,23 +31,27 @@ export interface Line {
   stories: number;
 }
 
-/** Dollars per million tokens for the models an agent can use, from Anthropic's pricing page (checked 2026-12-10):
+/** Dollars per million tokens for the models an agent can use, from Anthropic's pricing page (checked 2026-12-26):
  *  https://platform.claude.com/docs/en/about-claude/pricing. Update this table when the prices change. Haiku is its
- *  price for prompts up to 100,000 tokens. */
+ *  price for prompts up to 100,000 tokens. A pinned version (`claude-opus-5-5`) is priced by its family: Opus 5.5 and
+ *  5.6 cost the same. */
 export const PRICES: Record<string, { model: string; input: number; output: number; cacheRead: number }> = {
-  opus: { model: 'Claude Opus 5.5', input: 4, output: 20, cacheRead: 0.2 },
-  sonnet: { model: 'Claude Sonnet 5.5', input: 2, output: 10, cacheRead: 0.1 },
+  opus: { model: 'Claude Opus 5.6', input: 4, output: 20, cacheRead: 0.2 },
+  sonnet: { model: 'Claude Sonnet 5.6', input: 2, output: 10, cacheRead: 0.1 },
   haiku: { model: 'Claude Haiku 5.5', input: 0.1, output: 0.5, cacheRead: 0.01 },
 };
 export const PRICES_SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing';
 /** How much the same work costs on a model, relative to the others. The stage logs keep one token total per session,
  *  not input and output apart, so this weighs output at a quarter of the tokens, about what an agent session writes. */
+/** The price table's key for a model: `opus` for `opus` and `claude-opus-5-6` alike. */
+export const familyOf = (model: string): string => /opus|sonnet|haiku/.exec(model)?.[0] ?? model;
 export const weight = (model: string): number | undefined => {
-  const p = PRICES[model];
+  const p = PRICES[familyOf(model)];
   return p && 0.75 * p.input + 0.25 * p.output;
 };
 
-const key = (s: Setting) => `${s.model}/${s.effort}`;
+// By family: a story run on `opus` counts for `claude-opus-5-6` (and Opus 5.5 and 5.6 cost the same).
+const key = (s: Setting) => `${familyOf(s.model)}/${s.effort}`;
 
 /** Each agent's average spend per story, by setting. A story counts once per setting, whatever its sessions. */
 export function spendBySetting(

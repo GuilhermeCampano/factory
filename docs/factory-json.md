@@ -397,19 +397,19 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `context[].archive` | boolean | `factory.json` | history only: never settles a question against the sources above it |
 | `crew` | object | `factory.local.json` | each agent's model and effort, where they differ from agents/&lt;name>.md, and how many cards it works on at once ([more](guide.md#factoryjson)) |
 | `crew.planner` | object | `factory.local.json` | the Planner’s model, effort and cards at once |
-| `crew.planner.model` | "opus" \| "sonnet" \| "haiku" | `factory.local.json` | which Claude model the agent runs on |
+| `crew.planner.model` | "opus" \| "sonnet" \| "haiku" or string | `factory.local.json` | which Claude model the agent runs on: opus, sonnet or haiku for the newest one Claude Code knows, or a model ID such as claude-opus-5-6 to pin a version |
 | `crew.planner.effort` | "low" \| "medium" \| "high" \| "xhigh" \| "max" | `factory.local.json` | how hard it thinks |
 | `crew.planner.limit` | integer | `factory.local.json` | how many cards it works on at once, each in its own worktree; default 1 |
 | `crew.builder` | object | `factory.local.json` | the Builder’s model, effort and cards at once |
-| `crew.builder.model` | "opus" \| "sonnet" \| "haiku" | `factory.local.json` | which Claude model the agent runs on |
+| `crew.builder.model` | "opus" \| "sonnet" \| "haiku" or string | `factory.local.json` | which Claude model the agent runs on: opus, sonnet or haiku for the newest one Claude Code knows, or a model ID such as claude-opus-5-6 to pin a version |
 | `crew.builder.effort` | "low" \| "medium" \| "high" \| "xhigh" \| "max" | `factory.local.json` | how hard it thinks |
 | `crew.builder.limit` | integer | `factory.local.json` | how many cards it works on at once, each in its own worktree; default 1 |
 | `crew.reviewer` | object | `factory.local.json` | the Reviewer’s model, effort and cards at once |
-| `crew.reviewer.model` | "opus" \| "sonnet" \| "haiku" | `factory.local.json` | which Claude model the agent runs on |
+| `crew.reviewer.model` | "opus" \| "sonnet" \| "haiku" or string | `factory.local.json` | which Claude model the agent runs on: opus, sonnet or haiku for the newest one Claude Code knows, or a model ID such as claude-opus-5-6 to pin a version |
 | `crew.reviewer.effort` | "low" \| "medium" \| "high" \| "xhigh" \| "max" | `factory.local.json` | how hard it thinks |
 | `crew.reviewer.limit` | integer | `factory.local.json` | how many cards it works on at once, each in its own worktree; default 1 |
 | `crew.verifier` | object | `factory.local.json` | the Verifier’s model, effort and cards at once |
-| `crew.verifier.model` | "opus" \| "sonnet" \| "haiku" | `factory.local.json` | which Claude model the agent runs on |
+| `crew.verifier.model` | "opus" \| "sonnet" \| "haiku" or string | `factory.local.json` | which Claude model the agent runs on: opus, sonnet or haiku for the newest one Claude Code knows, or a model ID such as claude-opus-5-6 to pin a version |
 | `crew.verifier.effort` | "low" \| "medium" \| "high" \| "xhigh" \| "max" | `factory.local.json` | how hard it thinks |
 | `crew.verifier.limit` | integer | `factory.local.json` | how many cards it works on at once, each in its own worktree; default 1 |
 | `branch` | string | `factory.json` | a card's branch name: {type} (feature, bugfix or task from its type label), {code} (the story code, or issue-&lt;n>), {slug}, {n}, {change}; default feature/{change} ([more](guide.md#factoryjson)) |
