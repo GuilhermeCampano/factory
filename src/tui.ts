@@ -386,6 +386,8 @@ export interface RenderOpts {
   now?: number;
   /** The release watch opened (w): a row per release under its line. */
   watchOpen?: boolean;
+  /** The marks' legend under the board (default on). The live view moves it into its ? help. */
+  legend?: boolean;
 }
 
 /** A gate failed and stopped for you: "rerun" runs only its failed checks again, on the same head, with no Builder. */
@@ -442,10 +444,6 @@ export function expand(b: Board, c: BoardCard, W: number, on: boolean): string[]
           ...(l.findings ? (['yellow'] as Style[]) : (['green'] as Style[])),
         );
   }
-  add(
-    `   Enter closes · c the full card${canRerun(c) ? ' · r reruns only the failed checks ($0, no Builder)' : ''}`,
-    'dim',
-  );
   return out;
 }
 
@@ -577,16 +575,12 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   const flight =
     b.inFlight != null ? ` · ${String(b.inFlight)}${b.maxInFlight ? `/${String(b.maxInFlight)}` : ''} in flight` : '';
   const spend = `$${b.spentToday.toFixed(2)}${b.budget ? ` of $${String(b.budget)}` : ''} today`;
-  const needN = b.cards.filter((c) => groupOf(c) === 'you').length + (b.deployStops?.length ?? 0);
-  const workN = b.cards.filter((c) => groupOf(c) === 'work').length + needN;
-  const left = `${b.repo} · ${needN ? `${String(needN)} need you · ` : ''}${String(workN)} working · Auto ${b.auto ? 'on' : 'off'} · ${spend}${flight}`;
+  // The counts are on the groups below (Working, Needs you), so the header does not repeat them.
+  const left = `${b.repo} · Auto ${b.auto ? 'on' : 'off'} · ${spend}${flight}`;
   const right = o.source.live ? `live ${hhmm(o.now ?? Date.now())}` : `board off · saved ${hhmm(o.source.at)}`;
   const gap = W - chars(right).length - 1;
   out.push(paint(on, fit(left, gap), 'bold') + ' ' + paint(on, right, o.source.live ? 'green' : 'yellow'));
-  if (!o.source.live)
-    out.push(
-      paint(on, fit('The board is not running: this is the last state it saved, not a live read.', W), 'yellow'),
-    );
+  if (!o.source.live) out.push(paint(on, fit('Not live: the board is off.', W), 'yellow'));
   if (b.loadError) out.push(paint(on, fit(`GitHub could not be read: ${b.loadError}`, W), 'red'));
   out.push(rule);
   const watch = watchLines(b.releases ?? [], W, on, !!o.watchOpen);
@@ -712,6 +706,7 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     if (x.all.length > x.shown.length)
       out.push(paint(on, `  and ${String(x.all.length - x.shown.length)} more`, 'dim'));
   }
+  if (o.legend === false) return out.map((l) => l.trimEnd());
   out.push(rule);
 
   const gated = steps.some((n) => GATES.has(n));
@@ -801,14 +796,13 @@ export function renderCard(c: CardDetail, log: LogLine[], o: { width: number; co
 
   if (c.working) add(`● ${c.agent ?? 'An agent'} is working on it`, 'cyan');
   else if (c.queued) add(`○ Queued for the ${c.agent ?? 'next agent'}`, 'cyan');
-  else add('No agent on it now', 'dim');
+  else add('No agent on it', 'dim');
   if (c.waiting) {
     add(`! Waiting on you: ${c.waiting.title}`, 'yellow', 'bold');
     for (const l of stopLines(c.waiting)) {
       const pad = `  ${/^ */.exec(l)?.[0] ?? ''}`;
       for (const w of wrap(l, W - pad.length, 6)) out.push(pad + w);
     }
-    add('  Press a to answer.', 'dim');
   }
   if (c.error) add(`✗ Stopped: ${c.error}`, 'red');
   if (c.paused) add('‖ Paused', 'yellow');
@@ -986,11 +980,281 @@ export async function statusLineCli(stdin: string): Promise<string> {
   return statusLine(await fetchBoard(portOf(dir), 800), !process.env.NO_COLOR);
 }
 
-// ---------- the live view ----------
-const KEYS =
-  '↑↓ select · Enter open the row · c card · a answer · r rerun failed / refresh · o issue · p PR · w watch · b web · q quit';
-const CARD_KEYS = 'Esc back · ↑↓ next card · a answer · o issue · p PR · r refresh · q quit';
+// ---------- keys, help and commands (the live view's footer, ? and :) ----------
+export interface Key {
+  key: string;
+  word: string;
+}
+export interface KeyCtx {
+  /** The board answers, so a stop can be answered and checks rerun. */
+  live: boolean;
+  /** A card is open in full. */
+  opened: boolean;
+  /** The release watch has releases, so w does something. */
+  releases?: boolean;
+}
+// eslint-disable-next-line no-control-regex -- the colour codes paint() writes
+const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
+const vis = (s: string) => chars(strip(s)).length;
 
+/** The footer's keys: only what the selected row can use, then : and ?. Everything else is in the help. */
+export function rowKeys(c: BoardCard | null | undefined, x: KeyCtx): Key[] {
+  const k: Key[] = [];
+  if (x.opened) k.push({ key: 'esc', word: 'back' }, { key: '↑↓', word: 'next card' });
+  if (c?.waiting && x.live) k.push({ key: 'a', word: 'answer' });
+  if (c && canRerun(c) && x.live) k.push({ key: 'r', word: 'rerun failed' });
+  if (c && !x.opened) k.push({ key: '⏎', word: 'open' });
+  if (c) k.push({ key: 'o', word: c.pr ? 'PR' : 'issue' });
+  k.push({ key: ':', word: 'commands' }, { key: '?', word: 'help' });
+  return k;
+}
+/** Keys on one line: the key bold in cyan, its word dim. Too wide, it drops from the middle and keeps : and ?. */
+export function keyLine(keys: Key[], W: number, on: boolean): string {
+  const ks = [...keys];
+  const w = () => ks.reduce((n, k, i) => n + (i ? 2 : 0) + chars(`${k.key} ${k.word}`).length, 0);
+  while (ks.length > 2 && w() > W) ks.splice(ks.length - 3, 1);
+  return ks.map((k) => `${paint(on, k.key, 'bold', 'cyan')} ${paint(on, k.word, 'dim')}`).join('  ');
+}
+
+/** Lines in a frame with rounded corners, `w` wide; the title sits in the top edge. */
+export function boxed(title: string, body: string[], w: number, on: boolean): string[] {
+  const inner = w - 4;
+  const edge = (s: string) => paint(on, s, 'cyan');
+  const top = edge('╭─ ') + paint(on, title, 'bold') + edge(` ${'─'.repeat(Math.max(0, w - vis(title) - 5))}╮`);
+  const mid = body.map((l) => {
+    const t = vis(l) > inner ? fit(strip(l), inner) : l + ' '.repeat(inner - vis(l));
+    return `${edge('│')} ${t} ${edge('│')}`;
+  });
+  return [top, ...mid, edge(`╰${'─'.repeat(w - 2)}╯`)];
+}
+/** A box over the screen, centred, from line `top`: the board behind it dims, so the box is what you read. */
+export function overlay(bg: string[], box: string[], W: number, top: number, on: boolean): string[] {
+  const out = bg.map((l) => (on ? paint(on, strip(l), 'dim') : l));
+  const bw = Math.max(0, ...box.map(vis));
+  const left = Math.max(0, Math.floor((W - bw) / 2));
+  box.forEach((l, i) => {
+    const r = top + i;
+    const plain = chars(strip(bg[r] ?? ''));
+    const before = fit(plain.slice(0, left).join(''), left);
+    const after = plain.slice(left + bw).join('');
+    out[r] = (paint(on, before, 'dim') + l + paint(on, after, 'dim')).trimEnd();
+  });
+  return out;
+}
+
+const HELP: { title: string; keys: [string, string][] }[] = [
+  {
+    title: 'Move',
+    keys: [
+      ['↑ ↓', 'select a row'],
+      ['⏎', 'open the card'],
+      ['space', 'peek in place'],
+      ['esc', 'back, close'],
+      ['q', 'quit'],
+    ],
+  },
+  {
+    title: 'This row',
+    keys: [
+      ['a', 'answer its stop'],
+      ['o', 'its PR, else its issue'],
+      ['r', 'rerun failed checks'],
+    ],
+  },
+  {
+    title: 'Board',
+    keys: [
+      [':', 'commands'],
+      ['w', 'release watch'],
+      ['b', 'web board'],
+      ['?', 'this help'],
+    ],
+  },
+];
+/** The ? help: every key by what it acts on, then what the marks on a row mean. Three columns from 80 wide. */
+export function helpLines(W: number, on: boolean, gated = false): string[] {
+  const head = (t: string) => paint(on, t, 'bold', 'yellow');
+  const key = (k: string, word: string, kw: number) => paint(on, k.padEnd(kw), 'bold', 'cyan') + word;
+  const out: string[] = [''];
+  if (W >= 80) {
+    const cols = HELP.map((g) => [head(g.title), ...g.keys.map(([k, wd]) => key(k, wd, 7))]);
+    const widths = [22, 32];
+    const n = Math.max(...cols.map((c) => c.length));
+    for (let i = 0; i < n; i++)
+      out.push(
+        cols
+          .map((c, j) => {
+            const cell = c[i] ?? '';
+            const cw = widths[j];
+            return cw ? cell + ' '.repeat(Math.max(0, cw - vis(cell))) : cell;
+          })
+          .join('')
+          .trimEnd(),
+      );
+  } else
+    for (const g of HELP) {
+      out.push(head(g.title), ...g.keys.map(([k, wd]) => key(k, wd, 7)), '');
+    }
+  if (W >= 80) out.push('');
+  out.push(
+    head('Marks'),
+    `${paint(on, '✓', 'green')} done  ${paint(on, '●', 'cyan')} now  ${paint(on, '✕', 'red')} failed  ${paint(on, '!', 'red')} yours  ‖ held`,
+    "○ an agent's step  □ a gate ($0)  ◇ yours",
+    paint(on, `The letter after a mark names the step: P B ${gated ? 'GA ' : ''}R V ${gated ? 'GB ' : ''}M`, 'dim'),
+    '',
+  );
+  return out;
+}
+
+export interface Command {
+  id: string;
+  name: string;
+  key?: string;
+}
+/** What : offers, by name, so nothing needs remembering; the key is shown for next time. */
+export const COMMANDS: Command[] = [
+  { id: 'answer', name: 'Answer the stop', key: 'a' },
+  { id: 'open', name: 'Open the card', key: '⏎' },
+  { id: 'peek', name: 'Peek at the row', key: 'space' },
+  { id: 'pr', name: 'Open the PR on GitHub', key: 'o' },
+  { id: 'issue', name: 'Open the issue on GitHub' },
+  { id: 'rerun', name: 'Rerun the failed checks', key: 'r' },
+  { id: 'watch', name: 'Release watch', key: 'w' },
+  { id: 'web', name: 'Open the web board', key: 'b' },
+  { id: 'refresh', name: 'Read the board again' },
+  { id: 'help', name: 'Keys and marks', key: '?' },
+  { id: 'quit', name: 'Quit', key: 'q' },
+];
+/** The commands the selected row and the board allow now. */
+export function commandsFor(c: BoardCard | null | undefined, x: KeyCtx): Command[] {
+  const ok: Record<string, boolean> = {
+    answer: !!c?.waiting && x.live,
+    open: !!c && !x.opened,
+    peek: !!c && !x.opened,
+    pr: !!c?.pr,
+    issue: !!c?.url,
+    rerun: !!c && canRerun(c) && x.live,
+    watch: !!x.releases && !x.opened,
+  };
+  return COMMANDS.filter((m) => ok[m.id] ?? true);
+}
+/** Filter by what was typed: the name starts with it, then a word does, then it is inside, then its letters in order. */
+export function matchCommands(list: Command[], q: string): Command[] {
+  const t = q.trim().toLowerCase();
+  if (!t) return list;
+  const score = (name: string) => {
+    const n = name.toLowerCase();
+    if (n.startsWith(t)) return 0;
+    if (n.split(/\s+/).some((w) => w.startsWith(t))) return 1;
+    if (n.includes(t)) return 2;
+    let i = 0;
+    for (const ch of n) if (ch === t[i]) i++;
+    return i === t.length ? 3 : -1;
+  };
+  return list
+    .map((m, i) => ({ m, s: score(m.name), i }))
+    .filter((x) => x.s >= 0)
+    .sort((a, b) => a.s - b.s || a.i - b.i)
+    .map((x) => x.m);
+}
+/** The : box's body: what was typed, then the matches, the chosen one lit. */
+export function paletteLines(q: string, matches: Command[], at: number, w: number, on: boolean): string[] {
+  const inner = w - 4;
+  const out = [paint(on, `: ${q}`, 'bold') + paint(on, ' ', 'inverse'), ''];
+  if (!matches.length) out.push(paint(on, 'Nothing matches.', 'dim'));
+  matches.forEach((m, i) => {
+    const k = m.key ?? '';
+    const name = fit(`${i === at ? '▸' : ' '} ${m.name}`, inner - k.length - 1);
+    out.push(i === at ? paint(on, `${name} ${k}`, 'inverse', 'cyan') : `${name} ${paint(on, k, 'dim')}`);
+  });
+  return out;
+}
+
+export interface ScreenState {
+  board: Board | null;
+  source: Source | null;
+  width: number;
+  height: number;
+  color: boolean;
+  port: number;
+  selected: number | null;
+  expanded?: number | null;
+  frame?: number;
+  flash?: ReadonlySet<number>;
+  watchOpen?: boolean;
+  opened?: { card: CardDetail; log: LogLine[] } | null;
+  help?: boolean;
+  palette?: { q: string; at: number } | null;
+  note?: string;
+  /** The header's clock; the real time without it. */
+  now?: number;
+}
+/** One frame of the live view: the board (or an opened card), the selected row's line and its keys, and ? or : over it. */
+export function screen(s: ScreenState): string[] {
+  const { board, color, width: W, height: H } = s;
+  const cards = board ? order(board) : [];
+  const sel = cards.find((c) => c.number === s.selected);
+  const ctx: KeyCtx = { live: !!s.source?.live, opened: !!s.opened, releases: !!board?.releases?.length };
+  const body = s.opened
+    ? renderCard(s.opened.card, s.opened.log, { width: W, color })
+    : board && s.source
+      ? renderBoard(board, {
+          width: W,
+          color,
+          selected: s.selected,
+          expanded: s.expanded,
+          frame: s.frame,
+          flash: s.flash,
+          source: s.source,
+          watchOpen: s.watchOpen,
+          now: s.now,
+          legend: false,
+        })
+      : [
+          `Waiting for the board on port ${String(s.port)}…`,
+          'Start it with `factory` in the repo; this view picks it up.',
+        ];
+  const detail = sel
+    ? `${label(sel)} ${sel.title}${sel.line ? ` · ${sel.line.agent}: ${sel.line.text}` : sel.last ? ` · ${sel.last}` : ''}`
+    : '';
+  const keys = s.note
+    ? paint(color, fit(s.note, W), 'yellow')
+    : s.help
+      ? keyLine([{ key: 'esc', word: 'close' }], W, color)
+      : s.palette
+        ? keyLine(
+            [
+              { key: '↑↓', word: 'choose' },
+              { key: '⏎', word: 'run' },
+              { key: 'esc', word: 'close' },
+            ],
+            W,
+            color,
+          )
+        : keyLine(rowKeys(sel, ctx), W, color);
+  const foot = s.opened ? [keys] : [paint(color, fit(detail, W), 'bold'), keys];
+  const room = H - foot.length;
+  let shown = body.length > room ? [...body.slice(0, room - 1), paint(color, '… more below', 'dim')] : body;
+  const bw = Math.min(W - 2, 80);
+  const pw = Math.min(bw, 66);
+  const box = s.help
+    ? boxed('Keys', helpLines(bw, color, !!board && stepsOf(board).some((n) => GATES.has(n))), bw, color)
+    : s.palette
+      ? boxed(
+          'Commands',
+          paletteLines(s.palette.q, matchCommands(commandsFor(sel, ctx), s.palette.q), s.palette.at, pw, color),
+          pw,
+          color,
+        )
+      : null;
+  if (box) {
+    while (shown.length < Math.min(room, box.length + 2)) shown = [...shown, ''];
+    shown = overlay(shown, box.slice(0, Math.max(0, room - 2)), W, 2, color);
+  }
+  return [...shown, ...foot];
+}
+
+// ---------- the live view ----------
 function openUrl(url: string) {
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
   spawn(cmd, [url], { stdio: 'ignore', detached: true })
@@ -1005,6 +1269,8 @@ async function watch(dir: string, port: number, color: boolean) {
   let selected: number | null = null;
   let expanded: number | null = null; // the row opened in place
   let watchOpen = false; // the release watch opened (w)
+  let help = false; // the ? help over the board
+  let palette: { q: string; at: number } | null = null; // the : commands over the board
   let frame = 0; // the spinner on a running step
   const seenAt = new Map<number, string>(); // each card's station at the last read
   const flashUntil = new Map<number, number>(); // rows whose station just changed, lit until then
@@ -1013,42 +1279,37 @@ async function watch(dir: string, port: number, color: boolean) {
   let busy = false; // answering: the screen belongs to the prompt
   let quit: () => void = () => {};
 
+  const selCard = () => (cur ? order(cur.board).find((x) => x.number === selected) : undefined);
+  const keyCtx = (): KeyCtx => ({
+    live: !!cur?.source.live,
+    opened: !!opened,
+    releases: !!cur?.board.releases?.length,
+  });
+  const paletteList = () => matchCommands(commandsFor(selCard(), keyCtx()), palette?.q ?? '');
+
   const draw = () => {
     if (busy) return;
-    const W = out.columns || 100;
-    const H = out.rows || 40;
     const cards = cur ? order(cur.board) : [];
     if (selected == null || !cards.some((c) => c.number === selected)) selected = cards[0]?.number ?? null;
-    const body = opened
-      ? renderCard(opened.card, opened.log, { width: W, color })
-      : cur
-        ? renderBoard(cur.board, {
-            width: W,
-            color,
-            selected,
-            expanded,
-            frame,
-            flash: new Set([...flashUntil].filter(([, t]) => t > Date.now()).map(([n]) => n)),
-            source: cur.source,
-            watchOpen,
-          })
-        : [
-            `Waiting for the board on port ${String(port)}…`,
-            'Start it with `factory` in the repo; this view picks it up.',
-          ];
-    const sel = cards.find((c) => c.number === selected);
-    const detail = sel
-      ? `${label(sel)} ${sel.title}${sel.line ? ` · ${sel.line.agent}: ${sel.line.text}` : sel.last ? ` · ${sel.last}` : ''}`
-      : '';
-    const keys = paint(color, fit(note || (opened ? CARD_KEYS : KEYS), W), note ? 'yellow' : 'dim');
-    const foot = opened ? [keys] : [paint(color, fit(detail, W), 'bold'), keys];
-    const room = H - foot.length;
-    const shown =
-      body.length > room
-        ? [...body.slice(0, room - 1), paint(color, '… more below: make the window taller', 'dim')]
-        : body;
+    const lines = screen({
+      board: cur?.board ?? null,
+      source: cur?.source ?? null,
+      width: out.columns || 100,
+      height: out.rows || 40,
+      color,
+      port,
+      selected,
+      expanded,
+      frame,
+      flash: new Set([...flashUntil].filter(([, t]) => t > Date.now()).map(([n]) => n)),
+      watchOpen,
+      opened,
+      help,
+      palette,
+      note,
+    });
     // Home, then each line over the last frame's, clearing its rest, then below: no blank flash between frames.
-    out.write(`${ESC}H${[...shown, ...foot].map((l) => `${l}${ESC}K`).join('\n')}${ESC}J`);
+    out.write(`${ESC}H${lines.map((l) => `${l}${ESC}K`).join('\n')}${ESC}J`);
   };
 
   const get = async <T>(what: string, n: number): Promise<T | null> => {
@@ -1125,9 +1386,7 @@ async function watch(dir: string, port: number, color: boolean) {
   const answer = async () => {
     const c = cur && order(cur.board).find((x) => x.number === selected);
     if (!c?.waiting || !cur?.source.live) {
-      note = c?.waiting
-        ? 'The board is off: start it to answer.'
-        : 'This card is not waiting on you: nothing to answer.';
+      note = c?.waiting ? 'Board off: start it to answer.' : 'Nothing to answer on this card.';
       draw();
       return;
     }
@@ -1142,10 +1401,7 @@ async function watch(dir: string, port: number, color: boolean) {
       '',
       ...stopLines(w),
     ];
-    lines.push(
-      '',
-      paint(color, 'Answer as on GitHub: "approve", "1a 2b", "retry" or your own words. Empty cancels.', 'dim'),
-    );
+    lines.push('', paint(color, 'Answer: approve, 1a 2b, retry or your own words. Empty cancels.', 'dim'));
     out.write(lines.join('\n') + '\n\n');
     const rl = readline.createInterface({ input: stdin, output: out });
     const text = await new Promise<string>((ok) => rl.question('> ', ok));
@@ -1190,27 +1446,96 @@ async function watch(dir: string, port: number, color: boolean) {
     const i = cards.findIndex((c) => c.number === selected);
     selected = cards[Math.min(cards.length - 1, Math.max(0, i + d))]?.number ?? null;
   };
+  /** Do a command: a key and the : commands both land here. */
+  const act = (id: string): void => {
+    const c = selCard();
+    switch (id) {
+      case 'quit':
+        return quit();
+      case 'help':
+        help = true;
+        break;
+      case 'answer':
+        return void answer();
+      case 'open':
+        if (!opened) return void open();
+        break;
+      case 'peek':
+        if (!opened) expanded = expanded === selected ? null : selected;
+        break;
+      case 'github':
+        if (c?.pr) return act('pr');
+        if (c?.url) openUrl(c.url);
+        break;
+      case 'pr':
+        if (c?.pr && cur) openUrl(`https://github.com/${cur.board.repo}/pull/${String(c.pr)}`);
+        else note = 'No PR yet.';
+        break;
+      case 'issue':
+        if (c?.url) openUrl(c.url);
+        break;
+      case 'rerun':
+        if (c && canRerun(c) && cur?.source.live) return void rerun(c);
+        note = 'Nothing to rerun.';
+        break;
+      case 'watch':
+        if (!opened) watchOpen = !watchOpen;
+        break;
+      case 'web':
+        openUrl(`http://localhost:${String(port)}`);
+        break;
+      case 'refresh':
+        return void refresh();
+    }
+    draw();
+  };
+  const KEY_ACT: Record<string, string> = {
+    q: 'quit',
+    '?': 'help',
+    a: 'answer',
+    '\r': 'open',
+    ' ': 'peek',
+    o: 'github',
+    r: 'rerun',
+    w: 'watch',
+    b: 'web',
+  };
   const onKey = (buf: Buffer) => {
     const k = buf.toString();
-    const c = cur && order(cur.board).find((x) => x.number === selected);
     note = '';
-    if (k === 'q' || k === '\x03' || (k === '\x1b' && !opened)) return quit();
+    if (k === '\x03') return quit();
     const up = k === '\x1b[A' || k === 'k';
+    const down = k === '\x1b[B' || k === 'j';
+    if (help) {
+      help = false; // any key closes it
+      return draw();
+    }
+    if (palette) {
+      const list = paletteList();
+      if (k === '\x1b') palette = null;
+      else if (k === '\r') {
+        const m = list[palette.at];
+        palette = null;
+        if (m) return act(m.id);
+      } else if (k === '\x1b[A' || k === '\x1b[B')
+        palette.at = Math.max(0, Math.min(list.length - 1, palette.at + (k === '\x1b[A' ? -1 : 1)));
+      else if (!k.startsWith('\x1b')) {
+        // Typed or pasted: printable characters add to it, Backspace takes the last one off.
+        let q = palette.q;
+        for (const ch of k) q = ch === '\x7f' || ch === '\b' ? q.slice(0, -1) : ch >= ' ' ? q + ch : q;
+        palette = { q, at: 0 };
+      }
+      return draw();
+    }
     if (opened && (k === '\x1b' || k === '\x7f' || k === '\x1b[D')) opened = null;
-    else if (up || k === '\x1b[B' || k === 'j') {
+    else if (up || down) {
       move(up ? -1 : 1);
       if (opened) return void open();
-    } else if (k === '\r' && !opened) expanded = expanded === selected ? null : selected;
-    else if (k === 'c' && !opened) return void open();
-    else if (k === 'o' && c?.url) openUrl(c.url);
-    else if (k === 'p') {
-      if (c?.pr && cur) openUrl(`https://github.com/${cur.board.repo}/pull/${String(c.pr)}`);
-      else note = 'This card has no PR yet.';
-    } else if (k === 'b') openUrl(`http://localhost:${String(port)}`);
-    else if (k === 'w' && !opened) watchOpen = !watchOpen;
-    else if (k === 'a') return void answer();
-    else if (k === 'r' && c && canRerun(c) && cur?.source.live) return void rerun(c);
-    else if (k === 'r') return void refresh();
+    } else if (k === ':') palette = { q: '', at: 0 };
+    else {
+      const id = KEY_ACT[k];
+      if (id) return act(id);
+    }
     draw();
   };
 

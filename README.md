@@ -4,8 +4,14 @@
 
 You write the idea, the UX and the architecture, and click merge and deploy. The crew plans, builds, reviews and verifies each GitHub issue as a pull request, so you read proof instead of re-testing the change yourself. It runs on Claude Code and drives [Saolora](https://github.com/GuilhermeCampano/saolora).
 
-![The board: the crew at the top, what waits on you on the right, and a row per card](docs/screenshots/board.png)
-<sub>The board in the browser, with sample data: one row per card, its whole pipeline as a line of steps (circle an agent, square a script, diamond you), grouped into Your turn, Working, Waiting, Inbox and Done. The terminal draws the same rows (`factory board --watch`, [terminal guide](docs/terminal.md)).</sub>
+![The board in a terminal: a row per card with its pipeline, what needs you first, and only the selected row's keys at the bottom](docs/screenshots/tui.png)
+<sub>`factory board --watch`, with sample data: one row per card, its whole pipeline as a line of steps (circle an agent, square a script, diamond you), with what needs you first. The footer shows only the keys the selected row can use; `?` shows them all, `:` finds any command by name ([terminal guide](docs/terminal.md)).</sub>
+
+![The keys and the marks in a frame over the board, opened with ?](docs/screenshots/tui-help.png)
+
+The same board runs in the browser, with drag to reorder, the epic pages, Settings and the evidence:
+
+![The board in the browser: a row per card, grouped into Working, Waiting, Inbox and Done](docs/screenshots/board.png)
 
 ## What you do, what the crew does
 
@@ -103,7 +109,7 @@ Version 1.2.0. Every stage is built and tested with a fake Agent SDK and a fake 
 - [Getting started](docs/getting-started.md): the playground walkthrough, your own repo, the skills, the terminal commands
 - [Using the factory](docs/guide.md): ideas and epics, the board, the pipeline, gates, lanes, evidence, deploys, what each agent may use
 - [factory.json](docs/factory-json.md): every field of `factory.json` and `factory.local.json`, with a minimal and a full example
-- [The board in a terminal](docs/terminal.md): `factory board`, live with `--watch`, and a line for Claude Code's status line
+- [The board in a terminal](docs/terminal.md): `factory board`, live with `--watch` (keys, `?` help, `:` commands), and a line for Claude Code's status line
 - [Artifact formats](docs/format/README.md): every file the factory writes or reads, field by field
 - [Pipeline](docs/pipeline.md): every move a card can make, generated from the code
 - [Gallery](docs/gallery.md): every screen, built and planned

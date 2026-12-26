@@ -9,6 +9,15 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import {
   boardFromState,
+  boxed,
+  commandsFor,
+  helpLines,
+  keyLine,
+  matchCommands,
+  overlay,
+  paletteLines,
+  rowKeys,
+  screen,
   chain,
   epicProgress,
   inboxGroups,
@@ -181,7 +190,7 @@ test('with the board off it reads .factory/state.json, says so, and shows nothin
   assert.equal(r?.source.live, false);
   const text = renderBoard(r.board, { width: 80, source: r.source }).join('\n');
   assert.match(text, /board off · saved \d\d:\d\d/);
-  assert.match(text, /not running: this is the last state it saved/);
+  assert.match(text, /Not live: the board is off/);
   assert.match(text, /PAY-04 +Split payouts +!P─○─○─○─◇ +Approve the plan/);
   assert.match(text, /PAY-03 +Payout schedule +✓─✓─✓─✓─!M +Merge PR #13/);
   assert.equal(boardFromState(os.tmpdir()), null);
@@ -202,7 +211,7 @@ test('it reads the live board when one answers, and the CLI prints it', async ()
         ),
       ),
     );
-    assert.match(out, /me\/app · (\d+ need you · )?\d+ working · Auto on/);
+    assert.match(out, /me\/app · Auto on · \$18.40 of \$30 today/);
     assert.ok(out.split('\n').every((l) => width(l) <= 80));
   } finally {
     srv.close();
@@ -408,4 +417,120 @@ test('a sparkline in blocks: before and after on one scale from zero', () => {
   assert.equal(sparkLine(undefined), null);
   assert.deepEqual(sparkLine({ before: [0, 0], after: [7, 7] }), ['▁▁', '██']);
   assert.deepEqual(sparkLine({ before: [0, 7], after: [] }), ['▁█', '']);
+});
+
+// eslint-disable-next-line no-control-regex -- the colour codes paint() writes
+const plainText = (l) => l.replace(/\x1b\[[0-9;]*m/g, '');
+const keysOf = (c, x) => rowKeys(c, x).map((k) => `${k.key} ${k.word}`);
+const byCode = (code) => busyBoard.cards.find((c) => c.code === code);
+
+test('the footer shows only the keys the selected row can use, then : and ?', () => {
+  const ctx = { live: true, opened: false };
+  // A stop: answer it; no PR yet, so o opens the issue.
+  assert.deepEqual(keysOf(byCode('PAY-04'), ctx), ['a answer', '⏎ open', 'o issue', ': commands', '? help']);
+  // Working with a PR: nothing to answer, o opens the PR.
+  const pr = busyBoard.cards.find((c) => c.pr && !c.waiting);
+  assert.deepEqual(keysOf(pr, ctx), ['⏎ open', 'o PR', ': commands', '? help']);
+  // With the board off a stop cannot be answered.
+  assert.ok(!keysOf(byCode('PAY-04'), { live: false, opened: false }).includes('a answer'));
+  // A card open in full: back and next card first.
+  assert.deepEqual(keysOf(byCode('PAY-04'), { live: true, opened: true }).slice(0, 3), [
+    'esc back',
+    '↑↓ next card',
+    'a answer',
+  ]);
+  // Gate A stopped on a failed check: r reruns it.
+  const ga = gatedBoard.cards.find((c) => c.column === 'Gate A' && c.gate?.state === 'fail' && c.waiting);
+  if (ga) assert.ok(keysOf(ga, ctx).includes('r rerun failed'));
+  // No card at all: only : and ?.
+  assert.deepEqual(keysOf(null, ctx), [': commands', '? help']);
+});
+
+test('the key line fits the width and keeps : and ? when it must drop some', () => {
+  const keys = rowKeys(byCode('PAY-04'), { live: true, opened: true });
+  for (const w of [30, 60, 100]) {
+    const l = plainText(keyLine(keys, w, true));
+    assert.ok(width(l) <= w, `${width(l)} > ${w}: ${l}`);
+    assert.match(l, /: commands {2}\? help$/);
+  }
+  assert.ok(!keyLine(keys, 100, false).includes('\x1b['), 'no colour unless asked');
+});
+
+test('? help: every key and the marks, in a frame that fits at 60 and 100 columns', () => {
+  for (const W of [60, 100]) {
+    const bw = Math.min(W - 2, 80);
+    const box = boxed('Keys', helpLines(bw, true), bw, true);
+    for (const l of box) assert.equal(width(plainText(l)), bw, plainText(l));
+    const text = box.map(plainText).join('\n');
+    for (const want of ['select a row', 'answer its stop', 'commands', 'Marks', '✓ done', '□ a gate ($0)'])
+      assert.ok(text.includes(want), want);
+    assert.match(box[0], /╭─/);
+    assert.match(plainText(box.at(-1)), /^╰─+╯$/);
+  }
+  assert.match(helpLines(80, false, true).join('\n'), /P B GA R V GB M/);
+  assert.match(helpLines(80, false, false).join('\n'), /P B R V M/);
+});
+
+test('a box over the board: centred, the rest of each line kept, nothing wider than the terminal', () => {
+  const W = 100;
+  const bg = renderBoard(busyBoard, { width: W, color: true, source: live, now: 0, legend: false });
+  const box = boxed('Keys', helpLines(80, true), 80, true);
+  const out = overlay(bg, box, W, 2, true);
+  assert.equal(out.length, bg.length);
+  for (const l of out) assert.ok(width(plainText(l)) <= W);
+  assert.equal(plainText(out[2]).indexOf('╭'), 10);
+  assert.equal(plainText(out[0]), plainText(bg[0]), 'the header stays');
+});
+
+test('without the legend the board ends on its last group: the live view moves it into ? help', () => {
+  const lines = renderBoard(busyBoard, { width: 100, source: live, now: 0, legend: false });
+  assert.ok(!lines.join('\n').includes('✓ done  ● now'));
+  assert.match(lines.at(-1), /PAY-01 Card charge/);
+  assert.ok(renderBoard(busyBoard, { width: 100, source: live, now: 0 }).at(-1).includes('✓ done'));
+});
+
+test(': commands: only what the row allows, found by any part of the name', () => {
+  const ctx = { live: true, opened: false, releases: false };
+  const ids = (c) => commandsFor(c, ctx).map((m) => m.id);
+  assert.ok(ids(byCode('PAY-04')).includes('answer'));
+  assert.ok(!ids(byCode('PAY-04')).includes('pr'), 'no PR yet');
+  assert.ok(!ids(byCode('PAY-04')).includes('watch'), 'no releases');
+  assert.ok(!ids(byCode('PAY-04')).includes('rerun'));
+  const all = commandsFor(byCode('PAY-04'), ctx);
+  assert.equal(matchCommands(all, 'ans')[0].id, 'answer');
+  assert.equal(matchCommands(all, 'issue')[0].id, 'issue');
+  assert.equal(matchCommands(all, 'web')[0].id, 'web', 'a word that starts with it');
+  assert.equal(matchCommands(all, 'rba')[0].id, 'refresh', 'letters in order: Read the Board Again');
+  assert.deepEqual(matchCommands(all, 'zzz'), []);
+  assert.equal(matchCommands(all, '').length, all.length);
+  const body = paletteLines('ans', matchCommands(all, 'ans'), 0, 66, false);
+  assert.equal(body[0], ': ans ');
+  assert.match(body[2], /^▸ Answer the stop +a$/);
+  assert.ok(paletteLines('zzz', [], 0, 66, false).includes('Nothing matches.'));
+});
+
+test('one frame of the live view: the board, the row line and its keys; ? and : drawn over it; nothing too wide', () => {
+  const base = { board: busyBoard, source: live, width: 100, height: 40, color: true, port: 4400, selected: 9 };
+  const text = (f) => f.map(plainText).join('\n');
+  const f = screen(base);
+  assert.ok(f.length <= 40);
+  for (const l of f) assert.ok(width(plainText(l)) <= 100, plainText(l));
+  assert.match(plainText(f.at(-2)), /^PAY-04 Split payouts between two shop owners/);
+  assert.equal(plainText(f.at(-1)), 'a answer  ⏎ open  o issue  : commands  ? help');
+  assert.doesNotMatch(text(f), /✓ done {2}● now/, 'the legend is in ? help');
+  assert.doesNotMatch(text(f), /need you · /, 'the header does not repeat the counts');
+  const h = screen({ ...base, help: true });
+  assert.match(text(h), /╭─ Keys/);
+  assert.equal(plainText(h.at(-1)), 'esc close');
+  const p = screen({ ...base, palette: { q: 'ans', at: 0 } });
+  assert.match(text(p), /╭─ Commands[^]*: ans[^]*▸ Answer the stop/);
+  assert.equal(plainText(p.at(-1)), '↑↓ choose  ⏎ run  esc close');
+  const n = screen({ ...base, note: 'No PR yet.' });
+  assert.equal(plainText(n.at(-1)).trimEnd(), 'No PR yet.');
+  // A short window: the board is cut, the footer stays.
+  const s = screen({ ...base, height: 12, help: true });
+  assert.equal(s.length, 12);
+  assert.equal(plainText(s.at(-1)), 'esc close');
+  // No board yet: it says where it waits.
+  assert.match(text(screen({ ...base, board: null, source: null })), /Waiting for the board on port 4400/);
 });
