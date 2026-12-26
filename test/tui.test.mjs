@@ -590,3 +590,15 @@ test('take over: the latest session, and none while an agent works in the worktr
   assert.equal(pickTakeOver([planner, { agent: 'builder', blocked: 'gone' }])?.agent, 'planner');
   assert.equal(pickTakeOver([]), undefined);
 });
+
+test('? help on an 80 by 24 terminal: three columns, the marks and the bottom edge all show; a tiny pane does not crash', () => {
+  const base = { board: busyBoard, source: live, width: 80, height: 24, color: false, port: 4400, selected: 9 };
+  const f = screen({ ...base, help: true }).join('\n');
+  assert.match(f, /Move +This row +Board/);
+  assert.match(f, /Marks/);
+  assert.match(f, /╰─+╯/);
+  for (const w of [1, 3, 10]) {
+    assert.doesNotThrow(() => screen({ ...base, width: w, help: true }));
+    assert.doesNotThrow(() => screen({ ...base, width: w, palette: { q: '', at: 0 } }));
+  }
+});
