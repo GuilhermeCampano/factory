@@ -55,7 +55,8 @@ export interface Board {
   inFlight?: number;
   maxInFlight?: number | null;
   loadError?: string | null;
-  deployStops?: { targetName: string; env: string; status?: string }[];
+  /** A deploy that failed, or (`watch`) a release the watcher flagged, which stopped the line: yours to roll back or keep. */
+  deployStops?: { targetName: string; env: string; status?: string; watch?: boolean }[];
   crew?: { name: string; cards: number[] }[];
   /** The stations, Inbox to Done: with the gates on, Gate A and Gate B are among them. */
   columns?: string[];
@@ -194,9 +195,7 @@ export function needs(b: Board): Need[] {
     else if (c.paused) out.push({ card: c, text: 'paused' });
     else if (c.column === 'Merge' && c.ready) out.push({ card: c, text: `merge PR #${String(c.pr)}` });
   }
-  for (const d of b.deployStops ?? [])
-    out.push({ card: null, text: `${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it` });
-  for (const r of releaseProblems(b)) out.push({ card: null, text: releaseNeed(r) });
+  for (const d of b.deployStops ?? []) out.push({ card: null, text: stopSays(b, d) });
   return out;
 }
 
@@ -469,9 +468,17 @@ export function relSays(r: BoardRelease, short = false): string {
   if (r.state === 'calm') return r.partial ? 'partly read' : 'calm';
   return r.reason || 'replaced';
 }
-/** Releases the watcher flagged: yours to roll back or keep, so they are in Needs you too. */
-export const releaseProblems = (b: Board) => (b.releases ?? []).filter((r) => r.state === 'problem');
-const releaseNeed = (r: BoardRelease) => `${relName(r)}: ${relSays(r)}, roll back or keep it`;
+/**
+ * A stop in Needs you. A release the watcher flagged stopped the line: it names the release and what rose, from the
+ * watch line (`API r9: Lambda errors 3 → 41`). Keeping or rolling it back clears the stop, and so the row.
+ */
+export function stopSays(b: Board, d: NonNullable<Board['deployStops']>[number]): string {
+  if (!d.watch) return `${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it`;
+  const r = (b.releases ?? []).find((x) => x.state === 'problem' && x.targetName === d.targetName && x.env === d.env);
+  return r
+    ? `${relName(r)}: ${relSays(r)}, roll back or keep it`
+    : `${d.targetName} ${d.env}: the watcher stopped the line, roll back or keep it`;
+}
 /** What the watcher does now, for the header: reading a release (turning), or when it reads next; null with nothing to watch. */
 export function watcherSays(rs: BoardRelease[], frame?: number): string | null {
   const reading = rs.find((r) => r.state === 'reading');
@@ -665,22 +672,13 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   const mine = groups.find((x) => x.g === 'you')?.all ?? [];
   const busy = groups.find((x) => x.g === 'work')?.all ?? [];
   const stops = b.deployStops ?? [];
-  const flagged = releaseProblems(b);
-  const needN2 = mine.length + stops.length + flagged.length;
+  const needN2 = mine.length + stops.length;
   out.push(paint(on, `Working · ${String(needN2 + busy.length)}`, 'bold'));
   if (!needN2) out.push(paint(on, ' Nothing needs you.', 'green'));
   else {
     out.push(paint(on, ` Needs you · ${String(needN2)}`, 'yellow', 'bold'));
     rows(mine, 'you');
-    for (const d of stops)
-      out.push(
-        paint(
-          on,
-          fit(` ! ${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it`, W),
-          'yellow',
-        ),
-      );
-    for (const r of flagged) out.push(paint(on, fit(` ! ${releaseNeed(r)}`, W), 'yellow'));
+    for (const d of stops) out.push(paint(on, fit(` ! ${stopSays(b, d)}`, W), 'yellow'));
     if (busy.length) out.push(paint(on, ` In progress · ${String(busy.length)}`, 'dim', 'bold'));
   }
   rows(busy, 'work');
@@ -1304,6 +1302,15 @@ export function screen(s: ScreenState): string[] {
   return [...shown, ...foot];
 }
 
+/** t: the latest agent's session, but none while any agent works in the worktree: never a second writer. */
+export const pickTakeOver = <T extends { blocked: string | null }>(all: T[]): T | undefined =>
+  all.some((x) => x.blocked === 'running') ? undefined : [...all].reverse().find((x) => !x.blocked);
+
+// eslint-disable-next-line no-control-regex -- an escape sequence (an arrow) is one key
+const KEY_RE = /\x1b\[[0-9;]*[A-Za-z~]|\x1b|[^]/g;
+/** A chunk of input as keys: an arrow's escape sequence stays whole, so its last letter is not read as a key. */
+export const splitKeys = (k: string): string[] => k.match(KEY_RE) ?? [];
+
 // ---------- the live view ----------
 function openUrl(url: string) {
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
@@ -1455,6 +1462,7 @@ async function watch(dir: string, port: number, color: boolean) {
     busy = true;
     stdin.setRawMode(false);
     stdin.off('data', onKey);
+    stdin.pause(); // so a child on the same terminal (Claude Code) gets every key
     out.write(`${ESC}H${ESC}2J${ESC}?25h`);
     try {
       await run();
@@ -1552,7 +1560,7 @@ async function watch(dir: string, port: number, color: boolean) {
     if (!c || !hasAgent(c) || !cur?.source.live) return;
     const d = await get<CardDetail>('card', c.number);
     const all = d?.takeOver ?? [];
-    const t = [...all].reverse().find((x) => !x.blocked);
+    const t = pickTakeOver(all);
     if (!t) {
       note = !all.length
         ? 'No agent session on this card yet.'
@@ -1670,10 +1678,14 @@ async function watch(dir: string, port: number, color: boolean) {
   };
   const onKey = (buf: Buffer) => {
     const k = buf.toString();
-    // Keys typed faster than a read come in one chunk ("jjj"): one at a time, outside : where they are text.
-    if (!palette && !help && k.length > 1 && !k.startsWith('\x1b')) {
-      for (const ch of k) onKey(Buffer.from(ch));
-      return;
+    // Keys typed faster than a read come in one chunk ("jj", "j\x1b[A"): one key at a time, an arrow kept whole.
+    // Inside : they are text, which the box reads itself.
+    if (!palette && !help && k.length > 1) {
+      const keys = splitKeys(k);
+      if (keys.length > 1) {
+        for (const one of keys) onKey(Buffer.from(one));
+        return;
+      }
     }
     note = '';
     if (k === '\x03') return quit();

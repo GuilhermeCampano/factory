@@ -18,6 +18,8 @@ import {
   paletteLines,
   rowKeys,
   screen,
+  splitKeys,
+  pickTakeOver,
   chain,
   epicProgress,
   inboxGroups,
@@ -561,4 +563,30 @@ test('the watcher is clear: the header says what it reads or when it reads next,
   assert.match(watcherSays(later), /^watcher · next API r9 24 h at \d\d:\d\d$/);
   assert.equal(watcherSays([]), null);
   assert.doesNotMatch(renderBoard(busyBoard, { width: 120, source: live, now: 0 })[0], /watcher/);
+});
+
+test('a chunk of keys splits into keys, an arrow kept whole (its A is not Auto)', () => {
+  assert.deepEqual(splitKeys('jjk'), ['j', 'j', 'k']);
+  assert.deepEqual(splitKeys('j\x1b[A'), ['j', '\x1b[A']);
+  assert.deepEqual(splitKeys('\x1b[B\x1b[A'), ['\x1b[B', '\x1b[A']);
+  assert.deepEqual(splitKeys('\x1b'), ['\x1b']);
+});
+
+test('a flagged release is in Needs you only while it stops the line; kept, it leaves', () => {
+  const kept = { ...watchedBoard, deployStops: busyBoard.deployStops };
+  assert.ok(!needs(kept).some((n) => n.text.startsWith('API r9')), 'kept or rolled back: no stop, no row');
+  assert.doesNotMatch(renderBoard(kept, { width: 120, source: live, now: 0 }).join('\n'), /! API r9/);
+  // A line stop whose release left the strip still says what to do.
+  const gone = { ...watchedBoard, releases: [] };
+  assert.ok(needs(gone).some((n) => n.text === 'API production: the watcher stopped the line, roll back or keep it'));
+  // Counted once: Web's failed deploy and API's line stop.
+  assert.equal(needs(watchedBoard).filter((n) => !n.card).length, 2);
+});
+
+test('take over: the latest session, and none while an agent works in the worktree', () => {
+  const planner = { agent: 'planner', blocked: null };
+  assert.equal(pickTakeOver([planner, { agent: 'builder', blocked: null }])?.agent, 'builder');
+  assert.equal(pickTakeOver([planner, { agent: 'builder', blocked: 'running' }]), undefined);
+  assert.equal(pickTakeOver([planner, { agent: 'builder', blocked: 'gone' }])?.agent, 'planner');
+  assert.equal(pickTakeOver([]), undefined);
 });

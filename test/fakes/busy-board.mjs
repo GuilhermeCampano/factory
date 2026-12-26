@@ -161,6 +161,8 @@ const release = (r) => ({
 });
 export const watchedBoard = {
   ...busyBoard,
+  // API r9's 24 h window stopped the line: the board lists it with the deploy stops.
+  deployStops: [...busyBoard.deployStops, { targetName: 'API', env: 'production', watch: true }],
   releases: [
     release({
       targetName: 'API',
