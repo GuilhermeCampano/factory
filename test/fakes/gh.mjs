@@ -314,6 +314,9 @@ else if (cmd === 'issue' && (sub === 'close' || sub === 'reopen')) {
       });
   save();
   out(status);
+} else if (cmd === 'api' && /\/commits\/[0-9a-f]+\/check-runs/.test(sub)) {
+  // A commit's check runs (CI on the base branch's head, src/mainci.ts): `checkRuns[<sha>]` scripts them.
+  out({ check_runs: (s.checkRuns ?? {})[sub.split('/commits/')[1].split('/')[0]] ?? [] });
 } else if (cmd === 'api' && /\/commits\/[0-9a-f]+\/statuses/.test(sub)) {
   out((s.statuses ?? {})[sub.split('/commits/')[1].split('/')[0]] ?? []);
 } else {

@@ -922,6 +922,33 @@
         }
       }
     },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "run"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "what the owner types after : to find it, such as plan"
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the shell command, run from the repository's root in the owner's terminal, so it can ask for a code"
+          },
+          "about": { "type": "string", "description": "one line on what it does, shown in the : list" },
+          "confirm": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the yes/no question asked before it runs, such as Apply the saved plan to production?; unset runs it at once"
+          }
+        }
+      },
+      "description": "Commands the owner runs from the terminal board's : list, in that terminal: a Terraform plan or apply that asks for an MFA code. No agent and no Auto ever runs them"
+    },
     "localCi": {
       "type": "object",
       "required": ["run"],

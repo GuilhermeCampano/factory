@@ -44,6 +44,53 @@ const log = [
   { at: now - 60_000, kind: 'tool', agent: 'verifier', text: 'Bash', about: 'Run the e2e tests' },
 ];
 
+// The Deploy screen on a Saolora-shaped repo: CI not run on main yet, an API change waiting, Terraform as commands.
+const HEAD = '4deac97c0ffee0000000000000000000000000000';
+const envAt = (over) => ({
+  name: 'production',
+  sha: '0de4239aaaa',
+  at: now - 2 * 86400e3,
+  next: HEAD.slice(0, 7),
+  source: HEAD,
+  pending: [
+    { sha: 'b1', pr: 512, code: 'AIS-15', title: 'Note line in the lookup answer', subject: '' },
+    { sha: 'b2', pr: 515, code: 'AIS-16', title: 'Senses picked by the model', subject: '' },
+  ],
+  migrations: [],
+  running: null,
+  failed: null,
+  kept: '',
+  rollback: { live: 'd9', from: '0de4239aaaa', to: '7179a92bbbb' },
+  lineStop: null,
+  ...over,
+});
+const deploy = {
+  view: {
+    base: 'main',
+    targets: [
+      { id: 'api', name: 'API (Lambda)', envs: [envAt({})], busy: false, afterNote: '' },
+      {
+        id: 'web',
+        name: 'Web (CloudFront)',
+        envs: [envAt({ sha: HEAD, pending: [], rollback: null, at: now - 86400e3 })],
+        busy: false,
+        afterNote: '',
+      },
+    ],
+  },
+  ci: { base: 'main', sha: HEAD, state: 'none', checks: [], running: false, via: 'local' },
+  commands: [
+    { name: 'plan', run: 'scripts/tf.sh plan', about: 'Terraform plan (asks your MFA code)' },
+    {
+      name: 'apply',
+      run: 'scripts/tf.sh apply',
+      about: 'apply the saved Terraform plan',
+      confirm: 'Apply the saved plan to production?',
+    },
+  ],
+  row: 0,
+};
+
 const frames = {
   // The live view on a card that waits for you: only its keys in the footer.
   tui: screen(base),
@@ -71,6 +118,19 @@ const frames = {
     },
   }),
   'tui-commands': screen({ ...base, palette: { q: 'ope', at: 0 } }),
+  'tui-deploy': screen({ ...base, deploy }),
+  'tui-apply': screen({
+    ...base,
+    deploy: {
+      ...deploy,
+      row: 3,
+      confirm: {
+        title: 'apply',
+        lines: ['scripts/tf.sh apply', '', 'Apply the saved plan to production?'],
+        act: { kind: 'cmd', i: 1 },
+      },
+    },
+  }),
   'terminal-card': screen({ ...base, selected: 11, opened: { card, log } }),
   // `factory board` without --watch: printed once, with the legend.
   'terminal-board': renderBoard(busyBoard, { width: 100, color: true, source: live, now }),

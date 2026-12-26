@@ -113,3 +113,56 @@ export const mergePollMs = () => Number(process.env.FACTORY_MERGE_POLL_MS) || 15
 /** Whether a card waits for its PR to be merged: in Merge with a PR, and no stop or pause holding it. */
 export const awaitingMerge = (cards: { stage: string; pr?: number | null; waiting?: unknown; paused?: boolean }[]) =>
   cards.some((c) => c.stage === 'merge' && !!c.pr && !c.waiting && !c.paused);
+
+// ---------- CI on the base branch's head (src/mainci.ts), from the REST answers ----------
+export interface RestRun {
+  name: string;
+  status?: string;
+  conclusion?: string | null;
+  started_at?: string | null;
+  details_url?: string;
+}
+export interface RestStatus {
+  context: string;
+  state: string;
+  created_at?: string;
+  target_url?: string;
+}
+
+/** The REST answers in the snapshot's shape, so cifix's rules read them as they read a PR's checks. */
+export function checksOf(runs: RestRun[], statuses: RestStatus[]): GhCheck[] {
+  return [
+    ...runs.map((r) => ({
+      name: r.name,
+      conclusion: r.conclusion ? r.conclusion.toUpperCase() : null,
+      state: r.status === 'completed' ? undefined : 'PENDING',
+      startedAt: r.started_at ?? null,
+      detailsUrl: r.details_url,
+    })),
+    ...statuses.map((s) => ({
+      context: s.context,
+      state: s.state.toUpperCase(),
+      createdAt: s.created_at,
+      targetUrl: s.target_url,
+    })),
+  ];
+}
+
+/**
+ * How CI stands on one commit. With local CI on, only commit statuses count (as on a PR). No check at all is `none`:
+ * nothing ran on it, which a nightly CI leaves after every merge.
+ */
+export function mainCiOf(
+  checks: GhCheck[],
+  required: string[] | undefined,
+  statusesOnly: boolean,
+): { state: 'passing' | 'failing' | 'pending' | 'none'; checks: { name: string; status: string }[] } {
+  const seen = latestChecks(statusesOnly ? checks.filter(isStatus) : checks);
+  const counted = required?.length ? seen.filter((k) => required.includes(k.name || k.context || '')) : seen;
+  const list = counted.map((k) => ({
+    name: k.name || k.context || 'check',
+    status: (k.conclusion || k.state || 'PENDING').toUpperCase(),
+  }));
+  if (!list.length) return { state: 'none', checks: [] };
+  return { state: ciState(checks, required, statusesOnly), checks: list };
+}

@@ -25,6 +25,12 @@ export interface LocalCiRun {
 }
 
 let chain: Promise<unknown> = Promise.resolve();
+/** A line on the card's log; a run with no card (CI on the base branch, src/mainci.ts) has none. */
+const tell = (card: number, text: string) => {
+  if (card) emit(card, { kind: 'progress', text });
+};
+/** What the run was for, in the Activity line: the PR, or the branch for a run with none. */
+const forWhat = (o: { pr: number; branch: string }) => (o.pr ? `PR #${String(o.pr)}` : o.branch);
 export const logFileFor = (sha: string) => path.join(DATA, 'log', `ci-${sha}.log`);
 
 /** Queues local CI for a head. It runs after the runs already queued; the head is marked at once so it queues once. */
@@ -39,7 +45,7 @@ export function queueLocalCi(o: { card: number; pr: number; sha: string; branch:
       .slice(0, 200),
   );
   save();
-  emit(o.card, { kind: 'progress', text: `local CI queued on ${o.sha.slice(0, 7)}` });
+  tell(o.card, `local CI queued on ${o.sha.slice(0, 7)}`);
   chain = chain.catch(() => {}).then(() => runOne(o));
 }
 
@@ -60,10 +66,7 @@ export function retryLocalCi(o: { card: number; pr: number; sha: string; branch:
   run.code = null;
   delete run.end;
   save();
-  emit(o.card, {
-    kind: 'progress',
-    text: `local CI failed on ${o.sha.slice(0, 7)}: running it once more before a fix round`,
-  });
+  tell(o.card, `local CI failed on ${o.sha.slice(0, 7)}: running it once more before a fix round`);
   chain = chain.catch(() => {}).then(() => runOne(o));
   return true;
 }
@@ -75,7 +78,7 @@ async function runOne(o: { card: number; pr: number; sha: string; branch: string
   const dir = path.join(DATA, 'ci', o.sha);
   const log = logFileFor(o.sha);
   fs.writeFileSync(log, '');
-  emit(o.card, { kind: 'progress', text: `local CI running on ${o.sha.slice(0, 7)}` });
+  tell(o.card, `local CI running on ${o.sha.slice(0, 7)}`);
   try {
     await inMainCheckout(async () => {
       await sh('git', ['fetch', 'origin', o.branch]);
@@ -92,12 +95,12 @@ async function runOne(o: { card: number; pr: number; sha: string; branch: string
   }
   const missed = await markUnreported(o.sha, run.code ?? null);
   const how = run.code === 0 ? 'finished' : `ended (${run.code == null ? 'stopped' : `exit ${String(run.code)}`})`;
-  emit(o.card, {
-    kind: 'progress',
-    text: `local CI ${how} on ${o.sha.slice(0, 7)}${missed.length ? `; marked ${missed.join(', ')} as errors` : ''}`,
-  });
+  tell(
+    o.card,
+    `local CI ${how} on ${o.sha.slice(0, 7)}${missed.length ? `; marked ${missed.join(', ')} as errors` : ''}`,
+  );
   if (run.code !== 0 || missed.length)
-    record('factory', `Local CI ${how} on PR #${String(o.pr)}.`, { card: o.card, kind: 'error' });
+    record('factory', `Local CI ${how} on ${forWhat(o)}.`, { card: o.card || null, kind: 'error' });
   save();
 }
 

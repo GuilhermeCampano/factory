@@ -61,12 +61,12 @@ export function deployTargets(): ReturnType<typeof checkTargets> {
 const running = new Map<string, Deploy>(); // target id -> its deploy
 
 let fetchedAt = 0;
-async function fetchBase(force = false) {
+export async function fetchBase(force = false) {
   if (!force && Date.now() - fetchedAt < 30_000) return;
   fetchedAt = Date.now();
   await inMainCheckout(() => sh('git', ['fetch', 'origin', cfg.base])).catch(() => '');
 }
-const headSha = async () => (await sh('git', ['rev-parse', `origin/${cfg.base}`]).catch(() => '')).trim();
+export const headSha = async () => (await sh('git', ['rev-parse', `origin/${cfg.base}`]).catch(() => '')).trim();
 const deployed = (t: Target, env: string) => state.envs?.[envKey(t.id, env)];
 
 /** What an environment ships next: the base branch's head for the first, what the one before runs for the others. */

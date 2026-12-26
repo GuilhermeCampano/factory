@@ -1009,6 +1009,8 @@ export interface KeyCtx {
   opened: boolean;
   /** The release watch has releases, so w does something. */
   releases?: boolean;
+  /** factory.json `commands`: each is a command in the : list. */
+  commands?: OwnerCmd[];
 }
 // eslint-disable-next-line no-control-regex -- the colour codes paint() writes
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -1102,6 +1104,7 @@ const HELP: { title: string; keys: [string, string][] }[] = [
       [':', 'commands'],
       ['A', 'Auto on or off'],
       [',', 'settings'],
+      ['d', 'deploy, CI on main'],
       ['w', 'release watch'],
       ['b', 'web board'],
       ['?', 'this help'],
@@ -1164,6 +1167,8 @@ export const COMMANDS: Command[] = [
   { id: 'takeover', name: 'Take over in Claude Code', key: 't' },
   { id: 'auto', name: 'Auto on or off', key: 'A' },
   { id: 'settings', name: 'Settings: models, effort, budgets', key: ',' },
+  { id: 'deploy', name: 'Deploy: what ships where', key: 'd' },
+  { id: 'ci', name: 'Run CI on main' },
   { id: 'watch', name: 'Release watch', key: 'w' },
   { id: 'web', name: 'Open the web board', key: 'b' },
   { id: 'refresh', name: 'Read the board again' },
@@ -1186,9 +1191,13 @@ export function commandsFor(c: BoardCard | null | undefined, x: KeyCtx): Command
     takeover: !!c && hasAgent(c) && x.live,
     auto: x.live,
     settings: x.live,
+    deploy: x.live,
+    ci: x.live,
     watch: !!x.releases && !x.opened,
   };
-  return COMMANDS.filter((m) => ok[m.id] ?? true);
+  // The owner's own commands by name, so `:plan` finds a Terraform plan.
+  const own = (x.commands ?? []).map((m) => ({ id: `cmd:${m.name}`, name: `${m.name} · ${m.about ?? m.run}` }));
+  return [...COMMANDS.filter((m) => ok[m.id] ?? true), ...own];
 }
 /** Filter by what was typed: the name starts with it, then a word does, then it is inside, then its letters in order. */
 export function matchCommands(list: Command[], q: string): Command[] {
@@ -1356,6 +1365,225 @@ export function settingsLines(st: SettingsState, w: number, on: boolean): string
   return out;
 }
 
+// ---------- deploy (d or :deploy): CI on main, what ships where, and the owner's own commands ----------
+/** One environment as GET /api/deploy gives it: the parts the terminal shows. */
+export interface DeployEnv {
+  name: string;
+  sha: string | null;
+  at: number | null;
+  next: string;
+  source: string;
+  pending: { sha: string; pr: number | null; code: string; title: string; subject: string }[] | null;
+  migrations: string[];
+  running: { id: string } | null;
+  failed: { id: string; reason?: string } | null;
+  kept: string;
+  rollback: { live: string; from: string; to: string } | null;
+  lineStop: unknown;
+}
+export interface DeployTarget {
+  id: string;
+  name: string;
+  envs: DeployEnv[];
+  busy: boolean;
+  afterNote: string;
+}
+export interface DeployView {
+  base: string;
+  targets: DeployTarget[];
+}
+/** GET /api/ci-main: CI on the base branch's head (src/mainci.ts). */
+export interface MainCiView {
+  base: string;
+  sha: string;
+  state: 'passing' | 'failing' | 'pending' | 'none';
+  checks: { name: string; status: string }[];
+  running: boolean;
+  via: 'local' | 'workflow' | null;
+  error?: string;
+}
+/** factory.json `commands`: the owner's own, such as a Terraform plan, run in this terminal. */
+export interface OwnerCmd {
+  name: string;
+  run: string;
+  about?: string;
+  confirm?: string;
+}
+export type DeployRow = { kind: 'env'; t: number; e: number } | { kind: 'cmd'; i: number };
+export type DeployAct =
+  | { kind: 'deploy'; target: string; env: string; sha: string }
+  | { kind: 'rollback'; target: string; env: string; live: string }
+  | { kind: 'cmd'; i: number };
+export interface DeployState {
+  view: DeployView | null;
+  ci: MainCiView | null;
+  commands: OwnerCmd[];
+  row: number;
+  /** The y/N box over the screen; y does `act`. */
+  confirm?: { title: string; lines: string[]; act: DeployAct } | null;
+}
+
+/** The rows ↑↓ moves through: each environment, then each command. */
+export function deployRows(st: DeployState): DeployRow[] {
+  const envs = (st.view?.targets ?? []).flatMap((t, ti) => t.envs.map((_, e) => ({ kind: 'env' as const, t: ti, e })));
+  return [...envs, ...st.commands.map((_, i) => ({ kind: 'cmd' as const, i }))];
+}
+const at7 = (sha: string | null | undefined) => (sha ?? '').slice(0, 7);
+
+/** CI on main in one line: whether the commit a deploy ships passed, and what c does about it. */
+export function ciSays(ci: MainCiView | null, frame = 0): { text: string; style: Style } {
+  if (!ci) return { text: 'CI on main: reading…', style: 'dim' };
+  if (ci.error) return { text: `CI on ${ci.base}: ${ci.error}`, style: 'yellow' };
+  const at = at7(ci.sha);
+  if (ci.running || ci.state === 'pending')
+    return { text: `${SPIN[frame % SPIN.length] ?? '●'} CI running on ${ci.base} ${at}`, style: 'cyan' };
+  if (ci.state === 'passing') return { text: `✓ CI passed on ${ci.base} ${at}`, style: 'green' };
+  const run = ci.via ? ' · c runs it' : ' · nothing runs CI here: set localCi or handoff.ci';
+  if (ci.state === 'failing') {
+    const bad = ci.checks.filter((k) => !['SUCCESS', 'NEUTRAL', 'SKIPPED', 'PENDING'].includes(k.status));
+    return { text: `✗ CI failed on ${ci.base} ${at}: ${bad.map((k) => k.name).join(', ')}${run}`, style: 'red' };
+  }
+  return { text: `○ No CI on ${ci.base} ${at} yet${run}`, style: 'yellow' };
+}
+
+/** What one environment says: live version, what waits, a running or failed deploy. */
+function envSays(e: DeployEnv): string {
+  if (e.running) return `deploying ${e.next}…`;
+  if (e.failed) return `last deploy failed${e.failed.reason ? `: ${e.failed.reason}` : ''}`;
+  const waits = e.pending?.length ?? 0;
+  const live = e.sha ? `${at7(e.sha)} since ${e.at ? dayTime(e.at) : '?'}` : 'not deployed by Factory yet';
+  return `${live} · ${waits ? `${String(waits)} to ship` : e.sha ? 'up to date' : `${e.next} to ship`}`;
+}
+
+/** The Deploy screen: CI on main first, each target's environments (the chosen one opened), then the commands. */
+export function deployLines(st: DeployState, W: number, on: boolean, frame = 0): string[] {
+  const rows = deployRows(st);
+  const here = rows[st.row];
+  const ci = ciSays(st.ci, frame);
+  const out = [
+    paint(on, fit(`Deploy · ${st.view?.base ?? st.ci?.base ?? ''}`, W), 'bold'),
+    paint(on, fit(ci.text, W), ci.style),
+    '',
+  ];
+  if (!st.view) out.push(paint(on, 'Reading the deploy targets…', 'dim'));
+  else if (!st.view.targets.length)
+    out.push(paint(on, 'No deploy targets: add one on the web board’s Deploy page.', 'dim'));
+  st.view?.targets.forEach((t, ti) => {
+    out.push(paint(on, fit(t.name, W), 'bold', 'yellow'));
+    t.envs.forEach((e, ei) => {
+      const lit = here?.kind === 'env' && here.t === ti && here.e === ei;
+      const mark = e.failed || e.lineStop ? '!' : e.running ? (SPIN[frame % SPIN.length] ?? '●') : ' ';
+      const line = `${lit ? '▸' : ' '}${mark} ${fit(e.name, 12)} ${envSays(e)}`;
+      out.push(
+        lit
+          ? paint(on, fit(line, W), 'inverse', 'cyan')
+          : e.failed || e.lineStop
+            ? paint(on, fit(line, W), 'red')
+            : fit(line, W),
+      );
+      if (!lit) return;
+      for (const s of (e.pending ?? []).slice(0, 6))
+        out.push(fit(`     ${s.code || (s.pr ? `PR ${String(s.pr)}` : at7(s.sha))}  ${s.title || s.subject}`, W));
+      if ((e.pending?.length ?? 0) > 6)
+        out.push(paint(on, fit(`     and ${String((e.pending?.length ?? 0) - 6)} more`, W), 'dim'));
+      if (e.migrations.length)
+        out.push(paint(on, fit(`     Changes the database: ${e.migrations.join(', ')}`, W), 'red'));
+      if (e.kept) out.push(paint(on, fit(`     ${e.kept}`, W), 'dim'));
+      if (t.afterNote) out.push(paint(on, fit(`     ${t.afterNote}`, W), 'yellow'));
+    });
+    out.push('');
+  });
+  if (st.commands.length) {
+    out.push(paint(on, 'Commands', 'bold', 'yellow'));
+    st.commands.forEach((c, i) => {
+      const lit = here?.kind === 'cmd' && here.i === i;
+      const line = `${lit ? '▸' : ' '}  ${fit(c.name, 12)} ${c.about ?? c.run}`;
+      out.push(lit ? paint(on, fit(line, W), 'inverse', 'cyan') : fit(line, W));
+    });
+  }
+  return out;
+}
+
+/** The keys the Deploy screen's chosen row allows. */
+export function deployKeys(st: DeployState): Key[] {
+  const here = deployRows(st)[st.row];
+  const e = here?.kind === 'env' ? st.view?.targets[here.t]?.envs[here.e] : undefined;
+  const keys: Key[] = [{ key: '↑↓', word: 'row' }];
+  if (here?.kind === 'cmd') keys.push({ key: '⏎', word: 'run' });
+  if (e && !e.running && e.source && e.source !== e.sha) keys.push({ key: '⏎', word: `deploy ${e.next}` });
+  if (e?.rollback && !e.running) keys.push({ key: 'r', word: `roll back to ${at7(e.rollback.to)}` });
+  if (e?.lineStop) keys.push({ key: 'K', word: 'keep it' });
+  if (st.ci?.via && !st.ci.running && st.ci.state !== 'passing' && st.ci.state !== 'pending')
+    keys.push({ key: 'c', word: 'run CI' });
+  keys.push({ key: 'esc', word: 'back' });
+  return keys;
+}
+
+/**
+ * Enter (or r) on the chosen row: the y/N box to show, or why there is nothing to do. A deploy box says what ships,
+ * a database change, and CI that has not passed on the commit, before the y.
+ */
+export function deployConfirm(st: DeployState, back = false): DeployState['confirm'] | string {
+  const here = deployRows(st)[st.row];
+  if (!here) return 'Nothing here to deploy.';
+  if (here.kind === 'cmd') {
+    const c = st.commands[here.i];
+    if (!c) return 'No such command.';
+    return { title: c.name, lines: [c.run, '', c.confirm ?? `Run ${c.name}?`], act: { kind: 'cmd', i: here.i } };
+  }
+  const t = st.view?.targets[here.t];
+  const e = t?.envs[here.e];
+  if (!t || !e) return 'Nothing here to deploy.';
+  if (e.running || t.busy) return `${t.name} is deploying now.`;
+  if (back) {
+    if (!e.rollback) return `${t.name} ${e.name} has nothing Factory can roll back to.`;
+    return {
+      title: `Roll back ${t.name} ${e.name}?`,
+      lines: [`From ${at7(e.rollback.from)} to ${at7(e.rollback.to)}, the release before.`],
+      act: { kind: 'rollback', target: t.id, env: e.name, live: e.rollback.live },
+    };
+  }
+  if (!e.source || e.source === e.sha) return `${t.name} ${e.name} is up to date.`;
+  const ships = e.pending ?? [];
+  const lines = [
+    `${t.name}, ${e.sha ? `from ${at7(e.sha)}` : 'its first deploy'}.`,
+    ...(ships.length ? ['', `What ships (${String(ships.length)})`] : []),
+    ...ships
+      .slice(0, 8)
+      .map((s) => `  ${s.code || (s.pr ? `PR ${String(s.pr)}` : at7(s.sha))}  ${s.title || s.subject}`),
+    ...(e.migrations.length
+      ? ['', `Changes the database: ${e.migrations.join(', ')}. A rollback leaves it as it is.`]
+      : []),
+    ...(t.afterNote ? ['', t.afterNote] : []),
+  ];
+  // The first environment ships the base branch's head, which is what CI on main read.
+  if (here.e === 0 && st.ci && st.ci.sha === e.source && st.ci.state !== 'passing')
+    lines.push('', st.ci.state === 'failing' ? `CI failed on ${e.next}.` : `CI has not passed on ${e.next}.`);
+  return {
+    title: `Deploy ${e.next} to ${e.name}?`,
+    lines,
+    act: { kind: 'deploy', target: t.id, env: e.name, sha: e.source },
+  };
+}
+
+/** The y/N box's body; its keys are in the footer, said once. */
+export function confirmLines(c: NonNullable<DeployState['confirm']>, w: number): string[] {
+  return ['', ...c.lines.flatMap((l) => (l ? wrap(l, w - 4, 4) : [''])), ''];
+}
+
+/** factory.json `commands`, as far as they can be read: a broken entry is left out. */
+export function ownerCommands(json: unknown): OwnerCmd[] {
+  const list = (json as { commands?: unknown } | null)?.commands;
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (c): c is OwnerCmd =>
+      !!c &&
+      typeof c === 'object' &&
+      typeof (c as OwnerCmd).name === 'string' &&
+      typeof (c as OwnerCmd).run === 'string',
+  );
+}
+
 export interface ScreenState {
   board: Board | null;
   source: Source | null;
@@ -1372,6 +1600,9 @@ export interface ScreenState {
   help?: boolean;
   palette?: { q: string; at: number } | null;
   settings?: SettingsState | null;
+  deploy?: DeployState | null;
+  /** factory.json `commands`, offered in the : list. */
+  commands?: OwnerCmd[];
   note?: string;
   /** The header's clock; the real time without it. */
   now?: number;
@@ -1381,74 +1612,94 @@ export function screen(s: ScreenState): string[] {
   const { board, color, width: W, height: H } = s;
   const cards = board ? order(board) : [];
   const sel = cards.find((c) => c.number === s.selected);
-  const ctx: KeyCtx = { live: !!s.source?.live, opened: !!s.opened, releases: !!board?.releases?.length };
-  const body = s.opened
-    ? renderCard(s.opened.card, s.opened.log, { width: W, color })
-    : board && s.source
-      ? renderBoard(board, {
-          width: W,
-          color,
-          selected: s.selected,
-          expanded: s.expanded,
-          frame: s.frame,
-          flash: s.flash,
-          source: s.source,
-          watchOpen: s.watchOpen,
-          now: s.now,
-          legend: false,
-        })
-      : [
-          `Waiting for the board on port ${String(s.port)}…`,
-          'Start it with `factory` in the repo; this view picks it up.',
-        ];
+  const ctx: KeyCtx = {
+    live: !!s.source?.live,
+    opened: !!s.opened,
+    releases: !!board?.releases?.length,
+    commands: s.commands,
+  };
+  const body = s.deploy
+    ? deployLines(s.deploy, W, color, s.frame)
+    : s.opened
+      ? renderCard(s.opened.card, s.opened.log, { width: W, color })
+      : board && s.source
+        ? renderBoard(board, {
+            width: W,
+            color,
+            selected: s.selected,
+            expanded: s.expanded,
+            frame: s.frame,
+            flash: s.flash,
+            source: s.source,
+            watchOpen: s.watchOpen,
+            now: s.now,
+            legend: false,
+          })
+        : [
+            `Waiting for the board on port ${String(s.port)}…`,
+            'Start it with `factory` in the repo; this view picks it up.',
+          ];
   const detail = sel
     ? `${label(sel)} ${sel.title}${sel.line ? ` · ${sel.line.agent}: ${sel.line.text}` : sel.last ? ` · ${sel.last}` : ''}`
     : '';
   const keys = s.note
     ? paint(color, fit(s.note, W), 'yellow')
-    : s.settings
+    : s.deploy?.confirm
       ? keyLine(
           [
-            { key: '↑↓', word: 'row' },
-            { key: 'tab', word: 'column' },
-            { key: '←→', word: 'change' },
-            { key: 's', word: 'save' },
-            { key: 'e', word: 'factory.json' },
-            { key: 'esc', word: 'close' },
+            { key: 'y', word: 'yes' },
+            { key: 'any key', word: 'no' },
           ],
           W,
           color,
         )
-      : s.help
-        ? keyLine([{ key: 'esc', word: 'close' }], W, color)
-        : s.palette
+      : s.deploy
+        ? keyLine(deployKeys(s.deploy), W, color)
+        : s.settings
           ? keyLine(
               [
-                { key: '↑↓', word: 'choose' },
-                { key: '⏎', word: 'run' },
+                { key: '↑↓', word: 'row' },
+                { key: 'tab', word: 'column' },
+                { key: '←→', word: 'change' },
+                { key: 's', word: 'save' },
+                { key: 'e', word: 'factory.json' },
                 { key: 'esc', word: 'close' },
               ],
               W,
               color,
             )
-          : keyLine(rowKeys(sel, ctx), W, color);
-  const foot = s.opened ? [keys] : [paint(color, fit(detail, W), 'bold'), keys];
+          : s.help
+            ? keyLine([{ key: 'esc', word: 'close' }], W, color)
+            : s.palette
+              ? keyLine(
+                  [
+                    { key: '↑↓', word: 'choose' },
+                    { key: '⏎', word: 'run' },
+                    { key: 'esc', word: 'close' },
+                  ],
+                  W,
+                  color,
+                )
+              : keyLine(rowKeys(sel, ctx), W, color);
+  const foot = s.opened || s.deploy ? [keys] : [paint(color, fit(detail, W), 'bold'), keys];
   const room = H - foot.length;
   let shown = body.length > room ? [...body.slice(0, room - 1), paint(color, '… more below', 'dim')] : body;
   const bw = Math.min(W - 2, 80);
   const pw = Math.min(bw, 66);
-  const box = s.settings
-    ? boxed('Settings', settingsLines(s.settings, bw, color), bw, color)
-    : s.help
-      ? boxed('Keys', helpLines(bw, color, !!board && stepsOf(board).some((n) => GATES.has(n))), bw, color)
-      : s.palette
-        ? boxed(
-            'Commands',
-            paletteLines(s.palette.q, matchCommands(commandsFor(sel, ctx), s.palette.q), s.palette.at, pw, color),
-            pw,
-            color,
-          )
-        : null;
+  const box = s.deploy?.confirm
+    ? boxed(s.deploy.confirm.title, confirmLines(s.deploy.confirm, pw), pw, color)
+    : s.settings
+      ? boxed('Settings', settingsLines(s.settings, bw, color), bw, color)
+      : s.help
+        ? boxed('Keys', helpLines(bw, color, !!board && stepsOf(board).some((n) => GATES.has(n))), bw, color)
+        : s.palette
+          ? boxed(
+              'Commands',
+              paletteLines(s.palette.q, matchCommands(commandsFor(sel, ctx), s.palette.q), s.palette.at, pw, color),
+              pw,
+              color,
+            )
+          : null;
   if (box) {
     while (shown.length < Math.min(room, box.length + 2)) shown = [...shown, ''];
     shown = overlay(shown, box.slice(0, Math.max(0, room - 2)), W, 2, color);
@@ -1483,6 +1734,8 @@ async function watch(dir: string, port: number, color: boolean) {
   let help = false; // the ? help over the board
   let palette: { q: string; at: number } | null = null; // the : commands over the board
   let settings: SettingsState | null = null; // , : this machine's crew and limits
+  let deploy: DeployState | null = null; // d : CI on main, what ships where, the owner's commands
+  let deployRead = 0; // when the Deploy screen last read the board's deploy view
   let frame = 0; // the spinner on a running step
   const seenAt = new Map<number, string>(); // each card's station at the last read
   const flashUntil = new Map<number, number>(); // rows whose station just changed, lit until then
@@ -1492,10 +1745,20 @@ async function watch(dir: string, port: number, color: boolean) {
   let quit: () => void = () => {};
 
   const selCard = () => (cur ? order(cur.board).find((x) => x.number === selected) : undefined);
+  /** factory.json `commands`, read again each time: the owner may have just added one. */
+  const ownCmds = (): OwnerCmd[] => {
+    try {
+      return ownerCommands(JSON.parse(fs.readFileSync(path.join(dir, 'factory.json'), 'utf8')) as unknown);
+    } catch {
+      return [];
+    }
+  };
+  let commands = ownCmds();
   const keyCtx = (): KeyCtx => ({
     live: !!cur?.source.live,
     opened: !!opened,
     releases: !!cur?.board.releases?.length,
+    commands,
   });
   const paletteList = () => matchCommands(commandsFor(selCard(), keyCtx()), palette?.q ?? '');
 
@@ -1519,6 +1782,8 @@ async function watch(dir: string, port: number, color: boolean) {
       help,
       palette,
       settings,
+      deploy,
+      commands,
       note,
     });
     // Home, then each line over the last frame's, clearing its rest, then below: no blank flash between frames.
@@ -1554,6 +1819,7 @@ async function watch(dir: string, port: number, color: boolean) {
       seenAt.set(c.number, c.column);
     }
     cur = r;
+    if (deploy && Date.now() - deployRead > 5000) await readDeploy();
     if (opened) await open();
     else draw();
   };
@@ -1591,7 +1857,10 @@ async function watch(dir: string, port: number, color: boolean) {
     const lit = [...flashUntil.values()].some((t) => t > now);
     const running =
       !!cur?.board.cards.some((c) => c.working || c.gate?.state === 'running') ||
-      !!cur?.board.releases?.some((r) => r.state === 'reading');
+      !!cur?.board.releases?.some((r) => r.state === 'reading') ||
+      !!deploy?.ci?.running ||
+      deploy?.ci?.state === 'pending' ||
+      !!deploy?.view?.targets.some((t) => t.busy);
     for (const [n, t] of flashUntil) if (t <= now - 2000) flashUntil.delete(n);
     if (!running && !lit && !flashUntil.size) return;
     frame++;
@@ -1868,9 +2137,152 @@ async function watch(dir: string, port: number, color: boolean) {
     else if (k === 'e') return void editProject();
     draw();
   };
+  /** The Deploy screen's two reads: what ships where, and CI on the base branch's head. */
+  const readDeploy = async () => {
+    deployRead = Date.now();
+    const [view, ci] = await Promise.all([get<DeployView>('deploy', 0), get<MainCiView>('ci-main', 0)]);
+    if (!deploy) return;
+    deploy = { ...deploy, view: view ?? deploy.view, ci: ci ?? deploy.ci };
+    const n = deployRows(deploy).length;
+    if (deploy.row >= n) deploy = { ...deploy, row: Math.max(0, n - 1) };
+  };
+  const openDeploy = async (row = 0, confirm: DeployState['confirm'] = null) => {
+    if (!cur?.source.live) {
+      note = 'Board off: start it to deploy.';
+      return draw();
+    }
+    commands = ownCmds();
+    deploy = { view: null, ci: null, commands, row, confirm };
+    draw();
+    await readDeploy();
+    draw();
+  };
+  /** c, or :ci: CI on the base branch's head, with local CI or the CI workflow. */
+  const runCi = async () => {
+    if (!cur?.source.live) {
+      note = 'Board off: start it to run CI.';
+      return draw();
+    }
+    const err = await post('ci-main', {});
+    note = err
+      ? `CI not started: ${err}`
+      : `CI started on ${deploy?.ci?.base ?? deploy?.view?.base ?? 'the base branch'}.`;
+    if (deploy) await readDeploy();
+    draw();
+  };
+  /** A command of the owner's, here in the terminal (it may ask for an MFA code); Enter comes back to the board. */
+  const runOwn = async (c: OwnerCmd) => {
+    const ran = { code: null as number | null };
+    out.write(`${ESC}?1049l`); // on the normal screen, so its output stays in the scrollback
+    await handOver(
+      () =>
+        new Promise<void>((ok) => {
+          out.write(`${paint(color, `$ ${c.run}`, 'bold')}\n`);
+          const done = () => {
+            const rl = readline.createInterface({ input: stdin, output: out });
+            rl.question(
+              paint(
+                color,
+                `\n${c.name} ${ran.code === 0 ? 'finished' : `ended (exit ${String(ran.code)})`}. Enter goes back to the board. `,
+                'dim',
+              ),
+              () => {
+                rl.close();
+                ok();
+              },
+            );
+          };
+          spawn('sh', ['-c', c.run], { cwd: dir, stdio: 'inherit' })
+            .on('exit', (n) => {
+              ran.code = n;
+              done();
+            })
+            .on('error', (e) => {
+              out.write(`${e.message}\n`);
+              done();
+            });
+        }),
+    );
+    note = `${c.name} ${ran.code === 0 ? 'finished' : `ended (exit ${String(ran.code)})`}.`;
+    if (deploy) await readDeploy();
+    draw();
+  };
+  /** y in the Deploy screen's box: the deploy, rollback or command it asked about. */
+  const doDeploy = async (a: DeployAct) => {
+    if (a.kind === 'cmd') {
+      const c = deploy?.commands[a.i];
+      if (c) await runOwn(c);
+      return;
+    }
+    const err =
+      a.kind === 'deploy'
+        ? await post('deploy', { target: a.target, env: a.env, sha: a.sha, confirm: true })
+        : await post('deploy/rollback', { target: a.target, env: a.env, live: a.live, confirm: true });
+    note = err
+      ? `Not started: ${err}`
+      : a.kind === 'deploy'
+        ? `Deploying ${a.sha.slice(0, 7)} to ${a.env}.`
+        : `Rolling ${a.env} back.`;
+    await readDeploy();
+    draw();
+  };
+  /** Keys while the Deploy screen is open. */
+  const deployKey = (k: string) => {
+    const st = deploy;
+    if (!st) return;
+    if (st.confirm) {
+      const act = st.confirm.act;
+      deploy = { ...st, confirm: null };
+      if (k === 'y' || k === 'Y') return void doDeploy(act);
+      note = 'Nothing done.';
+      return draw();
+    }
+    const n = deployRows(st).length;
+    if (k === '\x1b' || k === '\x1b[D' || k === '\x7f') deploy = null;
+    else if (k === '\x1b[A' || k === 'k') deploy = { ...st, row: Math.max(0, st.row - 1) };
+    else if (k === '\x1b[B' || k === 'j') deploy = { ...st, row: Math.min(Math.max(0, n - 1), st.row + 1) };
+    else if (k === '\r' || k === 'r') {
+      // A command with no question runs at once, as from :.
+      const row = deployRows(st)[st.row];
+      const own = row?.kind === 'cmd' && k === '\r' ? st.commands[row.i] : undefined;
+      if (own && !own.confirm) return void runOwn(own);
+      const c = deployConfirm(st, k === 'r');
+      if (typeof c === 'string') note = c;
+      else deploy = { ...st, confirm: c };
+    } else if (k === 'c') return void runCi();
+    else if (k === 'K') {
+      return void post('watch/keep', {}).then(async (err) => {
+        note = err ? `Not kept: ${err}` : 'Kept. Auto takes cards again.';
+        await refresh();
+      });
+    } else if (k === ':') palette = { q: '', at: 0 };
+    else if (k === '?') help = true;
+    else if (k === 'q') return quit();
+    draw();
+  };
+  /** :<name>: one of the owner's commands; one with a question opens Deploy on it and asks first. */
+  const ownCommand = (name: string) => {
+    commands = ownCmds();
+    const i = commands.findIndex((c) => c.name === name);
+    const c = commands[i];
+    if (!c) {
+      note = `No command ${name} in factory.json.`;
+      return draw();
+    }
+    if (!c.confirm) return void runOwn(c);
+    const rows = deployRows({ view: deploy?.view ?? null, ci: null, commands, row: 0 });
+    const row = rows.findIndex((r) => r.kind === 'cmd' && r.i === i);
+    const confirm = { title: c.name, lines: [c.run, '', c.confirm], act: { kind: 'cmd' as const, i } };
+    if (deploy) {
+      deploy = { ...deploy, commands, row: row < 0 ? deploy.row : row, confirm };
+      return draw();
+    }
+    return void openDeploy(Math.max(0, row), confirm);
+  };
   /** Do a command: a key and the : commands both land here. */
   const act = (id: string): void => {
     const c = selCard();
+    if (id.startsWith('cmd:')) return ownCommand(id.slice(4));
     switch (id) {
       case 'quit':
         return quit();
@@ -1910,6 +2322,10 @@ async function watch(dir: string, port: number, color: boolean) {
         return void toggleAuto();
       case 'settings':
         return void openSettings();
+      case 'deploy':
+        return void openDeploy();
+      case 'ci':
+        return void runCi();
       case 'rerun':
         if (c && canRerun(c) && cur?.source.live) return void rerun(c);
         note = 'Nothing to rerun.';
@@ -1939,6 +2355,7 @@ async function watch(dir: string, port: number, color: boolean) {
     t: 'takeover',
     A: 'auto',
     ',': 'settings',
+    d: 'deploy',
     w: 'watch',
     b: 'web',
   };
@@ -1979,6 +2396,7 @@ async function watch(dir: string, port: number, color: boolean) {
       }
       return draw();
     }
+    if (deploy) return deployKey(k);
     if (opened && (k === '\x1b' || k === '\x7f' || k === '\x1b[D')) opened = null;
     else if (up || down) {
       move(up ? -1 : 1);

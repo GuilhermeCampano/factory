@@ -212,6 +212,19 @@ targets and a release watcher.
       "take": "both"
     }
   ],
+  "commands": [
+    {
+      "name": "plan",
+      "run": "scripts/tf.sh plan",
+      "about": "Terraform plan (asks your MFA code)"
+    },
+    {
+      "name": "apply",
+      "run": "scripts/tf.sh apply",
+      "about": "apply the saved Terraform plan",
+      "confirm": "Apply the saved plan to production?"
+    }
+  ],
   "localCi": {
     "run": "scripts/ci-local.sh --post all",
     "timeoutMin": 60
@@ -460,6 +473,11 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `watch.sources[].workspaces` | list of string | `factory.json` | anthropic: workspace ids to count (every workspace when unset) |
 | `watch.sources[].maxUsd` | number | `factory.json` | anthropic: model cost in a window past this many dollars is a problem |
 | `watch.sources[].timeout` | integer | `factory.json` | seconds the source may take (default 60) |
+| `commands` | list of objects | `factory.json` | Commands the owner runs from the terminal board's : list, in that terminal: a Terraform plan or apply that asks for an MFA code. No agent and no Auto ever runs them |
+| `commands[].name` | string | `factory.json` | what the owner types after : to find it, such as plan (required) |
+| `commands[].run` | string | `factory.json` | the shell command, run from the repository's root in the owner's terminal, so it can ask for a code (required) |
+| `commands[].about` | string | `factory.json` | one line on what it does, shown in the : list |
+| `commands[].confirm` | string | `factory.json` | the yes/no question asked before it runs, such as Apply the saved plan to production?; unset runs it at once |
 | `localCi` | object | `factory.json` | Local CI, for when GitHub Actions can't run: the factory runs this command on its own machine for each handed-over PR's head and counts only commit statuses toward requiredChecks. The command posts one commit status per required check; one it leaves unreported is marked an error |
 | `localCi.run` | string | `factory.json` | the command, run in a clean detached checkout of the head; placeholders {sha} {branch} {pr}, also in FACTORY_SHA, FACTORY_BRANCH, FACTORY_PR (required) |
 | `localCi.timeoutMin` | number | `factory.json` | minutes before the run is stopped and its unreported checks become errors (default 60) |

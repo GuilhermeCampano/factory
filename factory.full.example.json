@@ -158,6 +158,19 @@
       "take": "both"
     }
   ],
+  "commands": [
+    {
+      "name": "plan",
+      "run": "scripts/tf.sh plan",
+      "about": "Terraform plan (asks your MFA code)"
+    },
+    {
+      "name": "apply",
+      "run": "scripts/tf.sh apply",
+      "about": "apply the saved Terraform plan",
+      "confirm": "Apply the saved plan to production?"
+    }
+  ],
   "localCi": {
     "run": "scripts/ci-local.sh --post all",
     "timeoutMin": 60
