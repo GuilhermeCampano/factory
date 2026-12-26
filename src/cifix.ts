@@ -139,24 +139,33 @@ export function checksOf(runs: RestRun[], statuses: RestStatus[]): GhCheck[] {
       startedAt: r.started_at ?? null,
       detailsUrl: r.details_url,
     })),
-    ...statuses.map((s) => ({
-      context: s.context,
-      state: s.state.toUpperCase(),
-      createdAt: s.created_at,
-      targetUrl: s.target_url,
-    })),
+    // The REST list holds every status ever posted, newest first, with times to the second: the first of each context
+    // is its state now, so a pending and a success posted in one second do not tie.
+    ...statuses
+      .filter((s, i) => statuses.findIndex((x) => x.context === s.context) === i)
+      .map((s) => ({
+        context: s.context,
+        state: s.state.toUpperCase(),
+        createdAt: s.created_at,
+        targetUrl: s.target_url,
+      })),
   ];
 }
 
 /**
  * How CI stands on one commit. With local CI on, only commit statuses count (as on a PR). No check at all is `none`:
- * nothing ran on it, which a nightly CI leaves after every merge.
+ * nothing ran on it, which a nightly CI leaves after every merge. Nothing running but a required check that never
+ * reported is `incomplete` (a PR-only job, say), with those checks in `missing`: not running, and CI can run again.
  */
 export function mainCiOf(
   checks: GhCheck[],
   required: string[] | undefined,
   statusesOnly: boolean,
-): { state: 'passing' | 'failing' | 'pending' | 'none'; checks: { name: string; status: string }[] } {
+): {
+  state: 'passing' | 'failing' | 'pending' | 'none' | 'incomplete';
+  checks: { name: string; status: string }[];
+  missing?: string[];
+} {
   const seen = latestChecks(statusesOnly ? checks.filter(isStatus) : checks);
   const counted = required?.length ? seen.filter((k) => required.includes(k.name || k.context || '')) : seen;
   const list = counted.map((k) => ({
@@ -164,5 +173,9 @@ export function mainCiOf(
     status: (k.conclusion || k.state || 'PENDING').toUpperCase(),
   }));
   if (!list.length) return { state: 'none', checks: [] };
-  return { state: ciState(checks, required, statusesOnly), checks: list };
+  const state = ciState(checks, required, statusesOnly);
+  const missing = (required ?? []).filter((r) => !list.some((k) => k.name === r));
+  const going = list.some((k) => !k.status || ['PENDING', 'QUEUED', 'IN_PROGRESS', 'EXPECTED'].includes(k.status));
+  if (state === 'pending' && missing.length && !going) return { state: 'incomplete', checks: list, missing };
+  return { state, checks: list };
 }

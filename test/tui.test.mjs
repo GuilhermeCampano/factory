@@ -9,6 +9,7 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import {
   boardFromState,
+  canRunCi,
   ciSays,
   confirmLines,
   deployConfirm,
@@ -735,6 +736,14 @@ test('CI on main says once whether the commit a deploy ships passed, and what c 
   );
   assert.match(ciSays(ci({ running: true })).text, /CI running on main a1b2c3d$/);
   assert.match(ciSays(ci({ via: null })).text, /nothing runs CI here: set localCi or handoff\.ci/);
+  assert.match(
+    ciSays(ci({ state: 'incomplete', missing: ['e2e'] })).text,
+    /^◐ CI on main a1b2c3d: e2e never reported · c runs it$/,
+  );
+  assert.equal(canRunCi(ci({ state: 'incomplete' })), true);
+  assert.equal(canRunCi(ci({ state: 'pending' })), false);
+  assert.equal(canRunCi(ci({ state: 'passing' })), false);
+  assert.equal(canRunCi(null), false);
 });
 
 test('the Deploy screen: CI first, each environment, the chosen one opened with what ships, then the commands', () => {
@@ -779,6 +788,12 @@ test('the deploy box says what ships, the database change and CI that has not pa
   assert.match(text, /CI has not passed on a1b2c3d\./);
   assert.doesNotMatch(deployConfirm(dst({ ci: ci({ state: 'passing' }) })).lines.join('\n'), /CI/);
   assert.match(deployConfirm(dst({ ci: ci({ state: 'failing' }) })).lines.join('\n'), /CI failed on a1b2c3d\./);
+  // CI read for another commit, or not read: unknown, and said so.
+  assert.match(deployConfirm(dst({ ci: null })).lines.join('\n'), /CI on a1b2c3d is unknown\./);
+  assert.match(
+    deployConfirm(dst({ ci: ci({ state: 'passing', sha: 'ffff' }) })).lines.join('\n'),
+    /CI on a1b2c3d is unknown\./,
+  );
   assert.equal(deployConfirm(dst({ row: 1 })), 'Web production is up to date.');
   const busy = { ...dview, targets: [{ ...dview.targets[0], busy: true }] };
   assert.equal(deployConfirm(dst({ view: busy })), 'API is deploying now.');

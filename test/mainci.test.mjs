@@ -29,7 +29,6 @@ test('every required check green passes; a failure fails; one still running is p
   });
   const going = checksOf([run('check', 'success'), run('e2e', null, 'in_progress')], []);
   assert.equal(mainCiOf(going, ['check', 'e2e'], false).state, 'pending');
-  assert.equal(mainCiOf(checksOf([run('check', 'success')], []), ['check', 'e2e'], false).state, 'pending');
 });
 
 test('the newest run of a check counts: a rerun that passed clears the failure before it', () => {
@@ -43,6 +42,23 @@ test('the newest run of a check counts: a rerun that passed clears the failure b
   assert.equal(mainCiOf(checks, ['e2e'], false).state, 'passing');
 });
 
+test('a status posted twice in one second reads as its newest, the first the REST list gives', () => {
+  const at = '2026-12-26T10:00:00Z';
+  const checks = checksOf(
+    [],
+    [
+      { context: 'check', state: 'success', created_at: at },
+      { context: 'check', state: 'pending', created_at: at },
+    ],
+  );
+  assert.equal(mainCiOf(checks, ['check'], true).state, 'passing');
+});
+
+test('nothing running but a required check that never reported is incomplete, not running for good', () => {
+  const r = mainCiOf(checksOf([run('check', 'success')], []), ['check', 'e2e'], false);
+  assert.deepEqual(r, { state: 'incomplete', checks: [{ name: 'check', status: 'SUCCESS' }], missing: ['e2e'] });
+});
+
 test('with local CI on, only commit statuses count, as on a PR', () => {
   const checks = checksOf([run('check', 'failure')], [{ context: 'check', state: 'success' }]);
   assert.equal(mainCiOf(checks, ['check'], true).state, 'passing');
@@ -54,7 +70,11 @@ const head = (f) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: f.proj }).
 test('Run CI on main dispatches handoff.ci on the base branch, and the head reads as running until it reports', async (t) => {
   const f = await factory(
     {},
-    { config: { handoff: { ci: 'ci.yml' }, requiredChecks: ['check'] }, gh: { workflows: { 'ci.yml': {} } } },
+    {
+      config: { handoff: { ci: 'ci.yml' }, requiredChecks: ['check'] },
+      gh: { workflows: { 'ci.yml': {} } },
+      env: { FACTORY_CI_MAIN_MS: '1' },
+    },
   );
   t.after(f.close);
   const before = await f.api('GET', '/api/ci-main');
@@ -71,6 +91,12 @@ test('Run CI on main dispatches handoff.ci on the base branch, and the head read
     [['ci.yml', 'main']],
   );
   assert.equal((await f.api('GET', '/api/ci-main')).running, true);
+  assert.match(
+    (await f.api('POST', '/api/ci-main', {})).error,
+    /already running/,
+    'a second press starts no second run',
+  );
+  assert.equal(f.ghState().runs.length, 1);
   f.setGh((s) => {
     s.checkRuns = { [head(f)]: [run('check', 'success')] };
   });
@@ -96,6 +122,7 @@ test('with local CI on, Run CI on main runs the command on the head, which posts
         requiredChecks: ['check'],
         localCi: { run: 'gh api --method POST repos/me/app/statuses/$FACTORY_SHA -f state=success -f context=check' },
       },
+      env: { FACTORY_CI_MAIN_MS: '1' },
     },
   );
   t.after(f.close);

@@ -1396,8 +1396,9 @@ export interface DeployView {
 export interface MainCiView {
   base: string;
   sha: string;
-  state: 'passing' | 'failing' | 'pending' | 'none';
+  state: 'passing' | 'failing' | 'pending' | 'none' | 'incomplete';
   checks: { name: string; status: string }[];
+  missing?: string[];
   running: boolean;
   via: 'local' | 'workflow' | null;
   error?: string;
@@ -1419,6 +1420,8 @@ export interface DeployState {
   ci: MainCiView | null;
   commands: OwnerCmd[];
   row: number;
+  /** Why the screen has nothing to show: the board is off, or its reads did not answer. */
+  unread?: string;
   /** The y/N box over the screen; y does `act`. */
   confirm?: { title: string; lines: string[]; act: DeployAct } | null;
 }
@@ -1439,12 +1442,18 @@ export function ciSays(ci: MainCiView | null, frame = 0): { text: string; style:
     return { text: `${SPIN[frame % SPIN.length] ?? '●'} CI running on ${ci.base} ${at}`, style: 'cyan' };
   if (ci.state === 'passing') return { text: `✓ CI passed on ${ci.base} ${at}`, style: 'green' };
   const run = ci.via ? ' · c runs it' : ' · nothing runs CI here: set localCi or handoff.ci';
+  if (ci.state === 'incomplete')
+    return { text: `◐ CI on ${ci.base} ${at}: ${(ci.missing ?? []).join(', ')} never reported${run}`, style: 'yellow' };
   if (ci.state === 'failing') {
     const bad = ci.checks.filter((k) => !['SUCCESS', 'NEUTRAL', 'SKIPPED', 'PENDING'].includes(k.status));
     return { text: `✗ CI failed on ${ci.base} ${at}: ${bad.map((k) => k.name).join(', ')}${run}`, style: 'red' };
   }
   return { text: `○ No CI on ${ci.base} ${at} yet${run}`, style: 'yellow' };
 }
+
+/** Whether c can run CI on main now: something runs it, and it is not running or passed already. */
+export const canRunCi = (ci: MainCiView | null) =>
+  !!ci?.via && !ci.running && ci.state !== 'passing' && ci.state !== 'pending';
 
 /** What one environment says: live version, what waits, a running or failed deploy. */
 function envSays(e: DeployEnv): string {
@@ -1459,13 +1468,13 @@ function envSays(e: DeployEnv): string {
 export function deployLines(st: DeployState, W: number, on: boolean, frame = 0): string[] {
   const rows = deployRows(st);
   const here = rows[st.row];
-  const ci = ciSays(st.ci, frame);
+  const ci = !st.ci && st.unread ? { text: 'CI on main: not read', style: 'dim' as Style } : ciSays(st.ci, frame);
   const out = [
     paint(on, fit(`Deploy · ${st.view?.base ?? st.ci?.base ?? ''}`, W), 'bold'),
     paint(on, fit(ci.text, W), ci.style),
     '',
   ];
-  if (!st.view) out.push(paint(on, 'Reading the deploy targets…', 'dim'));
+  if (!st.view) out.push(paint(on, st.unread ?? 'Reading the deploy targets…', st.unread ? 'yellow' : 'dim'));
   else if (!st.view.targets.length)
     out.push(paint(on, 'No deploy targets: add one on the web board’s Deploy page.', 'dim'));
   st.view?.targets.forEach((t, ti) => {
@@ -1513,8 +1522,7 @@ export function deployKeys(st: DeployState): Key[] {
   if (e && !e.running && e.source && e.source !== e.sha) keys.push({ key: '⏎', word: `deploy ${e.next}` });
   if (e?.rollback && !e.running) keys.push({ key: 'r', word: `roll back to ${at7(e.rollback.to)}` });
   if (e?.lineStop) keys.push({ key: 'K', word: 'keep it' });
-  if (st.ci?.via && !st.ci.running && st.ci.state !== 'passing' && st.ci.state !== 'pending')
-    keys.push({ key: 'c', word: 'run CI' });
+  if (canRunCi(st.ci)) keys.push({ key: 'c', word: 'run CI' });
   keys.push({ key: 'esc', word: 'back' });
   return keys;
 }
@@ -1557,7 +1565,9 @@ export function deployConfirm(st: DeployState, back = false): DeployState['confi
     ...(t.afterNote ? ['', t.afterNote] : []),
   ];
   // The first environment ships the base branch's head, which is what CI on main read.
-  if (here.e === 0 && st.ci && st.ci.sha === e.source && st.ci.state !== 'passing')
+  // Read for another commit, or not read at all, it is unknown, which is said too: never silence.
+  if (here.e === 0 && st.ci?.sha !== e.source) lines.push('', `CI on ${e.next} is unknown.`);
+  else if (here.e === 0 && st.ci && st.ci.state !== 'passing')
     lines.push('', st.ci.state === 'failing' ? `CI failed on ${e.next}.` : `CI has not passed on ${e.next}.`);
   return {
     title: `Deploy ${e.next} to ${e.name}?`,
@@ -1790,10 +1800,10 @@ async function watch(dir: string, port: number, color: boolean) {
     out.write(`${ESC}H${lines.map((l) => `${l}${ESC}K`).join('\n')}${ESC}J`);
   };
 
-  const get = async <T>(what: string, n: number): Promise<T | null> => {
+  const get = async <T>(what: string, n: number, ms = 3000): Promise<T | null> => {
     try {
       const r = await fetch(`http://127.0.0.1:${String(port)}/api/${what}?n=${String(n)}`, {
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(ms),
       });
       return r.ok ? ((await r.json()) as T) : null;
     } catch {
@@ -1819,7 +1829,7 @@ async function watch(dir: string, port: number, color: boolean) {
       seenAt.set(c.number, c.column);
     }
     cur = r;
-    if (deploy && Date.now() - deployRead > 5000) await readDeploy();
+    if (deploy && r?.source.live && Date.now() - deployRead > 5000) await readDeploy();
     if (opened) await open();
     else draw();
   };
@@ -2140,9 +2150,15 @@ async function watch(dir: string, port: number, color: boolean) {
   /** The Deploy screen's two reads: what ships where, and CI on the base branch's head. */
   const readDeploy = async () => {
     deployRead = Date.now();
-    const [view, ci] = await Promise.all([get<DeployView>('deploy', 0), get<MainCiView>('ci-main', 0)]);
+    // Both fetch the base branch and ask GitHub or each version URL: seconds, not the 3 a card read gets.
+    const [view, ci] = await Promise.all([get<DeployView>('deploy', 0, 30_000), get<MainCiView>('ci-main', 0, 30_000)]);
     if (!deploy) return;
-    deploy = { ...deploy, view: view ?? deploy.view, ci: ci ?? deploy.ci };
+    deploy = {
+      ...deploy,
+      view: view ?? deploy.view,
+      ci: ci ?? deploy.ci,
+      unread: view ? undefined : 'The board did not answer with the deploy targets: d reads them again.',
+    };
     const n = deployRows(deploy).length;
     if (deploy.row >= n) deploy = { ...deploy, row: Math.max(0, n - 1) };
   };
@@ -2157,10 +2173,20 @@ async function watch(dir: string, port: number, color: boolean) {
     await readDeploy();
     draw();
   };
+  /** With the board off, the owner's commands still run: Deploy shows only them. */
+  const openCommands = (row: number, confirm: DeployState['confirm']) => {
+    commands = ownCmds();
+    deploy = { view: null, ci: null, commands, row, confirm, unread: 'Board off: deploys and CI need it.' };
+    draw();
+  };
   /** c, or :ci: CI on the base branch's head, with local CI or the CI workflow. */
   const runCi = async () => {
     if (!cur?.source.live) {
       note = 'Board off: start it to run CI.';
+      return draw();
+    }
+    if (deploy?.ci && !canRunCi(deploy.ci)) {
+      note = deploy.ci.state === 'passing' ? 'CI already passed on this commit.' : 'CI is already running.';
       return draw();
     }
     const err = await post('ci-main', {});
@@ -2172,7 +2198,10 @@ async function watch(dir: string, port: number, color: boolean) {
   };
   /** A command of the owner's, here in the terminal (it may ask for an MFA code); Enter comes back to the board. */
   const runOwn = async (c: OwnerCmd) => {
-    const ran = { code: null as number | null };
+    const ran = { code: null as number | null, signal: null as string | null };
+    // Ctrl-C is the command's (cancel a plan, an MFA prompt): the board stays.
+    const keep = () => {};
+    process.on('SIGINT', keep);
     out.write(`${ESC}?1049l`); // on the normal screen, so its output stays in the scrollback
     await handOver(
       () =>
@@ -2183,7 +2212,7 @@ async function watch(dir: string, port: number, color: boolean) {
             rl.question(
               paint(
                 color,
-                `\n${c.name} ${ran.code === 0 ? 'finished' : `ended (exit ${String(ran.code)})`}. Enter goes back to the board. `,
+                `\n${c.name} ${ran.code === 0 ? 'finished' : `ended (${ran.signal ?? `exit ${String(ran.code)}`})`}. Enter goes back to the board. `,
                 'dim',
               ),
               () => {
@@ -2193,8 +2222,9 @@ async function watch(dir: string, port: number, color: boolean) {
             );
           };
           spawn('sh', ['-c', c.run], { cwd: dir, stdio: 'inherit' })
-            .on('exit', (n) => {
+            .on('exit', (n, sig) => {
               ran.code = n;
+              ran.signal = sig;
               done();
             })
             .on('error', (e) => {
@@ -2203,7 +2233,8 @@ async function watch(dir: string, port: number, color: boolean) {
             });
         }),
     );
-    note = `${c.name} ${ran.code === 0 ? 'finished' : `ended (exit ${String(ran.code)})`}.`;
+    process.off('SIGINT', keep);
+    note = `${c.name} ${ran.code === 0 ? 'finished' : `ended (${ran.signal ?? `exit ${String(ran.code)}`})`}.`;
     if (deploy) await readDeploy();
     draw();
   };
@@ -2250,6 +2281,7 @@ async function watch(dir: string, port: number, color: boolean) {
       if (typeof c === 'string') note = c;
       else deploy = { ...st, confirm: c };
     } else if (k === 'c') return void runCi();
+    else if (k === 'd' && cur?.source.live) return void readDeploy().then(draw);
     else if (k === 'K') {
       return void post('watch/keep', {}).then(async (err) => {
         note = err ? `Not kept: ${err}` : 'Kept. Auto takes cards again.';
@@ -2277,6 +2309,7 @@ async function watch(dir: string, port: number, color: boolean) {
       deploy = { ...deploy, commands, row: row < 0 ? deploy.row : row, confirm };
       return draw();
     }
+    if (!cur?.source.live) return openCommands(Math.max(0, row), confirm);
     return void openDeploy(Math.max(0, row), confirm);
   };
   /** Do a command: a key and the : commands both land here. */
