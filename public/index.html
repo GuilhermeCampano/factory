@@ -11062,10 +11062,14 @@
         permissionMode: 'limits',
         highImpact: 'limits',
       };
+      // A pinned version, or the newest one Claude Code knows (the same list as the terminal's Settings, src/tui.ts).
       const MODELS = [
-        ['opus', 'Opus'],
-        ['sonnet', 'Sonnet'],
-        ['haiku', 'Haiku'],
+        ['claude-opus-5-6', 'Opus 5.6'],
+        ['claude-opus-5-5', 'Opus 5.5'],
+        ['opus', 'Opus, newest'],
+        ['claude-sonnet-5-6', 'Sonnet 5.6'],
+        ['sonnet', 'Sonnet, newest'],
+        ['haiku', 'Haiku, newest'],
       ];
       const EFFORTS = [
         ['low', 'Low'],

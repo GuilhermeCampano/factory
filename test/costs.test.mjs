@@ -77,3 +77,9 @@ test('the price table has input and output for every model Settings offers', () 
   }
   assert.equal(weight('gpt'), undefined);
 });
+
+test('a pinned version is priced by its family', () => {
+  assert.equal(weight('claude-opus-5-6'), weight('opus'));
+  assert.equal(weight('claude-sonnet-5-5'), weight('sonnet'));
+  assert.equal(weight('gpt-5'), undefined);
+});

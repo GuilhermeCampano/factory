@@ -92,6 +92,7 @@ checks it says when it reads next (`watcher · next API r9 24 h at 14:20`). A re
 | `m` | message the card's agent, delivered after its current step; start the message with `!` to stop that step and tell it now (`factory say`, `--interrupt`) |
 | `t` | take over the card's latest agent session in Claude Code, right in this terminal (`claude --resume` in its worktree); quit Claude Code to come back to the board. A working agent is paused first (`p`): two writers on one session would interleave |
 | `A` | Auto on or off |
+| `,` | Settings (below) |
 | `w` | open or close the release watch: under the line that says how many releases the watcher reads, a row per release with its windows (`✓1h─!24h─○72h`), what it reads as, and a problem's numbers |
 | `b` | open the board's page |
 | `:` | the commands (below) |
@@ -99,6 +100,15 @@ checks it says when it reads next (`watcher · next API r9 24 h at 14:20`). A re
 | `q` or Ctrl-C | quit, leaving the terminal as it was |
 
 ![? over the board: the keys by what they act on, and the marks](screenshots/tui-help.png)
+
+**Settings.** `,` (or `:settings`) opens this machine's settings, the ones in `factory.local.json`: each agent's model,
+effort and cards at once, then cards in flight and the two budgets. `↑` `↓` pick a row, Tab a column, `←` `→` change
+the value: a model is a pinned version (Opus 5.6, Opus 5.5, Sonnet 5.6) or the newest one Claude Code knows. A changed
+crew shows what it does to a story's cost, from past stories. `s` saves through the board, with the same check as its
+Settings page, and the next step uses it. `e` opens `factory.json` (commands, branch, high impact) in `$VISUAL` or
+`$EDITOR` and checks it when you close it; the board reads it again when it restarts.
+
+![Settings over the board: the crew's models, effort and cards at once, and the limits](screenshots/tui-settings.png)
 
 **Commands.** `:` opens a box where you find any action by name, so no key needs remembering: type part of it ("ope",
 "rerun", "iss"), choose with `↑` `↓`, run with Enter, Esc closes. It lists only what the selected row and the board

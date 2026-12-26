@@ -7,6 +7,7 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ### Changed
 
+- The Planner and the Builder run on Opus 5.6 by default (`claude-opus-5-6`), and the Agent SDK moves to 0.3.358, the first that knows it. Before, `opus` ran the newest model the pinned SDK knew, Opus 5.5. The price table says Opus 5.6 and Sonnet 5.6 (the same prices as 5.5).
 - Fewer keys to remember in `factory board --watch`. The footer shows only the keys the selected row can use (`a answer  ⏎ open  o issue  : commands  ? help`), and `?` opens every key and the marks' legend in a frame over the board, so the legend line under the board is gone. Enter opens the card and Space peeks at the row in place (`c` is gone); `o` opens the PR, or the issue without one (`p` is gone); `r` only reruns failed checks, since the view reads the board by itself. Esc no longer quits: it closes what is open.
 - Shorter text in the terminal, each thing said once: the header drops "5 need you · 10 working" (the groups below count them), and the hints that repeated the footer are gone.
 
@@ -15,6 +16,8 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 - `:` in `factory board --watch` opens the commands: type part of a name ("ope", "rerun"), choose with ↑↓ and run with Enter. It lists only what the selected row and the board allow, each with its key for next time.
 - Act on a row from `factory board --watch`: `s` starts a card from the Inbox or carries one on, `p` pauses it, `m` messages its agent (`!` first interrupts), `t` takes its session over in Claude Code in the same terminal, and `A` turns Auto on or off. They are in `:` too, with "Interrupt and tell the agent".
 - The watcher is easy to see in the terminal: the header says which release it reads now, with a spinner, or when it reads next, and a release it flags is in Needs you with the deploys and stops (the watch line no longer counts it again).
+- Settings in the terminal: `,` in `factory board --watch` changes each agent's model, effort and cards at once, cards in flight and the budgets, shows what a crew change costs per story, and saves to `factory.local.json`; `e` opens `factory.json` in your editor and checks it.
+- Pin a model version: an agent's `model` can be a model ID such as `claude-opus-5-6` as well as `opus`, `sonnet` or `haiku` (the newest one Claude Code knows). Both Settings pages offer Opus 5.6, Opus 5.5, Sonnet 5.6 and the newest of each. A pinned version is priced by its family.
 - `node scripts/tui-shots.mjs` draws the terminal screenshots in `docs/screenshots` from the sample board.
 
 ## [1.2.0] - 2026-12-23
