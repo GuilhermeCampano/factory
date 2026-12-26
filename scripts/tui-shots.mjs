@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { renderBoard, screen } from '../dist/tui.js';
-import { busyBoard } from '../test/fakes/busy-board.mjs';
+import { busyBoard, watchedBoard } from '../test/fakes/busy-board.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const shots = path.join(root, 'docs/screenshots');
@@ -48,6 +48,8 @@ const frames = {
   // The live view on a card that waits for you: only its keys in the footer.
   tui: screen(base),
   'tui-help': screen({ ...base, help: true }),
+  // The watcher at work: in the header, a flagged release in Needs you, and w open on its releases.
+  'tui-watcher': screen({ ...base, board: watchedBoard, frame: 1, watchOpen: true, height: 40 }),
   'tui-commands': screen({ ...base, palette: { q: 'ope', at: 0 } }),
   'terminal-card': screen({ ...base, selected: 11, opened: { card, log } }),
   // `factory board` without --watch: printed once, with the legend.
