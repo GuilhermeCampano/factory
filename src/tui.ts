@@ -1025,7 +1025,7 @@ export function boxed(title: string, body: string[], w: number, on: boolean): st
     const t = vis(l) > inner ? fit(strip(l), inner) : l + ' '.repeat(inner - vis(l));
     return `${edge('│')} ${t} ${edge('│')}`;
   });
-  return [top, ...mid, edge(`╰${'─'.repeat(w - 2)}╯`)];
+  return [top, ...mid, edge(`╰${'─'.repeat(Math.max(0, w - 2))}╯`)];
 }
 /** A box over the screen, centred, from line `top`: the board behind it dims, so the box is what you read. */
 export function overlay(bg: string[], box: string[], W: number, top: number, on: boolean): string[] {
@@ -1071,12 +1071,13 @@ const HELP: { title: string; keys: [string, string][] }[] = [
     ],
   },
 ];
-/** The ? help: every key by what it acts on, then what the marks on a row mean. Three columns from 80 wide. */
+/** The ? help, `W` the box's width: every key by what it acts on, then what the marks mean. Three columns from 78. */
 export function helpLines(W: number, on: boolean, gated = false): string[] {
+  const wide = W >= 78; // the box on an 80-column terminal
   const head = (t: string) => paint(on, t, 'bold', 'yellow');
   const key = (k: string, word: string, kw: number) => paint(on, k.padEnd(kw), 'bold', 'cyan') + word;
   const out: string[] = [''];
-  if (W >= 80) {
+  if (wide) {
     const cols = HELP.map((g) => [head(g.title), ...g.keys.map(([k, wd]) => key(k, wd, 7))]);
     const widths = [22, 32];
     const n = Math.max(...cols.map((c) => c.length));
@@ -1095,7 +1096,7 @@ export function helpLines(W: number, on: boolean, gated = false): string[] {
     for (const g of HELP) {
       out.push(head(g.title), ...g.keys.map(([k, wd]) => key(k, wd, 7)), '');
     }
-  if (W >= 80) out.push('');
+  if (wide) out.push('');
   out.push(
     head('Marks'),
     `${paint(on, '✓', 'green')} done  ${paint(on, '●', 'cyan')} now  ${paint(on, '✕', 'red')} failed  ${paint(on, '!', 'red')} yours  ‖ held`,
