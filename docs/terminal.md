@@ -70,7 +70,14 @@ the window changes size, and waits for the board when it is off. A running step 
 whose card just moved to another step lifts for a moment; it redraws line over line, so nothing flickers, and only
 while something runs. Below the board: the selected row's full title and its agent's latest line, then **only the keys
 that row can use**, such as `a answer  ⏎ open  o issue  : commands  ? help` on a card that waits for you. The marks'
-legend is in `?`, not under the board.
+legend is in `?`, not under the board. A card that waits for you shows only its answer; on a card the crew has, `m`,
+`p` and `t` act on its agent.
+
+**The watcher.** While the watcher reads a release, the header says so in cyan (`watcher ⠙ reading Web r14`); between
+checks it says when it reads next (`watcher · next API r9 24 h at 14:20`). A release it flags is in **Needs you**
+(`! API r9: Lambda errors 3 → 41, roll back or keep it`), and `w` opens a row per release.
+
+![The watcher in the header, a flagged release in Needs you, and w open on two releases](screenshots/tui-watcher.png)
 
 | Key | Does |
 | --- | --- |
@@ -80,6 +87,11 @@ legend is in `?`, not under the board.
 | `a` | answer its stop: shows the questions and their options, then takes your answer as on GitHub ("approve", "1a 2b", "retry" or your own words). Empty cancels |
 | `o` | open its PR in the browser, or its issue when it has no PR |
 | `r` | on a card Gate A stopped, rerun only its failed checks (the answer `rerun`: same head, $0, no Builder) |
+| `s` | start a card from the Inbox, or carry on one that is paused or stopped on an error (`factory run`) |
+| `p` | pause the card; its work is kept (`factory stop`) |
+| `m` | message the card's agent, delivered after its current step; start the message with `!` to stop that step and tell it now (`factory say`, `--interrupt`) |
+| `t` | take over the card's latest agent session in Claude Code, right in this terminal (`claude --resume` in its worktree); quit Claude Code to come back to the board. A working agent is paused first (`p`): two writers on one session would interleave |
+| `A` | Auto on or off |
 | `w` | open or close the release watch: under the line that says how many releases the watcher reads, a row per release with its windows (`✓1h─!24h─○72h`), what it reads as, and a problem's numbers |
 | `b` | open the board's page |
 | `:` | the commands (below) |

@@ -13,6 +13,8 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 ### Added
 
 - `:` in `factory board --watch` opens the commands: type part of a name ("ope", "rerun"), choose with ↑↓ and run with Enter. It lists only what the selected row and the board allow, each with its key for next time.
+- Act on a row from `factory board --watch`: `s` starts a card from the Inbox or carries one on, `p` pauses it, `m` messages its agent (`!` first interrupts), `t` takes its session over in Claude Code in the same terminal, and `A` turns Auto on or off. They are in `:` too, with "Interrupt and tell the agent".
+- The watcher is easy to see in the terminal: the header says which release it reads now, with a spinner, or when it reads next, and a release it flags is in Needs you with the deploys and stops (the watch line no longer counts it again).
 - `node scripts/tui-shots.mjs` draws the terminal screenshots in `docs/screenshots` from the sample board.
 
 ## [1.2.0] - 2026-12-23

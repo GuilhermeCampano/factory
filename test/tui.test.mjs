@@ -31,9 +31,10 @@ import {
   statusLine,
   sparkLine,
   watchLines,
+  watcherSays,
   wrap,
 } from '../dist/tui.js';
-import { busyBoard, gatedBoard } from './fakes/busy-board.mjs';
+import { busyBoard, gatedBoard, watchedBoard } from './fakes/busy-board.mjs';
 
 const live = { live: true, at: 0 };
 const width = (l) => Array.from(l).length;
@@ -401,7 +402,7 @@ test('the release watch: one line with a pill per release; w opens a row per rel
     }),
   ];
   const shut = watchLines(rs, 120, false, false).join('\n');
-  assert.match(shut, /^W Watching 1 release · 1 needs you +API r3 · Lambda errors 3 → 41 +w ▾$/);
+  assert.match(shut, /^W Watching 1 release +API r3 · Lambda errors 3 → 41 +w ▾$/);
   assert.doesNotMatch(shut, /Web r13/); // a replaced release has no pill
   const open = watchLines(rs, 120, false, true).join('\n');
   assert.match(open, /API r3 +abcdef1 +✓1h─!24h─○72h +Lambda errors 3 → 41/);
@@ -428,9 +429,14 @@ test('the footer shows only the keys the selected row can use, then : and ?', ()
   const ctx = { live: true, opened: false };
   // A stop: answer it; no PR yet, so o opens the issue.
   assert.deepEqual(keysOf(byCode('PAY-04'), ctx), ['a answer', '⏎ open', 'o issue', ': commands', '? help']);
-  // Working with a PR: nothing to answer, o opens the PR.
-  const pr = busyBoard.cards.find((c) => c.pr && !c.waiting);
-  assert.deepEqual(keysOf(pr, ctx), ['⏎ open', 'o PR', ': commands', '? help']);
+  // Working with a PR: message, pause or take over its agent; o opens the PR.
+  const pr = busyBoard.cards.find((c) => c.pr && !c.waiting && !c.paused && !c.error && c.column !== 'Done');
+  assert.deepEqual(keysOf(pr, ctx), ['m message', 'p pause', 't take over', '⏎ open', 'o PR', ': commands', '? help']);
+  // The Inbox: start it. Paused or stopped on an error: carry it on.
+  assert.deepEqual(keysOf(byCode('BOOK-01'), ctx).slice(0, 2), ['s start', '⏎ open']);
+  assert.ok(keysOf({ ...pr, paused: true }, ctx).includes('s continue'));
+  assert.ok(!keysOf({ ...pr, paused: true }, ctx).includes('p pause'));
+  assert.ok(keysOf(byCode('BOOK-04'), ctx).includes('s continue'), 'stopped on an error');
   // With the board off a stop cannot be answered.
   assert.ok(!keysOf(byCode('PAY-04'), { live: false, opened: false }).includes('a answer'));
   // A card open in full: back and next card first.
@@ -496,6 +502,10 @@ test(': commands: only what the row allows, found by any part of the name', () =
   assert.ok(!ids(byCode('PAY-04')).includes('pr'), 'no PR yet');
   assert.ok(!ids(byCode('PAY-04')).includes('watch'), 'no releases');
   assert.ok(!ids(byCode('PAY-04')).includes('rerun'));
+  assert.ok(ids(byCode('BOOK-01')).includes('start') && !ids(byCode('BOOK-01')).includes('pause'));
+  assert.ok(ids(byCode('BOOK-02')).includes('takeover') && ids(byCode('BOOK-02')).includes('interrupt'));
+  assert.ok(ids(null).includes('auto'), 'Auto is the board, not a row');
+  assert.ok(!commandsFor(byCode('BOOK-02'), { ...ctx, live: false }).some((m) => m.id === 'pause'), 'board off');
   const all = commandsFor(byCode('PAY-04'), ctx);
   assert.equal(matchCommands(all, 'ans')[0].id, 'answer');
   assert.equal(matchCommands(all, 'issue')[0].id, 'issue');
@@ -533,4 +543,22 @@ test('one frame of the live view: the board, the row line and its keys; ? and : 
   assert.equal(plainText(s.at(-1)), 'esc close');
   // No board yet: it says where it waits.
   assert.match(text(screen({ ...base, board: null, source: null })), /Waiting for the board on port 4400/);
+});
+
+test('the watcher is clear: the header says what it reads or when it reads next, a flagged release needs you', () => {
+  const lines = renderBoard(watchedBoard, { width: 120, source: live, now: 0, frame: 1, legend: false });
+  const text = lines.join('\n');
+  assert.match(lines[0], /· watcher ⠙ reading Web r14/);
+  assert.match(text, /Needs you · 6\n[^]* ! API r9: Lambda errors 3 → 41, roll back or keep it\n/);
+  assert.deepEqual(
+    needs(watchedBoard)
+      .map((n) => n.text)
+      .slice(-1),
+    ['API r9: Lambda errors 3 → 41, roll back or keep it'],
+  );
+  // Nothing being read: the next check. Nothing to watch: nothing in the header.
+  const later = watchedBoard.releases.map((r) => ({ ...r, state: 'watching', next: { hours: 24, to: 0 } }));
+  assert.match(watcherSays(later), /^watcher · next API r9 24 h at \d\d:\d\d$/);
+  assert.equal(watcherSays([]), null);
+  assert.doesNotMatch(renderBoard(busyBoard, { width: 120, source: live, now: 0 })[0], /watcher/);
 });

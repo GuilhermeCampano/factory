@@ -144,6 +144,56 @@ export const gatedBoard = {
   ],
 };
 
+// The same day with the watcher at work: API r9 flagged (yours to roll back or keep), Web r14 being read now.
+const release = (r) => ({
+  deployId: r.targetName,
+  env: 'production',
+  sha: 'abcdef1234',
+  rollback: false,
+  at: 0,
+  ships: [],
+  partial: false,
+  reason: '',
+  summary: '',
+  checks: [],
+  next: null,
+  ...r,
+});
+export const watchedBoard = {
+  ...busyBoard,
+  releases: [
+    release({
+      targetName: 'API',
+      release: 9,
+      at: Date.now() - 26 * 3600_000,
+      state: 'problem',
+      windows: [
+        { hours: 1, status: 'done', result: 'ok', to: 0 },
+        { hours: 24, status: 'done', result: 'problem', to: 0 },
+        { hours: 72, status: 'waiting', to: 0 },
+      ],
+      summary: 'Errors rose on POST /v1/charges.',
+      checks: [
+        { source: 'AWS', name: 'Lambda errors', before: 3, after: 41, status: 'problem' },
+        { source: 'AWS', name: 'p95', before: 410, after: 430, unit: ' ms', status: 'ok' },
+      ],
+      next: { hours: 72, to: 0 },
+    }),
+    release({
+      targetName: 'Web',
+      release: 14,
+      at: Date.now() - 50 * 60_000,
+      state: 'reading',
+      windows: [
+        { hours: 1, status: 'running', to: 0 },
+        { hours: 24, status: 'waiting', to: 0 },
+        { hours: 72, status: 'waiting', to: 0 },
+      ],
+      next: { hours: 1, to: 0 },
+    }),
+  ],
+};
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { renderBoard } = await import('../../dist/tui.js');
   const width = Number(process.argv[2]) || 120;

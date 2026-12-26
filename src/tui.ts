@@ -196,6 +196,7 @@ export function needs(b: Board): Need[] {
   }
   for (const d of b.deployStops ?? [])
     out.push({ card: null, text: `${d.targetName} ${d.env}: deploy ${d.status ?? 'stopped'}, roll back or keep it` });
+  for (const r of releaseProblems(b)) out.push({ card: null, text: releaseNeed(r) });
   return out;
 }
 
@@ -468,6 +469,18 @@ export function relSays(r: BoardRelease, short = false): string {
   if (r.state === 'calm') return r.partial ? 'partly read' : 'calm';
   return r.reason || 'replaced';
 }
+/** Releases the watcher flagged: yours to roll back or keep, so they are in Needs you too. */
+export const releaseProblems = (b: Board) => (b.releases ?? []).filter((r) => r.state === 'problem');
+const releaseNeed = (r: BoardRelease) => `${relName(r)}: ${relSays(r)}, roll back or keep it`;
+/** What the watcher does now, for the header: reading a release (turning), or when it reads next; null with nothing to watch. */
+export function watcherSays(rs: BoardRelease[], frame?: number): string | null {
+  const reading = rs.find((r) => r.state === 'reading');
+  if (reading) return `watcher ${frame == null ? '●' : (SPIN[frame % SPIN.length] ?? '●')} reading ${relName(reading)}`;
+  const next = rs
+    .filter((r) => r.state !== 'replaced' && r.next)
+    .sort((a, b) => (a.next?.to ?? 0) - (b.next?.to ?? 0))[0];
+  return next?.next ? `watcher · next ${relName(next)} ${wHrs(next.next.hours)} at ${hhmm(next.next.to)}` : null;
+}
 const WIN_MARK = (w: BoardRelease['windows'][number]): [string, Style[]] =>
   w.status === 'done'
     ? w.result === 'problem'
@@ -486,18 +499,13 @@ export function watchLines(rs: BoardRelease[], W: number, on: boolean, open: boo
   if (!rs.length) return [];
   const live = rs.filter((r) => r.state !== 'replaced');
   const watching = live.filter((r) => r.windows.some((w) => w.status === 'waiting' || w.status === 'running')).length;
-  const needs = rs.filter((r) => r.state === 'problem').length;
   const n = watching || live.length || rs.length;
   const lead = `${watching ? 'Watching' : 'Watched today:'} ${String(n)} ${n === 1 ? 'release' : 'releases'}`;
   const pills = live.map((r) => `${relName(r)} · ${relSays(r, true)}`).join('   ');
+  // A problem is in Needs you at the top, so this line does not count it again.
   const head =
     paint(on, `W ${lead}`, 'bold') +
-    (needs ? paint(on, ` · ${String(needs)} needs you`, 'red', 'bold') : '') +
-    paint(
-      on,
-      fit(`   ${open ? '' : pills}`, Math.max(0, W - chars(`W ${lead}`).length - (needs ? 14 : 0) - 6)),
-      'dim',
-    ) +
+    paint(on, fit(`   ${open ? '' : pills}`, Math.max(0, W - chars(`W ${lead}`).length - 6)), 'dim') +
     paint(on, open ? ' w ▴' : ' w ▾', 'dim');
   const out = [head];
   if (!open) return out;
@@ -576,10 +584,17 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
     b.inFlight != null ? ` · ${String(b.inFlight)}${b.maxInFlight ? `/${String(b.maxInFlight)}` : ''} in flight` : '';
   const spend = `$${b.spentToday.toFixed(2)}${b.budget ? ` of $${String(b.budget)}` : ''} today`;
   // The counts are on the groups below (Working, Needs you), so the header does not repeat them.
-  const left = `${b.repo} · Auto ${b.auto ? 'on' : 'off'} · ${spend}${flight}`;
+  const watcher = watcherSays(b.releases ?? [], o.frame);
+  const base = `${b.repo} · Auto ${b.auto ? 'on' : 'off'} · ${spend}${flight}`;
+  const tail = watcher ? ` · ${watcher}` : '';
   const right = o.source.live ? `live ${hhmm(o.now ?? Date.now())}` : `board off · saved ${hhmm(o.source.at)}`;
   const gap = W - chars(right).length - 1;
-  out.push(paint(on, fit(left, gap), 'bold') + ' ' + paint(on, right, o.source.live ? 'green' : 'yellow'));
+  // The watcher in cyan when it fits, so a release being read stands out from the day's numbers.
+  const left =
+    tail && chars(base + tail).length <= gap
+      ? paint(on, base, 'bold') + paint(on, tail, 'cyan', 'bold') + ' '.repeat(gap - chars(base + tail).length)
+      : paint(on, fit(base + tail, gap), 'bold');
+  out.push(left + ' ' + paint(on, right, o.source.live ? 'green' : 'yellow'));
   if (!o.source.live) out.push(paint(on, fit('Not live: the board is off.', W), 'yellow'));
   if (b.loadError) out.push(paint(on, fit(`GitHub could not be read: ${b.loadError}`, W), 'red'));
   out.push(rule);
@@ -650,7 +665,8 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
   const mine = groups.find((x) => x.g === 'you')?.all ?? [];
   const busy = groups.find((x) => x.g === 'work')?.all ?? [];
   const stops = b.deployStops ?? [];
-  const needN2 = mine.length + stops.length;
+  const flagged = releaseProblems(b);
+  const needN2 = mine.length + stops.length + flagged.length;
   out.push(paint(on, `Working · ${String(needN2 + busy.length)}`, 'bold'));
   if (!needN2) out.push(paint(on, ' Nothing needs you.', 'green'));
   else {
@@ -664,6 +680,7 @@ export function renderBoard(b: Board, o: RenderOpts): string[] {
           'yellow',
         ),
       );
+    for (const r of flagged) out.push(paint(on, fit(` ! ${releaseNeed(r)}`, W), 'yellow'));
     if (busy.length) out.push(paint(on, ` In progress · ${String(busy.length)}`, 'dim', 'bold'));
   }
   rows(busy, 'work');
@@ -765,6 +782,8 @@ export interface CardDetail extends BoardCard {
   tasks?: { done: boolean; text: string }[];
   qa?: { id: string; text: string; check?: string; done: boolean }[];
   cost?: number;
+  /** Each agent's session on the card, to take over in Claude Code (src/takeover.ts). */
+  takeOver?: { agent: string; command: string; blocked: 'running' | 'gone' | null }[];
 }
 export interface LogLine {
   at?: number;
@@ -997,12 +1016,26 @@ export interface KeyCtx {
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
 const vis = (s: string) => chars(strip(s)).length;
 
+const inFlight = (c: BoardCard) => c.column !== 'Inbox' && c.column !== 'Done';
+/** s: start a card from the Inbox, or carry on one that is paused or stopped on an error. */
+export const canStart = (c: BoardCard) => c.column === 'Inbox' || c.paused || !!c.error;
+/** p: pause a card the crew has, keeping its work. */
+export const canPause = (c: BoardCard) => inFlight(c) && !c.paused;
+/** m and t: talk to the card's agent, or take its session over in Claude Code. */
+export const hasAgent = (c: BoardCard) => inFlight(c);
+
 /** The footer's keys: only what the selected row can use, then : and ?. Everything else is in the help. */
 export function rowKeys(c: BoardCard | null | undefined, x: KeyCtx): Key[] {
   const k: Key[] = [];
   if (x.opened) k.push({ key: 'esc', word: 'back' }, { key: '↑↓', word: 'next card' });
   if (c?.waiting && x.live) k.push({ key: 'a', word: 'answer' });
   if (c && canRerun(c) && x.live) k.push({ key: 'r', word: 'rerun failed' });
+  if (c && x.live && canStart(c)) k.push({ key: 's', word: c.column === 'Inbox' ? 'start' : 'continue' });
+  // A card that waits for you shows its answer only; m, p and t are still in : and ?.
+  const crew = !!c && x.live && !c.waiting;
+  if (crew && hasAgent(c)) k.push({ key: 'm', word: 'message' });
+  if (crew && canPause(c)) k.push({ key: 'p', word: 'pause' });
+  if (crew && hasAgent(c)) k.push({ key: 't', word: 'take over' });
   if (c && !x.opened) k.push({ key: '⏎', word: 'open' });
   if (c) k.push({ key: 'o', word: c.pr ? 'PR' : 'issue' });
   k.push({ key: ':', word: 'commands' }, { key: '?', word: 'help' });
@@ -1057,6 +1090,10 @@ const HELP: { title: string; keys: [string, string][] }[] = [
     title: 'This row',
     keys: [
       ['a', 'answer its stop'],
+      ['s', 'start or continue'],
+      ['p', 'pause, work kept'],
+      ['m', 'message the agent'],
+      ['t', 'take over in Claude'],
       ['o', 'its PR, else its issue'],
       ['r', 'rerun failed checks'],
     ],
@@ -1065,6 +1102,7 @@ const HELP: { title: string; keys: [string, string][] }[] = [
     title: 'Board',
     keys: [
       [':', 'commands'],
+      ['A', 'Auto on or off'],
       ['w', 'release watch'],
       ['b', 'web board'],
       ['?', 'this help'],
@@ -1119,6 +1157,12 @@ export const COMMANDS: Command[] = [
   { id: 'pr', name: 'Open the PR on GitHub', key: 'o' },
   { id: 'issue', name: 'Open the issue on GitHub' },
   { id: 'rerun', name: 'Rerun the failed checks', key: 'r' },
+  { id: 'start', name: 'Start or continue the card', key: 's' },
+  { id: 'pause', name: 'Pause the card', key: 'p' },
+  { id: 'message', name: 'Message the agent', key: 'm' },
+  { id: 'interrupt', name: 'Interrupt and tell the agent' },
+  { id: 'takeover', name: 'Take over in Claude Code', key: 't' },
+  { id: 'auto', name: 'Auto on or off', key: 'A' },
   { id: 'watch', name: 'Release watch', key: 'w' },
   { id: 'web', name: 'Open the web board', key: 'b' },
   { id: 'refresh', name: 'Read the board again' },
@@ -1134,6 +1178,12 @@ export function commandsFor(c: BoardCard | null | undefined, x: KeyCtx): Command
     pr: !!c?.pr,
     issue: !!c?.url,
     rerun: !!c && canRerun(c) && x.live,
+    start: !!c && canStart(c) && x.live,
+    pause: !!c && canPause(c) && x.live,
+    message: !!c && hasAgent(c) && x.live,
+    interrupt: !!c && hasAgent(c) && x.live,
+    takeover: !!c && hasAgent(c) && x.live,
+    auto: x.live,
     watch: !!x.releases && !x.opened,
   };
   return COMMANDS.filter((m) => ok[m.id] ?? true);
@@ -1376,55 +1426,156 @@ async function watch(dir: string, port: number, color: boolean) {
   const tick = setInterval(() => {
     const now = Date.now();
     const lit = [...flashUntil.values()].some((t) => t > now);
-    const running = !!cur?.board.cards.some((c) => c.working || c.gate?.state === 'running');
+    const running =
+      !!cur?.board.cards.some((c) => c.working || c.gate?.state === 'running') ||
+      !!cur?.board.releases?.some((r) => r.state === 'reading');
     for (const [n, t] of flashUntil) if (t <= now - 2000) flashUntil.delete(n);
     if (!running && !lit && !flashUntil.size) return;
     frame++;
     if (!opened) draw();
   }, 120);
 
-  const answer = async () => {
-    const c = cur && order(cur.board).find((x) => x.number === selected);
-    if (!c?.waiting || !cur?.source.live) {
-      note = c?.waiting ? 'Board off: start it to answer.' : 'Nothing to answer on this card.';
-      draw();
-      return;
+  /** POST to the board's API: null when it took it, else what went wrong. */
+  const post = async (what: string, body: unknown): Promise<string | null> => {
+    try {
+      const r = await fetch(`http://127.0.0.1:${String(port)}/api/${what}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (r.ok) return null;
+      const b = (await r.json().catch(() => ({}))) as { error?: string };
+      return b.error ?? r.statusText;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
     }
+  };
+  /** Give the terminal to something else (a prompt, Claude Code), then take it back and read the board. */
+  const handOver = async (run: () => Promise<void>) => {
     busy = true;
     stdin.setRawMode(false);
     stdin.off('data', onKey);
     out.write(`${ESC}H${ESC}2J${ESC}?25h`);
+    try {
+      await run();
+    } finally {
+      out.write(`${ESC}?1049h${ESC}?25l`);
+      stdin.setRawMode(true);
+      stdin.resume();
+      stdin.on('data', onKey);
+      busy = false;
+    }
+    await refresh();
+  };
+  /** A line of text from the owner, under what it is for. Empty is no. */
+  const ask = async (lines: string[]): Promise<string> => {
+    let text = '';
+    await handOver(async () => {
+      out.write(lines.join('\n') + '\n\n');
+      const rl = readline.createInterface({ input: stdin, output: out });
+      text = await new Promise<string>((ok) => rl.question('> ', ok));
+      rl.close();
+    });
+    return text.trim();
+  };
+  const head = (c: BoardCard) => paint(color, `${label(c)} ${c.title}`, 'bold');
+
+  const answer = async () => {
+    const c = selCard();
+    if (!c?.waiting || !cur?.source.live) {
+      note = c?.waiting ? 'Board off: start it to answer.' : 'Nothing to answer on this card.';
+      return draw();
+    }
     const w = c.waiting;
-    const lines = [
-      paint(color, `${label(c)} ${c.title}`, 'bold'),
+    const text = await ask([
+      head(c),
       paint(color, w.title, 'yellow'),
       '',
       ...stopLines(w),
-    ];
-    lines.push('', paint(color, 'Answer: approve, 1a 2b, retry or your own words. Empty cancels.', 'dim'));
-    out.write(lines.join('\n') + '\n\n');
-    const rl = readline.createInterface({ input: stdin, output: out });
-    const text = await new Promise<string>((ok) => rl.question('> ', ok));
-    rl.close();
-    if (text.trim()) {
-      try {
-        const r = await fetch(`http://127.0.0.1:${String(port)}/api/answer?n=${String(c.number)}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text }),
-        });
-        const body = (await r.json().catch(() => ({}))) as { error?: string };
-        note = r.ok ? `Answered ${label(c)}.` : `Not answered: ${body.error ?? r.statusText}`;
-      } catch (e) {
-        note = `Not answered: ${e instanceof Error ? e.message : String(e)}`;
-      }
-    } else note = 'Cancelled.';
-    out.write(`${ESC}?25l`);
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.on('data', onKey);
-    busy = false;
+      '',
+      paint(color, 'Answer: approve, 1a 2b, retry or your own words. Empty cancels.', 'dim'),
+    ]);
+    const err = text ? await post(`answer?n=${String(c.number)}`, { text }) : null;
+    note = !text ? 'Cancelled.' : err ? `Not answered: ${err}` : `Answered ${label(c)}.`;
+    draw();
+  };
+  /** m: a message for the card's agent, after its current step; "!" first stops that step and tells it now. */
+  const message = async (interrupt: boolean) => {
+    const c = selCard();
+    if (!c || !hasAgent(c) || !cur?.source.live) {
+      note = 'No agent on this card to message.';
+      return draw();
+    }
+    const who = c.agent ?? 'agent';
+    const text = await ask([
+      head(c),
+      paint(
+        color,
+        interrupt
+          ? `Stops the ${who}'s current step and tells it now. Empty cancels.`
+          : `For the ${who}, after its current step. Start with ! to stop the step and tell it now. Empty cancels.`,
+        'dim',
+      ),
+    ]);
+    const now = interrupt || text.startsWith('!');
+    const said = text.replace(/^!\s*/, '');
+    const err = said ? await post(`message?n=${String(c.number)}`, { text: said, interrupt: now }) : null;
+    note = !said ? 'Cancelled.' : err ? `Not sent: ${err}` : now ? `Told the ${who} now.` : `Sent to the ${who}.`;
+    draw();
+  };
+  /** s and p: carry a card on (or start it from the Inbox), or pause it. */
+  const startOrPause = async (what: 'run' | 'stop') => {
+    const c = selCard();
+    if (!c || !cur?.source.live) return;
+    if (what === 'run' ? !canStart(c) : !canPause(c)) {
+      note = what === 'run' ? 'Nothing to start: it is already going.' : 'Nothing to pause.';
+      return draw();
+    }
+    const err = await post(`${what}?n=${String(c.number)}`, {});
+    note = err
+      ? `Not done: ${err}`
+      : what === 'stop'
+        ? `${label(c)} paused. Its work is kept.`
+        : `${label(c)} ${c.column === 'Inbox' ? 'started' : 'carries on'}.`;
     await refresh();
+  };
+  const toggleAuto = async () => {
+    if (!cur?.source.live) return;
+    const on = !cur.board.auto;
+    const err = await post('auto', { on });
+    note = err ? `Not done: ${err}` : `Auto ${on ? 'on' : 'off'}.`;
+    await refresh();
+  };
+  /** t: the card's latest agent session in Claude Code, here in this terminal; quitting it comes back to the board. */
+  const takeOver = async () => {
+    const c = selCard();
+    if (!c || !hasAgent(c) || !cur?.source.live) return;
+    const d = await get<CardDetail>('card', c.number);
+    const all = d?.takeOver ?? [];
+    const t = [...all].reverse().find((x) => !x.blocked);
+    if (!t) {
+      note = !all.length
+        ? 'No agent session on this card yet.'
+        : all.some((x) => x.blocked === 'running')
+          ? 'Its agent is working: pause it first (p).'
+          : 'Its worktree is gone: nothing to take over.';
+      return draw();
+    }
+    out.write(`${ESC}?1049l`); // Claude Code draws on the normal screen
+    await handOver(
+      () =>
+        new Promise<void>((ok) => {
+          out.write(
+            `${paint(color, `Taking over the ${t.agent}'s session on ${label(c)}.`, 'bold')}\n${t.command}\n\n`,
+          );
+          spawn('sh', ['-c', t.command], { stdio: 'inherit' })
+            .on('exit', () => ok())
+            .on('error', (e) => {
+              note = `Not taken over: ${e.message}`;
+              ok();
+            });
+        }),
+    );
   };
 
   /** "rerun" on a card Gate A stopped: only its failed checks run again, on the same head. */
@@ -1474,6 +1625,18 @@ async function watch(dir: string, port: number, color: boolean) {
       case 'issue':
         if (c?.url) openUrl(c.url);
         break;
+      case 'start':
+        return void startOrPause('run');
+      case 'pause':
+        return void startOrPause('stop');
+      case 'message':
+        return void message(false);
+      case 'interrupt':
+        return void message(true);
+      case 'takeover':
+        return void takeOver();
+      case 'auto':
+        return void toggleAuto();
       case 'rerun':
         if (c && canRerun(c) && cur?.source.live) return void rerun(c);
         note = 'Nothing to rerun.';
@@ -1497,11 +1660,21 @@ async function watch(dir: string, port: number, color: boolean) {
     ' ': 'peek',
     o: 'github',
     r: 'rerun',
+    s: 'start',
+    p: 'pause',
+    m: 'message',
+    t: 'takeover',
+    A: 'auto',
     w: 'watch',
     b: 'web',
   };
   const onKey = (buf: Buffer) => {
     const k = buf.toString();
+    // Keys typed faster than a read come in one chunk ("jjj"): one at a time, outside : where they are text.
+    if (!palette && !help && k.length > 1 && !k.startsWith('\x1b')) {
+      for (const ch of k) onKey(Buffer.from(ch));
+      return;
+    }
     note = '';
     if (k === '\x03') return quit();
     const up = k === '\x1b[A' || k === 'k';
