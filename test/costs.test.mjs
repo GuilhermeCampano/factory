@@ -83,3 +83,16 @@ test('a pinned version is priced by its family', () => {
   assert.equal(weight('claude-sonnet-5-5'), weight('sonnet'));
   assert.equal(weight('gpt-5'), undefined);
 });
+
+test('stories run on an alias count for a pinned version of the same family', () => {
+  const s = spendBySetting([[{ agent: 'builder', cost: 3, model: 'opus', effort: 'high' }]], {
+    builder: { model: 'claude-opus-5-6', effort: 'high' },
+  });
+  const [line] = estimate(
+    s,
+    { builder: { model: 'claude-opus-5-6', effort: 'high' } },
+    { builder: { model: 'sonnet', effort: 'high' } },
+  );
+  assert.notEqual(line.basis, 'none');
+  assert.equal(line.now, 3);
+});

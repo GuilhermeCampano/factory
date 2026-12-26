@@ -50,7 +50,8 @@ export const weight = (model: string): number | undefined => {
   return p && 0.75 * p.input + 0.25 * p.output;
 };
 
-const key = (s: Setting) => `${s.model}/${s.effort}`;
+// By family: a story run on `opus` counts for `claude-opus-5-6` (and Opus 5.5 and 5.6 cost the same).
+const key = (s: Setting) => `${familyOf(s.model)}/${s.effort}`;
 
 /** Each agent's average spend per story, by setting. A story counts once per setting, whatever its sessions. */
 export function spendBySetting(

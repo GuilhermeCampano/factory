@@ -642,3 +642,16 @@ test('Settings: the crew as a grid and the limits; ←→ changes a choice into 
   };
   assert.equal(stepSetting(last, 1).draft['crew.builder.model'], 'claude-opus-5-6');
 });
+
+test('Settings: a saved value the choices lack steps from where it is, never to "none"', () => {
+  const view = { crew: [], maxInFlight: 7, dailyBudgetUsd: 25, cardBudgetUsd: 3 };
+  const at = (row, d) => stepSetting({ view, draft: {}, row, col: 0 }, d).draft;
+  assert.deepEqual(at(1, 1), { dailyBudgetUsd: 30 });
+  assert.deepEqual(at(1, -1), { dailyBudgetUsd: 20 });
+  assert.deepEqual(at(0, 1), { maxInFlight: 8 });
+  assert.deepEqual(at(2, -1), { cardBudgetUsd: 2 });
+  const pinned = {
+    view: { ...view, crew: [{ name: 'builder', model: 'claude-sonnet-5-5', effort: 'low', limit: 1 }] },
+  };
+  assert.equal(stepSetting({ ...pinned, draft: {}, row: 0, col: 0 }, 1).draft['crew.builder.model'], 'claude-opus-5-6');
+});

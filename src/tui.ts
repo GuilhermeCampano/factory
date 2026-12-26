@@ -1289,8 +1289,14 @@ export function stepSetting(st: SettingsState, d: 1 | -1): SettingsState {
         : field === 'limit'
           ? [1, 2, 3, 4]
           : (LIMIT_CHOICES[key] ?? []);
-  const i = list.indexOf(settingValue(st, key));
-  const next = list[(i < 0 ? 0 : i + d + list.length) % list.length];
+  const now = settingValue(st, key);
+  // A saved value the choices lack ($25, a pinned Sonnet 5.5) joins them where it belongs, so a step moves from it.
+  if (!list.includes(now)) {
+    const at = typeof now === 'number' ? list.findIndex((x) => typeof x === 'number' && x > now) : 0;
+    list.splice(at < 0 ? list.length : at, 0, now);
+  }
+  const i = list.indexOf(now);
+  const next = list[(i + d + list.length) % list.length];
   const same = settingValue({ ...st, draft: {} }, key) === next;
   const draft = Object.fromEntries(Object.entries({ ...st.draft, [key]: next }).filter(([k]) => !(same && k === key)));
   return { ...st, draft, estimate: undefined };
@@ -1808,7 +1814,11 @@ async function watch(dir: string, port: number, color: boolean) {
         note = `Not saved: ${Object.values(b.errors ?? {})[0] ?? b.error ?? r.statusText}`;
         return draw();
       }
-      settings = { ...st, view: b, draft: {}, estimate: undefined };
+      // A choice changed while the save was on its way stays in the draft; the saved ones leave it.
+      const sent = st.draft;
+      const now = settings ?? st;
+      const left = Object.fromEntries(Object.entries(now.draft).filter(([k, v]) => !(k in sent && sent[k] === v)));
+      settings = { ...now, view: b, draft: left, estimate: undefined };
       note = 'Saved. The next step uses it.';
     } catch (e) {
       note = `Not saved: ${e instanceof Error ? e.message : String(e)}`;
@@ -1829,7 +1839,8 @@ async function watch(dir: string, port: number, color: boolean) {
     );
     try {
       const { configProblems } = await import('./settings.js');
-      const problems = configProblems(readJson(file));
+      // Parsed here, not with readJson, so a file broken in the editor says how.
+      const problems = configProblems(JSON.parse(fs.readFileSync(file, 'utf8')) as unknown);
       note = problems.length
         ? `factory.json: ${problems[0] ?? ''}`
         : 'factory.json checks out. Restart the board to use it.';
