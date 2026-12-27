@@ -38,6 +38,11 @@ The same board runs in the browser, with drag to reorder, the epic pages, Settin
 | **Watch** | After a release, the watcher reads your sources at 1 h, 24 h and 72 h and files what it finds as new issues. |
 | **Learn** | Retros, change requests mid-epic (`factory impact`), and a log of deferred work. |
 
+For example, a React and Python app could split its checks like this:
+
+- **Gate A**, in minutes: `tsc`, ESLint with a `complexity` limit, Prettier, Vitest, ruff, mypy, pytest, the Playwright specs the change touches, and the build with its size limit.
+- **Gate B**, the CI that guards `main`: all of that again, plus the full Playwright suite with its screenshot baselines, dependency rules (dependency-cruiser, import-linter), unused code (knip), `npm audit`, and Terraform lint and security scans (tflint, Trivy).
+
 Lanes keep small changes cheap: a docs-only change skips Review and Verify, a test or CI change skips Verify. Every stop is a `Factory · needs you` comment on the issue and a card on the board's **Your turn**, so you can answer from the board, the terminal (`factory answer 12 "1a 2b"`) or GitHub. Nothing merges or deploys without your click ([ADR 0004](docs/decisions/0004-never-merges.md)).
 
 ## Does it fit my stack?
