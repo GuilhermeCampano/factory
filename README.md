@@ -19,7 +19,7 @@ The same board runs in the browser, with drag to reorder, the epic pages, Settin
 - **The crew:** plans each story, builds it with tests, reviews the diff, and proves each criterion in a browser.
 - **Scripts, with no agent and no tokens:** run your checks before review (Gate A) and follow CI before merge (Gate B).
 
-![The pipeline: Idea, Plan, Build, Gate A, Review and Verify, then Gate B, Merge, Deploy and Watch. A failure at Gate A, Review, Verify or Gate B goes back to Build; what the watcher finds becomes a new issue for Plan](docs/pipeline-flow.svg)
+![The pipeline on one line: Idea, Plan, Build, Gate A, Review, Verify, Gate B, Merge, Deploy, Watch. A failure at a gate, Review or Verify goes back to Build; what the watcher finds becomes a new issue for Plan](docs/pipeline-flow.svg)
 
 ## Everything it does, in short
 
