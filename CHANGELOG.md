@@ -13,7 +13,7 @@ The terminal board does most of what the web board does: fewer keys, actions on 
 
 - The Planner and the Builder run on Opus 5.6 by default (`claude-opus-5-6`), and the Agent SDK moves to 0.3.358, the first that knows it. Before, `opus` ran the newest model the pinned SDK knew, Opus 5.5. The price table says Opus 5.6 and Sonnet 5.6 (the same prices as 5.5).
 - Fewer keys to remember in `factory board --watch`. The footer shows only the keys the selected row can use (`a answer  ⏎ open  o issue  : commands  ? help`), and `?` opens every key and the marks' legend in a frame over the board, so the legend line under the board is gone. Enter opens the card and Space peeks at the row in place (`c` is gone); `o` opens the PR, or the issue without one (`p` is gone); `r` only reruns failed checks, since the view reads the board by itself. Esc no longer quits: it closes what is open.
-- The README's pipeline is a drawn diagram (`docs/pipeline-flow.svg`) instead of Mermaid, and its table gives Gate B and Merge a row each.
+- The README's pipeline is a drawn diagram (`docs/pipeline-flow.svg`) instead of Mermaid, and its table gives Gate B and Merge a row each and says what Gate A, Review and Gate B each check.
 - Shorter text in the terminal, each thing said once: the header drops "5 need you · 10 working" (the groups below count them), and the hints that repeated the footer are gone.
 
 ### Added
