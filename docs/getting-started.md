@@ -17,26 +17,31 @@ Then turn on **Auto** on the board, answer what lands in **Your turn**, merge, a
 
 ## Use it on your repo
 
+In Claude Code, in the repo: `/plugin install factory --marketplace GuilhermeCampano/factory`, then `/factory:setup`. Or in a terminal:
+
 ```sh
 npm install --prefix ~/.factory github:GuilhermeCampano/factory   # npm 10 can't run a GitHub package with npx or -g
-cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the board at http://localhost:4400
-~/.factory/node_modules/.bin/factory validate                     # factory.json, specs, epics and evidence against their formats
+cd your-repo && ~/.factory/node_modules/.bin/factory init           # pins the release: .factory-version, scripts/factory.sh, the plugin, factory.json
+scripts/factory.sh                                                 # serves the board at http://localhost:4400
+scripts/factory.sh validate                                        # factory.json, specs, epics and evidence against their formats
 ```
 
-The first run writes a `factory.json` for you to check and commit ([every field, with a minimal and a full example](docs/factory-json.md)); this machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal. To pin a version in the repo, copy the playground's `scripts/factory.sh` and `.factory-version`.
+Check the commands `init` guessed in `factory.json` ([every field, with a minimal and a full example](factory-json.md)), then commit it with `.factory-version`, `scripts/factory.sh`, `.claude/settings.json` and `.gitignore`. This machine's crew choices, budgets and cards in flight go in the gitignored `factory.local.json`, which the board's Settings write. Every agent is a real Claude Code session on your login: you can watch it, message it, interrupt it, or take it over in your terminal.
+
+### Update it
+
+```sh
+scripts/factory.sh update           # the latest release, or: update v1.4.0
+scripts/factory.sh update --check   # only says whether a newer one is out (exit 1 when one is)
+```
+
+`scripts/factory.sh` runs `update` from the release it moves to. That release writes `.factory-version`, points `.claude/settings.json` at the same commit, brings this machine's Claude Code plugin to it (reinstalling it when Claude Code keeps the old copy, and putting the settings file back as it was, since the `claude` CLI rewrites its key order), replaces `scripts/factory.sh` when `init` wrote it, and runs `validate`. Commit the files it names, run `/reload-plugins`, and restart the board. Each teammate's own Claude Code picks the new commit up at its next start; `claude plugin update factory@software-factory`, then `/reload-plugins`, brings it in at once.
 
 ### The factory's skills in your own Claude Code
 
-This repo is a Claude Code plugin marketplace (`software-factory`, the plugin in [`plugin/`](plugin)). In a repo that pins the factory, load its skills at the pinned commit:
+This repo is a Claude Code plugin marketplace (`software-factory`, the plugin in [`plugin/`](../plugin)). `init` and `update` wire it for you: `.claude/settings.json` lists the factory repo, at the commit `.factory-version` pins, in `extraKnownMarketplaces` and turns on `factory@software-factory`. Everyone who clones the repo gets `/factory:idea`, `/factory:status` and the rest once they trust the folder and run `/reload-plugins` (or start a new session). The plugin has no `version`, so Claude Code versions it by commit and every pin move is an update; `factory validate` and the board's start say when this machine's copy is behind the pin. `scripts/factory.sh skills` rewires only the settings, and `skills --check` says whether they load the pinned commit (`factory validate` fails while they disagree). The skills run the factory's commands as `factory …`; the plugin's `bin/factory` finds your `scripts/factory.sh`, `node_modules/.bin/factory` or `~/.factory` for that.
 
-```sh
-scripts/factory.sh skills           # .claude/settings.json loads the factory repo at the commit .factory-version pins; commit it
-scripts/factory.sh skills --check   # does it? (`factory validate` fails while the two commits disagree)
-```
-
-That adds the factory repo, at that commit, to `extraKnownMarketplaces` and turns on `factory@software-factory`. Everyone who clones the repo gets `/factory:idea`, `/factory:status` and the rest: Claude Code registers the marketplace once they trust the folder, then `/reload-plugins` (or a new session) loads it, and from then on every session does. When you move the pin, run it again and commit: Claude Code fetches the new commit at its next start, and `claude plugin update factory@software-factory` then `/reload-plugins` installs it (or turn on auto-update for the `software-factory` marketplace in `/plugin` → Marketplaces). The plugin has no `version`, so Claude Code versions it by commit and every pin move is an update; `factory validate` and the board's start say when this machine's copy is behind the pin, with the steps. A copy installed before this change (as `0.1.0`) may answer "already at the latest version" once: reinstall it then (`claude plugin uninstall factory@software-factory --scope project --keep-data`, `claude plugin install factory@software-factory --scope project`). Running it again changes nothing when the settings are right, and it keeps every other setting. The skills run the factory's commands as `factory …`; the plugin's `bin/factory` finds your `scripts/factory.sh` (or `node_modules/.bin/factory`) for that.
-
-Without a pin, add it by hand: `/plugin marketplace add GuilhermeCampano/factory`, then `/plugin install factory@software-factory`. A ref needs Claude Code 2.1.324 or later; Claude Code on the web skips marketplaces a repo lists, because it shows no trust dialog.
+Without a pin, the plugin alone: `/plugin install factory --marketplace GuilhermeCampano/factory`. A pinned ref needs Claude Code 2.1.324 or later; Claude Code on the web skips marketplaces a repo lists, because it shows no trust dialog.
 
 ## Use it from the terminal
 

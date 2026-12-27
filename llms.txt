@@ -1,0 +1,33 @@
+# Software factory
+
+> A crew of Claude Code agents that plans, builds, reviews and verifies each GitHub issue as a pull request, with proof, while the owner decides what to build and clicks merge and deploy. A Node CLI (the board, the crew, `factory validate`) plus a Claude Code plugin (`factory@software-factory`, skills `/factory:*`). Needs Node 22, `gh auth login` and Claude Code.
+
+## Install in a repo
+
+- In Claude Code: `/plugin install factory --marketplace GuilhermeCampano/factory`, then `/factory:setup` (it checks Node and gh, installs the CLI and pins the latest release).
+- In a shell: `npm install --prefix ~/.factory github:GuilhermeCampano/factory`, then `~/.factory/node_modules/.bin/factory init` in the repo. Do not use `npx github:…` or `npm -g`: npm 10 can't run a GitHub package that way.
+- `init` writes `.factory-version` (the release's commit), `scripts/factory.sh` (runs that commit), `.factory-bin/` in `.gitignore`, the plugin in `.claude/settings.json`, and `factory.json`. Commit them after checking factory.json's guessed commands.
+- A repo is installed when `.factory-version` exists. Always run the factory through `scripts/factory.sh` there, never a global `factory`.
+
+## Update
+
+- `scripts/factory.sh update` moves to the latest release; `scripts/factory.sh update v1.4.0` to one; `--check` only says whether a newer one is out (exit 1 when one is).
+- It moves the pin, the plugin's ref, this machine's installed plugin and the wrapper, then validates. After it: commit `.factory-version` and `.claude/settings.json`, `/reload-plugins`, restart the board.
+- Releases are the `vX.Y.Z` tags of https://github.com/GuilhermeCampano/factory; what each changed is in CHANGELOG.md.
+
+## Commands (run as `scripts/factory.sh <command>`)
+
+- (none): serves the board at http://localhost:4400 (factory.json `port`) and runs the crew.
+- `board --watch`: the board in the terminal. `status`, `run <n>`, `stop <n>`, `answer <n> "1a 2b"`, `say <n> "…"`, `auto on|off`, `deploy [<target> <env>]`.
+- `validate`: factory.json and the artifacts against their formats, as CI runs it.
+- `idea "…"`: plans an epic with the owner (PRD, UX, architecture, stories).
+- `--help`: every command.
+
+## Docs
+
+- [README](https://github.com/GuilhermeCampano/factory/blob/main/README.md): what it does, stage by stage
+- [Getting started](https://github.com/GuilhermeCampano/factory/blob/main/docs/getting-started.md): the playground, your own repo, updating, the skills
+- [factory.json](https://github.com/GuilhermeCampano/factory/blob/main/docs/factory-json.md): every field
+- [Using the factory](https://github.com/GuilhermeCampano/factory/blob/main/docs/guide.md): the pipeline, gates, evidence, deploys
+- [The board in a terminal](https://github.com/GuilhermeCampano/factory/blob/main/docs/terminal.md)
+- [Artifact formats](https://github.com/GuilhermeCampano/factory/blob/main/docs/format/README.md)

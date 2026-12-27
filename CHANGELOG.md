@@ -1,9 +1,25 @@
 # Changelog
 
-What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.3.0`.
+What changed in each release of the factory. A repo pins one with `factory init` and moves to a newer one with `scripts/factory.sh update`.
 Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change that breaks a `factory.json` or the board's API is a major version.
 
 ## [Unreleased]
+
+## [1.4.0] - 2026-12-27
+
+Installing and updating the factory are one command each.
+
+### Added
+
+- `factory init [vX.Y.Z]` pins the factory in a repo: `.factory-version` (the release's commit), `scripts/factory.sh` (runs the pinned commit), `.factory-bin/` in `.gitignore`, the Claude Code plugin in `.claude/settings.json`, and `factory.json`. It refuses a repo that already pins one.
+- `factory update [vX.Y.Z]`, run as `scripts/factory.sh update`, moves the pin to a release (the latest by default) with everything that follows it: the plugin's ref, this machine's installed plugin (reinstalled when Claude Code keeps the old copy, #248, with the settings file put back byte for byte), `scripts/factory.sh` when `init` wrote it, then `validate`. The wrapper runs `update` from the release it moves to, so each release brings its own steps. `--check` only says whether a newer release is out.
+- `/factory:setup`, a skill that installs or updates the factory in the repo it runs in, so a person or an agent can start from `/plugin install factory --marketplace GuilhermeCampano/factory`.
+- `llms.txt`: the install, the update and every command on one page, for agents.
+
+### Changed
+
+- The README's install is one line in Claude Code (`/plugin install`, then `/factory:setup`), with the terminal steps and the update beside it. `docs/guide.md` no longer says `npx`, which npm 10 can't run for a GitHub package.
+- The plugin's `bin/factory` also finds the copy the README installs in `~/.factory`, and its "not installed" message names `/factory:setup`.
 
 ## [1.3.0] - 2026-12-27
 
