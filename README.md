@@ -19,31 +19,7 @@ The same board runs in the browser, with drag to reorder, the epic pages, Settin
 - **The crew:** plans each story, builds it with tests, reviews the diff, and proves each criterion in a browser.
 - **Scripts, with no agent and no tokens:** run your checks before review (Gate A) and follow CI before merge (Gate B).
 
-```mermaid
-flowchart TD
-  idea["<b>1 · Idea</b> (you)<br/>PRD, UX, mockups, architecture, stories"]
-  plan["<b>2 · Plan</b><br/>spec, may ask you"]
-  build["<b>3 · Build</b><br/>code, tests, draft PR"]
-  gatea["<b>Gate A</b> (script)<br/>your checks"]
-  review["<b>4 · Review</b><br/>review lenses"]
-  verify["<b>5 · Verify</b><br/>proof in a browser"]
-  gateb["<b>Gate B</b> (script)<br/>CI on the final head"]
-  merge["<b>6 · Merge</b> (you)"]
-  deploy["<b>7 · Deploy</b> (you, one click)"]
-  watch["<b>8 · Watch the release</b>"]
-  idea --> plan --> build --> gatea --> review --> verify --> gateb --> merge --> deploy --> watch
-  gatea -. failing lines .-> build
-  review -. blockers .-> build
-  verify -. fails .-> build
-  gateb -. red CI .-> build
-  watch -. findings become new issues .-> plan
-  classDef human fill:#fff4e5,stroke:#d97706,color:#000
-  classDef script fill:#eef2ff,stroke:#6366f1,color:#000,stroke-dasharray:4 3
-  class idea,merge,deploy human
-  class gatea,gateb script
-```
-
-<sub>Orange is you, dashed blue is a script.</sub>
+![The pipeline: Idea, Plan, Build, Gate A, Review and Verify, then Gate B, Merge, Deploy and Watch. A failure at Gate A, Review, Verify or Gate B goes back to Build; what the watcher finds becomes a new issue for Plan](docs/pipeline-flow.svg)
 
 ## Everything it does, in short
 
@@ -56,7 +32,8 @@ flowchart TD
 | **Gate A** | Optional. The factory runs your checks on the new head itself; a failure sends the Builder only the failing lines, never the whole log. Flaky checks are retried, not sent back, and **Rerun failed** runs only the checks that failed. |
 | **Review** | Reviewers in parallel (blind, acceptance, one for your standards and structure, and edge cases on high-impact cards) send back real blockers only, and post one walkthrough for you with a diagram of the change. |
 | **Verify** | The Verifier starts your dev stack on free ports and proves every criterion in a browser at phone and desktop widths, or with the request and answer for an API. |
-| **Gate B and Merge** | The PR's CI (GitHub Actions or a local run) on the exact head; red CI and conflicts go back to the Builder. Then you merge. |
+| **Gate B** | A script follows the PR's CI (GitHub Actions or a local run) on its final head; red CI and conflicts go back to the Builder. |
+| **Merge** | You merge, once CI is green on that head. |
 | **Deploy** | One click per target: what ships, a confirm, a health check, the version it runs, and a rollback. |
 | **Watch** | After a release, the watcher reads your sources at 1 h, 24 h and 72 h and files what it finds as new issues. |
 | **Learn** | Retros, change requests mid-epic (`factory impact`), and a log of deferred work. |
