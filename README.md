@@ -81,10 +81,12 @@ Needs Node 22, `gh auth login` and Claude Code. In Claude Code, in your repo:
 The first line adds the plugin (Claude Code 2.1.275 or later). `/factory:setup` checks the rest, installs the factory and pins its latest release in the repo. Or do the same in a terminal:
 
 ```sh
-npm install --prefix ~/.factory github:GuilhermeCampano/factory   # npm 10 can't run a GitHub package with npx or -g
-cd your-repo && ~/.factory/node_modules/.bin/factory init           # pins the release, writes factory.json
-scripts/factory.sh                                                 # the board at http://localhost:4400
+npm install --prefix ~/.factory github:GuilhermeCampano/factory
+cd your-repo && ~/.factory/node_modules/.bin/factory init   # pins the release, writes factory.json
+scripts/factory.sh                                         # the board at http://localhost:4400
 ```
+
+(Not `npx` or `npm -g`: npm 10 can't run a GitHub package that way.)
 
 To update, in the repo:
 
