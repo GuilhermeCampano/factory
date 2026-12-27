@@ -1,9 +1,13 @@
 # Changelog
 
-What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.2.0`.
+What changed in each release of the factory. A target repo pins one with `npx github:GuilhermeCampano/factory#v1.3.0`.
 Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change that breaks a `factory.json` or the board's API is a major version.
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-12-27
+
+The terminal board does most of what the web board does: fewer keys, actions on a row, Settings and Deploy.
 
 ### Changed
 
