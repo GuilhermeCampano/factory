@@ -29,19 +29,14 @@ The same board runs in the browser, with drag to reorder, the epic pages, Settin
 | **Inbox** | Your open issues, in your order (`P0`–`P3` or drag). With Auto on, the crew takes the next one whenever it is free, up to `maxInFlight` cards at once. |
 | **Plan** | The Planner writes a spec (criteria, tasks, a QA matrix), rates its impact, takes the small decisions itself and logs them, and asks you only the rest, each with a recommended answer. A high-impact plan waits for your approval. |
 | **Build** | The Builder works in its own git worktree, one task at a time with a test for each, reviews its own diff, and opens a draft PR. |
-| **Gate A** | Is it worth a reviewer's tokens? A script, no agent, runs the fast checks you list in factory.json `gate` on each new head. A failure sends the Builder only the failing lines; a flaky check is retried, not sent back. |
+| **Gate A** | Is it worth a reviewer's tokens? A script, no agent, runs the fast checks you list in factory.json `gate` on each new head: for example type checks, linting with a complexity limit, formatting, unit tests, the e2e tests for what changed, and the build with its size limit. A failure sends the Builder only the failing lines; a flaky check is retried, not sent back. |
 | **Review** | Only the judgment no script can make: does the code do what the spec says, safely and in the right place? Reviewers in parallel (blind, edge cases, acceptance, and your standards and structure on a larger diff) send back real blockers only and post one walkthrough with a diagram. A small, low-risk diff gets one reviewer. |
 | **Verify** | The Verifier starts your dev stack on free ports and proves every criterion in a browser at phone and desktop widths, or with the request and answer for an API. |
-| **Gate B** | Is it worth your time? A script follows your full CI (GitHub Actions or a local run) on the final head, once. Red CI and conflicts go back to the Builder, so a PR that doesn't work never reaches you. |
+| **Gate B** | Is it worth your time? A script follows your full CI (GitHub Actions or a local run) on the final head, once: for example all of Gate A again, the whole e2e suite with screenshot comparison, dependency rules, unused code, and security scans. Red CI and conflicts go back to the Builder, so a PR that doesn't work never reaches you. |
 | **Merge** | You merge, once CI is green on that head. |
 | **Deploy** | One click per target: what ships, a confirm, a health check, the version it runs, and a rollback. |
 | **Watch** | After a release, the watcher reads your sources at 1 h, 24 h and 72 h and files what it finds as new issues. |
 | **Learn** | Retros, change requests mid-epic (`factory impact`), and a log of deferred work. |
-
-For example, a React and Python app could split its checks like this:
-
-- **Gate A**, in minutes: `tsc`, ESLint with a `complexity` limit, Prettier, Vitest, ruff, mypy, pytest, the Playwright specs the change touches, and the build with its size limit.
-- **Gate B**, the CI that guards `main`: all of that again, plus the full Playwright suite with its screenshot baselines, dependency rules (dependency-cruiser, import-linter), unused code (knip), `npm audit`, and Terraform lint and security scans (tflint, Trivy).
 
 Lanes keep small changes cheap: a docs-only change skips Review and Verify, a test or CI change skips Verify. Every stop is a `Factory · needs you` comment on the issue and a card on the board's **Your turn**, so you can answer from the board, the terminal (`factory answer 12 "1a 2b"`) or GitHub. Nothing merges or deploys without your click ([ADR 0004](docs/decisions/0004-never-merges.md)).
 
