@@ -19,31 +19,7 @@ The same board runs in the browser, with drag to reorder, the epic pages, Settin
 - **The crew:** plans each story, builds it with tests, reviews the diff, and proves each criterion in a browser.
 - **Scripts, with no agent and no tokens:** run your checks before review (Gate A) and follow CI before merge (Gate B).
 
-```mermaid
-flowchart TD
-  idea["<b>1 · Idea</b> (you)<br/>PRD, UX, mockups, architecture, stories"]
-  plan["<b>2 · Plan</b><br/>spec, may ask you"]
-  build["<b>3 · Build</b><br/>code, tests, draft PR"]
-  gatea["<b>Gate A</b> (script)<br/>your checks"]
-  review["<b>4 · Review</b><br/>review lenses"]
-  verify["<b>5 · Verify</b><br/>proof in a browser"]
-  gateb["<b>Gate B</b> (script)<br/>CI on the final head"]
-  merge["<b>6 · Merge</b> (you)"]
-  deploy["<b>7 · Deploy</b> (you, one click)"]
-  watch["<b>8 · Watch the release</b>"]
-  idea --> plan --> build --> gatea --> review --> verify --> gateb --> merge --> deploy --> watch
-  gatea -. failing lines .-> build
-  review -. blockers .-> build
-  verify -. fails .-> build
-  gateb -. red CI .-> build
-  watch -. findings become new issues .-> plan
-  classDef human fill:#fff4e5,stroke:#d97706,color:#000
-  classDef script fill:#eef2ff,stroke:#6366f1,color:#000,stroke-dasharray:4 3
-  class idea,merge,deploy human
-  class gatea,gateb script
-```
-
-<sub>Orange is you, dashed blue is a script.</sub>
+![The pipeline on one line: Idea, Plan, Build, Gate A, Review, Verify, Gate B, Merge, Deploy, Watch. A failure at a gate, Review or Verify goes back to Build; what the watcher finds becomes a new issue for Plan](docs/pipeline-flow.svg)
 
 ## Everything it does, in short
 
@@ -53,10 +29,11 @@ flowchart TD
 | **Inbox** | Your open issues, in your order (`P0`–`P3` or drag). With Auto on, the crew takes the next one whenever it is free, up to `maxInFlight` cards at once. |
 | **Plan** | The Planner writes a spec (criteria, tasks, a QA matrix), rates its impact, takes the small decisions itself and logs them, and asks you only the rest, each with a recommended answer. A high-impact plan waits for your approval. |
 | **Build** | The Builder works in its own git worktree, one task at a time with a test for each, reviews its own diff, and opens a draft PR. |
-| **Gate A** | Optional. The factory runs your checks on the new head itself; a failure sends the Builder only the failing lines, never the whole log. Flaky checks are retried, not sent back, and **Rerun failed** runs only the checks that failed. |
-| **Review** | Reviewers in parallel (blind, acceptance, one for your standards and structure, and edge cases on high-impact cards) send back real blockers only, and post one walkthrough for you with a diagram of the change. |
+| **Gate A** | Is it worth a reviewer's tokens? A script, no agent, runs the fast checks you list in factory.json `gate` on each new head: for example type checks, linting with a complexity limit, formatting, unit tests, the e2e tests for what changed, and the build with its size limit. A failure sends the Builder only the failing lines; a flaky check is retried, not sent back. |
+| **Review** | Only the judgment no script can make: does the code do what the spec says, safely and in the right place? Reviewers in parallel (blind, edge cases, acceptance, and your standards and structure on a larger diff) send back real blockers only and post one walkthrough with a diagram. A small, low-risk diff gets one reviewer. |
 | **Verify** | The Verifier starts your dev stack on free ports and proves every criterion in a browser at phone and desktop widths, or with the request and answer for an API. |
-| **Gate B and Merge** | The PR's CI (GitHub Actions or a local run) on the exact head; red CI and conflicts go back to the Builder. Then you merge. |
+| **Gate B** | Is it worth your time? A script follows your full CI (GitHub Actions or a local run) on the final head, once: for example all of Gate A again, the whole e2e suite with screenshot comparison, dependency rules, unused code, and security scans. Red CI and conflicts go back to the Builder, so a PR that doesn't work never reaches you. |
+| **Merge** | You merge, once CI is green on that head. |
 | **Deploy** | One click per target: what ships, a confirm, a health check, the version it runs, and a rollback. |
 | **Watch** | After a release, the watcher reads your sources at 1 h, 24 h and 72 h and files what it finds as new issues. |
 | **Learn** | Retros, change requests mid-epic (`factory impact`), and a log of deferred work. |
@@ -102,7 +79,7 @@ Needs Node 22, `gh auth login` and Claude Code signed in. The first run writes a
 
 ## Status
 
-Version 1.2.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
+Version 1.3.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
 
 ## Docs
 
