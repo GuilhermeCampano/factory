@@ -12,6 +12,8 @@
 //        factory migrate [--write] [path ...]   carries files from before v1 up to the current formats
 //        factory status | run <n> | stop <n> | answer <n> "…" | say <n> "…" | auto [on|off] | deploy [<target> <env>]
 //                 work with the running factory from the terminal, without the board (\`factory status --help\`)
+//        factory init [vX.Y.Z]   pins the factory in this repo: .factory-version, scripts/factory.sh, the Claude Code plugin
+//        factory update [vX.Y.Z] [--check]   moves the pin to a release (default: the latest), with the plugin; run it as scripts/factory.sh update
 //        factory skills [--ref <sha>] [--check]   loads the factory's skills (/factory:idea, /factory:status, ...) in Claude Code here, at the pinned commit
 //        factory settings --move   moves this machine's settings (crew, budgets, cards in flight) from factory.json to factory.local.json
 //        factory retro <slug> [--json]   what an epic's retro reads: its specs, review logs, evidence and deferred work
@@ -171,6 +173,28 @@ if (process.argv[2] === 'evidence') {
   const r = await evidenceCli(process.argv.slice(3), process.cwd());
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);
+  process.exit(r.code);
+}
+
+if (process.argv[2] === 'init' || process.argv[2] === 'update') {
+  const { initCli, updateCli, realDeps } = await import('./update.js');
+  const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')) as { version: string };
+  const deps = realDeps(here);
+  const args = process.argv.slice(3);
+  const r =
+    process.argv[2] === 'init' ? initCli(args, process.cwd(), deps, version) : updateCli(args, process.cwd(), deps);
+  for (const l of r.out) console.log(l);
+  for (const l of r.err) console.error(l);
+  // init: the board's first-run setup writes factory.json now, so the repo is ready before the board ever starts.
+  if (process.argv[2] === 'init' && r.code === 0) {
+    process.argv[2] = process.cwd();
+    try {
+      await import('./config.js');
+    } catch (e) {
+      console.error(`factory.json is not written yet: ${(e as Error).message}. The board writes it on its first run.`);
+      process.exit(1);
+    }
+  }
   process.exit(r.code);
 }
 

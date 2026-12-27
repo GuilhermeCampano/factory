@@ -2,6 +2,8 @@
 
 **You decide what to build. A crew of Claude Code agents builds it, and proves it works before you merge.**
 
+**Install:** in Claude Code, `/plugin install factory --marketplace GuilhermeCampano/factory`, then `/factory:setup` ([install and update](#install-and-update)).
+
 You write the idea, the UX and the architecture, and click merge and deploy. The crew plans, builds, reviews and verifies each GitHub issue as a pull request, so you read proof instead of re-testing the change yourself. It runs on Claude Code and drives [Saolora](https://github.com/GuilhermeCampano/saolora).
 
 ![The board in a terminal: a row per card with its pipeline, what needs you first, and only the selected row's keys at the bottom](docs/screenshots/tui.png)
@@ -67,19 +69,41 @@ The score is honest: "6 pass, 1 partial, 1 for you". A partial case names the pr
 ![The top of an evidence report: the score by result and the diagram of how the change works](docs/screenshots/evidence-top.png)
 <sub>The top of a report (sample data): the score, then how the change works.</sub>
 
-## Quick start
+## Install and update
 
-```sh
-npm install --prefix ~/.factory github:GuilhermeCampano/factory   # npm 10 can't run a GitHub package with npx or -g
-cd your-repo && ~/.factory/node_modules/.bin/factory              # serves the board at http://localhost:4400
-~/.factory/node_modules/.bin/factory validate                     # factory.json, specs, epics and evidence against their formats
+Needs Node 22, `gh auth login` and Claude Code. In Claude Code, in your repo:
+
+```text
+/plugin install factory --marketplace GuilhermeCampano/factory
+/factory:setup
 ```
 
-Needs Node 22, `gh auth login` and Claude Code signed in. The first run writes a `factory.json` for you to check and commit: the smallest one is a dozen lines ([factory.example.json](factory.example.json)), every field is in [docs/factory-json.md](docs/factory-json.md). Per-machine settings (cards at once, budgets, models) go in the gitignored `factory.local.json`. To try it on a small sample app first, follow the [getting started guide](docs/getting-started.md). `npm run sim` shows the board with cards moving through the whole pipeline, with no GitHub and no cost.
+The first line adds the plugin (Claude Code 2.1.275 or later). `/factory:setup` checks the rest, installs the factory and pins its latest release in the repo. Or do the same in a terminal:
+
+```sh
+npm install --prefix ~/.factory github:GuilhermeCampano/factory
+cd your-repo && ~/.factory/node_modules/.bin/factory init   # pins the release, writes factory.json
+scripts/factory.sh                                         # the board at http://localhost:4400
+```
+
+(Not `npx` or `npm -g`: npm 10 can't run a GitHub package that way.)
+
+To update, in the repo:
+
+```sh
+scripts/factory.sh update           # the latest release, or: update v1.4.0
+scripts/factory.sh update --check   # only says whether a newer one is out
+```
+
+`update` moves the pin (`.factory-version`), the plugin's ref in `.claude/settings.json`, this machine's copy of the plugin and `scripts/factory.sh`, then validates. Commit what it names, run `/reload-plugins`, and restart the board.
+
+`init` writes a `factory.json` for you to check and commit: the smallest one is a dozen lines ([factory.example.json](factory.example.json)), every field is in [docs/factory-json.md](docs/factory-json.md). Per-machine settings (cards at once, budgets, models) go in the gitignored `factory.local.json`. To try it on a small sample app first, follow the [getting started guide](docs/getting-started.md). `npm run sim` shows the board with cards moving through the whole pipeline, with no GitHub and no cost.
+
+**For AI agents:** [llms.txt](llms.txt) has the install, the update and every command on one page, and `/factory:setup` does the install.
 
 ## Status
 
-Version 1.3.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
+Version 1.4.0. Every stage is built and tested with a fake Agent SDK and a fake `gh`, and real agents have run it on factory-playground (an epic's first five stories) and on Saolora's stories since 11 December 2026. [What's built and what's proven, stage by stage →](docs/scope.md)
 
 ## Docs
 

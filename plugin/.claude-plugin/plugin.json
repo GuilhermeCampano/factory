@@ -1,8 +1,11 @@
 {
   "name": "factory",
-  "description": "The software factory's own skills: plan an idea into an epic, plan, build, review and verify a story, report the board.",
+  "description": "A crew of Claude Code agents that plans, builds, reviews and verifies each GitHub issue as a pull request. Skills: /factory:setup installs or updates the factory in a repo; /factory:idea plans an epic; plan, build, review, verify and status.",
   "author": {
     "name": "Guilherme Campano"
   },
-  "homepage": "https://github.com/GuilhermeCampano/factory"
+  "homepage": "https://github.com/GuilhermeCampano/factory",
+  "repository": "https://github.com/GuilhermeCampano/factory",
+  "license": "MIT",
+  "keywords": ["software-factory", "agents", "pull-requests", "planning", "code-review", "verification"]
 }

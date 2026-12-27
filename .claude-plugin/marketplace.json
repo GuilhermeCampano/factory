@@ -1,12 +1,14 @@
 {
   "name": "software-factory",
-  "description": "The software factory's skills, for a repo the factory does not run on yet. A repo that pins the factory gets them from `factory skills` instead.",
-  "owner": { "name": "Guilherme Campano" },
+  "description": "The software factory: a crew of Claude Code agents that builds each GitHub issue as a pull request, with proof. Install the plugin, then run /factory:setup in your repo.",
+  "owner": {
+    "name": "Guilherme Campano"
+  },
   "plugins": [
     {
       "name": "factory",
       "source": "./plugin",
-      "description": "The software factory's own skills: plan an idea into an epic, plan, build, review and verify a story, report the board."
+      "description": "A crew of Claude Code agents that plans, builds, reviews and verifies each GitHub issue as a pull request. Skills: /factory:setup installs or updates the factory in a repo; /factory:idea plans an epic; plan, build, review, verify and status."
     }
   ]
 }

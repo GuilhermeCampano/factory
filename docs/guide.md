@@ -7,10 +7,10 @@ How to run it on a repo, start from an idea, work the board, and what each agent
 Run it inside a clone of the repo, with `gh auth login` done and Claude Code signed in:
 
 ```sh
-npx github:GuilhermeCampano/factory#v1.3.0   # a release; or: clone this repo, npm install, npm link, then `factory`
+scripts/factory.sh            # in a repo `factory init` set up (README → Install and update); or: clone this repo, npm install, npm link, then `factory`
 ```
 
-Pin a release tag so the factory a repo runs only changes when you move the tag; `factory --version` says which one runs. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
+The repo pins a release, so the factory it runs only changes when you move the pin with `scripts/factory.sh update`; `factory --version` says which one runs. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 On first run it:
 
