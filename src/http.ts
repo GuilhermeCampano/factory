@@ -23,6 +23,7 @@ import { LOCAL_FILE, LOCAL_KEYS, localKeysIn, mergeConfig, splitConfig } from '.
 import { agents, applyCrew, evidenceDir, readEvidence, wakeWaiting } from './crew.js';
 import { otherShots } from './evidence.js';
 import { EDITABLE, checkSettings } from './settings.js';
+import { readMainCi, runMainCi } from './mainci.js';
 import { KINDS, WHO, readActivity, record, type Kind, type Who } from './activity.js';
 import { answerStop } from './stops.js';
 import { auto, broadcast, card, clients, emit, live, readLog, save, setAuto, state } from './state.js';
@@ -441,6 +442,18 @@ export const routes: Record<string, Handler> = {
   },
   // OPS-02: the Deploy page. Reading it fetches the base branch at most every 30 seconds.
   'GET /api/deploy': async (req, res) => json(res, 200, await deployView()),
+  // CI on the base branch's head (src/mainci.ts): the terminal's Deploy screen reads it, and runs it at the owner's word.
+  'GET /api/ci-main': async (req, res) => json(res, 200, await readMainCi()),
+  'POST /api/ci-main': async (req, res) => {
+    try {
+      const r = await runMainCi();
+      record('you', `Ran CI on ${cfg.base} (${r.sha.slice(0, 7)}).`, { kind: 'decision' });
+      broadcast({ type: 'deploy' });
+      json(res, 200, { ok: true, ...r });
+    } catch (e) {
+      json(res, 409, { error: errText(e) });
+    }
+  },
   'GET /api/deploy/log': (req, res, n, url) => {
     const d = deployLog(url.searchParams.get('id') ?? '');
     if (d) json(res, 200, d);

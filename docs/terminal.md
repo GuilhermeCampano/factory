@@ -93,6 +93,7 @@ checks it says when it reads next (`watcher · next API r9 24 h at 14:20`). A re
 | `t` | take over the card's latest agent session in Claude Code, right in this terminal (`claude --resume` in its worktree); quit Claude Code to come back to the board. A working agent is paused first (`p`): two writers on one session would interleave |
 | `A` | Auto on or off |
 | `,` | Settings (below) |
+| `d` | Deploy: CI on main, what ships where, and your own commands such as a Terraform plan (below) |
 | `w` | open or close the release watch: under the line that says how many releases the watcher reads, a row per release with its windows (`✓1h─!24h─○72h`), what it reads as, and a problem's numbers |
 | `b` | open the board's page |
 | `:` | the commands (below) |
@@ -109,6 +110,29 @@ Settings page, and the next step uses it. `e` opens `factory.json` (commands, br
 `$EDITOR` and checks it when you close it; the board reads it again when it restarts.
 
 ![Settings over the board: the crew's models, effort and cards at once, and the limits](screenshots/tui-settings.png)
+
+**Deploy.** `d` (or `:deploy`) shows, first, whether CI passed on the base branch's head, the commit a deploy ships:
+a repo whose CI does not run on a merge has nothing on it until you run it, and `c` (or `:ci`) does, with local CI when
+it is on, else the workflow named in `handoff.ci`. Then each target's environments: the live version, what waits, and
+on the chosen one what ships. Enter asks "Deploy … to production?" with what ships, a database change and CI that has
+not passed, and `y` deploys; `r` asks to roll back to the release before; `K` keeps a release the watcher flagged.
+Every deploy waits for your `y`, as on the board's page.
+
+![Deploy: CI not run on main yet, two changes waiting for the API, and the Terraform commands](screenshots/tui-deploy.png)
+
+**Your own commands.** factory.json `commands` lists commands you run from here, in this terminal, so one that asks
+for a code works: Saolora's Terraform plan and apply ask for an MFA code. `:plan` finds one by name; Enter on its row
+in Deploy runs it too. One with a `confirm` question asks it first (`y`), and when it ends, Enter comes back to the
+board. No agent and no Auto ever runs them.
+
+```json
+"commands": [
+  { "name": "plan", "run": "scripts/tf.sh plan", "about": "Terraform plan (asks your MFA code)" },
+  { "name": "apply", "run": "scripts/tf.sh apply", "about": "apply the saved plan", "confirm": "Apply the saved plan to production?" }
+]
+```
+
+![apply asks before it runs](screenshots/tui-apply.png)
 
 **Commands.** `:` opens a box where you find any action by name, so no key needs remembering: type part of it ("ope",
 "rerun", "iss"), choose with `↑` `↓`, run with Enter, Esc closes. It lists only what the selected row and the board

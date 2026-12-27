@@ -113,3 +113,69 @@ export const mergePollMs = () => Number(process.env.FACTORY_MERGE_POLL_MS) || 15
 /** Whether a card waits for its PR to be merged: in Merge with a PR, and no stop or pause holding it. */
 export const awaitingMerge = (cards: { stage: string; pr?: number | null; waiting?: unknown; paused?: boolean }[]) =>
   cards.some((c) => c.stage === 'merge' && !!c.pr && !c.waiting && !c.paused);
+
+// ---------- CI on the base branch's head (src/mainci.ts), from the REST answers ----------
+export interface RestRun {
+  name: string;
+  status?: string;
+  conclusion?: string | null;
+  started_at?: string | null;
+  details_url?: string;
+}
+export interface RestStatus {
+  context: string;
+  state: string;
+  created_at?: string;
+  target_url?: string;
+}
+
+/** The REST answers in the snapshot's shape, so cifix's rules read them as they read a PR's checks. */
+export function checksOf(runs: RestRun[], statuses: RestStatus[]): GhCheck[] {
+  return [
+    ...runs.map((r) => ({
+      name: r.name,
+      conclusion: r.conclusion ? r.conclusion.toUpperCase() : null,
+      state: r.status === 'completed' ? undefined : 'PENDING',
+      startedAt: r.started_at ?? null,
+      detailsUrl: r.details_url,
+    })),
+    // The REST list holds every status ever posted, newest first, with times to the second: the first of each context
+    // is its state now, so a pending and a success posted in one second do not tie.
+    ...statuses
+      .filter((s, i) => statuses.findIndex((x) => x.context === s.context) === i)
+      .map((s) => ({
+        context: s.context,
+        state: s.state.toUpperCase(),
+        createdAt: s.created_at,
+        targetUrl: s.target_url,
+      })),
+  ];
+}
+
+/**
+ * How CI stands on one commit. With local CI on, only commit statuses count (as on a PR). No check at all is `none`:
+ * nothing ran on it, which a nightly CI leaves after every merge. Nothing running but a required check that never
+ * reported is `incomplete` (a PR-only job, say), with those checks in `missing`: not running, and CI can run again.
+ */
+export function mainCiOf(
+  checks: GhCheck[],
+  required: string[] | undefined,
+  statusesOnly: boolean,
+): {
+  state: 'passing' | 'failing' | 'pending' | 'none' | 'incomplete';
+  checks: { name: string; status: string }[];
+  missing?: string[];
+} {
+  const seen = latestChecks(statusesOnly ? checks.filter(isStatus) : checks);
+  const counted = required?.length ? seen.filter((k) => required.includes(k.name || k.context || '')) : seen;
+  const list = counted.map((k) => ({
+    name: k.name || k.context || 'check',
+    status: (k.conclusion || k.state || 'PENDING').toUpperCase(),
+  }));
+  if (!list.length) return { state: 'none', checks: [] };
+  const state = ciState(checks, required, statusesOnly);
+  const missing = (required ?? []).filter((r) => !list.some((k) => k.name === r));
+  const going = list.some((k) => !k.status || ['PENDING', 'QUEUED', 'IN_PROGRESS', 'EXPECTED'].includes(k.status));
+  if (state === 'pending' && missing.length && !going) return { state: 'incomplete', checks: list, missing };
+  return { state, checks: list };
+}

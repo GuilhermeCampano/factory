@@ -9,6 +9,14 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import {
   boardFromState,
+  canRunCi,
+  ciSays,
+  confirmLines,
+  deployConfirm,
+  deployKeys,
+  deployLines,
+  deployRows,
+  ownerCommands,
   boxed,
   commandsFor,
   helpLines,
@@ -654,4 +662,184 @@ test('Settings: a saved value the choices lack steps from where it is, never to 
     view: { ...view, crew: [{ name: 'builder', model: 'claude-sonnet-5-5', effort: 'low', limit: 1 }] },
   };
   assert.equal(stepSetting({ ...pinned, draft: {}, row: 0, col: 0 }, 1).draft['crew.builder.model'], 'claude-opus-5-6');
+});
+
+// ---------- Deploy (d): CI on main, what ships where, the owner's commands ----------
+// eslint-disable-next-line no-control-regex -- the colour codes paint() writes
+const strip = (l) => l.replace(/\x1b\[[0-9;]*m/g, '');
+const HEAD = 'a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0';
+const env = (over = {}) => ({
+  name: 'production',
+  sha: '0de4239aaaa',
+  at: Date.parse('2026-12-24T10:00:00Z'),
+  next: HEAD.slice(0, 7),
+  source: HEAD,
+  pending: [
+    { sha: 'b1', pr: 11, code: 'PAY-01', title: 'Card charge', subject: 'Card charge' },
+    { sha: 'b2', pr: 10, code: '', title: '', subject: 'Add the payouts table' },
+  ],
+  migrations: ['api/migrations/003_payouts.sql'],
+  running: null,
+  failed: null,
+  kept: '',
+  rollback: { live: 'd9', from: '0de4239aaaa', to: '7179a92bbbb' },
+  lineStop: null,
+  ...over,
+});
+const dview = {
+  base: 'main',
+  targets: [
+    { id: 'api', name: 'API', envs: [env()], busy: false, afterNote: '' },
+    {
+      id: 'web',
+      name: 'Web',
+      envs: [env({ sha: HEAD, pending: [], migrations: [], rollback: null })],
+      busy: false,
+      afterNote: '',
+    },
+  ],
+};
+const ci = (over = {}) => ({
+  base: 'main',
+  sha: HEAD,
+  state: 'none',
+  checks: [],
+  running: false,
+  via: 'workflow',
+  ...over,
+});
+const terraform = [
+  { name: 'plan', run: 'scripts/tf.sh plan', about: 'Terraform plan (asks your MFA code)' },
+  {
+    name: 'apply',
+    run: 'scripts/tf.sh apply',
+    about: 'apply the saved plan',
+    confirm: 'Apply the saved plan to production?',
+  },
+];
+const dst = (over = {}) => ({ view: dview, ci: ci(), commands: terraform, row: 0, ...over });
+
+test('CI on main says once whether the commit a deploy ships passed, and what c does', () => {
+  assert.match(ciSays(ci()).text, /^○ No CI on main a1b2c3d yet · c runs it$/);
+  assert.match(ciSays(ci({ state: 'passing' })).text, /^✓ CI passed on main a1b2c3d$/);
+  assert.match(
+    ciSays(
+      ci({
+        state: 'failing',
+        checks: [
+          { name: 'check', status: 'SUCCESS' },
+          { name: 'e2e', status: 'FAILURE' },
+        ],
+      }),
+    ).text,
+    /^✗ CI failed on main a1b2c3d: e2e · c runs it$/,
+  );
+  assert.match(ciSays(ci({ running: true })).text, /CI running on main a1b2c3d$/);
+  assert.match(ciSays(ci({ via: null })).text, /nothing runs CI here: set localCi or handoff\.ci/);
+  assert.match(
+    ciSays(ci({ state: 'incomplete', missing: ['e2e'] })).text,
+    /^◐ CI on main a1b2c3d: e2e never reported · c runs it$/,
+  );
+  assert.equal(canRunCi(ci({ state: 'incomplete' })), true);
+  assert.equal(canRunCi(ci({ state: 'pending' })), false);
+  assert.equal(canRunCi(ci({ state: 'passing' })), false);
+  assert.equal(canRunCi(null), false);
+});
+
+test('the Deploy screen: CI first, each environment, the chosen one opened with what ships, then the commands', () => {
+  const lines = deployLines(dst(), 100, false).map((l) => l.trimEnd());
+  assert.equal(lines[0], 'Deploy · main');
+  assert.match(lines[1], /No CI on main/);
+  const at = lines.findIndex((l) => l.startsWith('▸  production'));
+  assert.ok(at > 0, lines.join('\n'));
+  assert.match(lines[at], /0de4239 since 24 Dec \d\d:\d\d · 2 to ship/);
+  assert.equal(lines[at + 1], '     PAY-01  Card charge');
+  assert.equal(lines[at + 2], '     PR 10  Add the payouts table');
+  assert.match(lines[at + 3], /Changes the database: api\/migrations\/003_payouts\.sql/);
+  assert.ok(
+    lines.some((l) => /^ {3}production +a1b2c3d since .* · up to date$/.test(l)),
+    'Web is up to date, closed',
+  );
+  assert.ok(lines.includes('Commands'));
+  assert.ok(lines.some((l) => /^ {3}plan +Terraform plan \(asks your MFA code\)$/.test(l)));
+  assert.deepEqual(
+    deployRows(dst()).map((r) => r.kind),
+    ['env', 'env', 'cmd', 'cmd'],
+  );
+  for (const w of [40, 80]) for (const l of deployLines(dst(), w, true)) assert.ok(strip(l).length <= w);
+});
+
+test('Deploy keys follow the row: deploy and roll back on an environment, run on a command, c until CI passes', () => {
+  const words = (st) => deployKeys(st).map((k) => `${k.key} ${k.word}`);
+  assert.deepEqual(words(dst()), ['↑↓ row', '⏎ deploy a1b2c3d', 'r roll back to 7179a92', 'c run CI', 'esc back']);
+  assert.deepEqual(words(dst({ row: 1, ci: ci({ state: 'passing' }) })), ['↑↓ row', 'esc back']);
+  assert.deepEqual(words(dst({ row: 3 })), ['↑↓ row', '⏎ run', 'c run CI', 'esc back']);
+  assert.ok(!words(dst({ ci: ci({ running: true }) })).includes('c run CI'), 'not while it runs');
+});
+
+test('the deploy box says what ships, the database change and CI that has not passed, before the y', () => {
+  const c = deployConfirm(dst());
+  assert.equal(c.title, 'Deploy a1b2c3d to production?');
+  assert.deepEqual(c.act, { kind: 'deploy', target: 'api', env: 'production', sha: HEAD });
+  const text = c.lines.join('\n');
+  assert.match(text, /API, from 0de4239\./);
+  assert.match(text, /What ships \(2\)\n {2}PAY-01 {2}Card charge\n {2}PR 10 {2}Add the payouts table/);
+  assert.match(text, /Changes the database/);
+  assert.match(text, /CI has not passed on a1b2c3d\./);
+  assert.doesNotMatch(deployConfirm(dst({ ci: ci({ state: 'passing' }) })).lines.join('\n'), /CI/);
+  assert.match(deployConfirm(dst({ ci: ci({ state: 'failing' }) })).lines.join('\n'), /CI failed on a1b2c3d\./);
+  // CI read for another commit, or not read: unknown, and said so.
+  assert.match(deployConfirm(dst({ ci: null })).lines.join('\n'), /CI on a1b2c3d is unknown\./);
+  assert.match(
+    deployConfirm(dst({ ci: ci({ state: 'passing', sha: 'ffff' }) })).lines.join('\n'),
+    /CI on a1b2c3d is unknown\./,
+  );
+  assert.equal(deployConfirm(dst({ row: 1 })), 'Web production is up to date.');
+  const busy = { ...dview, targets: [{ ...dview.targets[0], busy: true }] };
+  assert.equal(deployConfirm(dst({ view: busy })), 'API is deploying now.');
+  const box = confirmLines(c, 60);
+  assert.ok(!box.some((l) => /y yes/.test(l)), 'the keys are in the footer only');
+});
+
+test('r asks to roll back to the release before; a command asks its own question', () => {
+  const r = deployConfirm(dst(), true);
+  assert.equal(r.title, 'Roll back API production?');
+  assert.deepEqual(r.act, { kind: 'rollback', target: 'api', env: 'production', live: 'd9' });
+  assert.equal(deployConfirm(dst({ row: 1 }), true), 'Web production has nothing Factory can roll back to.');
+  const apply = deployConfirm(dst({ row: 3 }));
+  assert.deepEqual(apply.lines, ['scripts/tf.sh apply', '', 'Apply the saved plan to production?']);
+  assert.deepEqual(apply.act, { kind: 'cmd', i: 1 });
+});
+
+test('factory.json commands are in the : list by name, so :plan finds the Terraform plan', () => {
+  assert.deepEqual(
+    ownerCommands({ commands: [...terraform, { name: 1 }, null] }).map((c) => c.name),
+    ['plan', 'apply'],
+  );
+  assert.deepEqual(ownerCommands({}), []);
+  const list = commandsFor(null, { live: true, opened: false, commands: terraform });
+  assert.equal(matchCommands(list, 'plan')[0].id, 'cmd:plan');
+  assert.equal(matchCommands(list, 'apply')[0].id, 'cmd:apply');
+  assert.equal(matchCommands(list, 'ci')[0].name, 'Run CI on main');
+  assert.equal(matchCommands(list, 'deploy')[0].key, 'd');
+});
+
+test('screen() shows the Deploy screen in place of the board, and its box over it', () => {
+  const s = {
+    board: null,
+    source: { live: true },
+    width: 90,
+    height: 30,
+    color: false,
+    port: 4400,
+    selected: null,
+    deploy: dst({ row: 3, confirm: deployConfirm(dst({ row: 3 })) }),
+  };
+  const out = screen(s).map((l) => l.trimEnd());
+  assert.ok(out.length <= 30);
+  assert.equal(out[0], 'Deploy · main');
+  assert.ok(out.some((l) => l.includes('Apply the saved plan to production?')));
+  assert.match(out.at(-1), /y yes/);
+  const plain = screen({ ...s, deploy: dst() });
+  assert.match(plain.at(-1), /⏎ deploy a1b2c3d/);
 });

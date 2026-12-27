@@ -26,6 +26,14 @@ export interface LineStop {
 
 // ---------- types ----------
 /** factory.json, with the defaults filled in. */
+/** A command of the owner's, such as a Terraform plan: it may ask for a code, so it runs in their terminal. */
+export interface OwnerCommand {
+  name: string;
+  run: string;
+  about?: string;
+  /** The yes/no question asked before it runs; unset runs it at once. */
+  confirm?: string;
+}
 export interface Config {
   repo: string;
   base: string;
@@ -43,6 +51,8 @@ export interface Config {
   watch?: unknown;
   /** What runs on the branch before the PR is handed over (src/workflows.ts). */
   handoff?: { workflows?: HandoffWorkflow[]; ci?: string };
+  /** Commands the owner runs from the terminal board's : list, in that terminal (src/tui.ts); never by an agent. */
+  commands?: OwnerCommand[];
   /** Local CI (src/localci.ts): the factory runs this command for each handed-over PR's head instead of waiting on Actions. */
   localCi?: LocalCi;
   /** Gate A (src/gate.ts, ADR 0009): checks the factory runs itself between Build and Review. Unset: Build goes straight to Review. */

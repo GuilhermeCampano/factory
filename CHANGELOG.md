@@ -18,6 +18,8 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 - The watcher is easy to see in the terminal: the header says which release it reads now, with a spinner, or when it reads next, and a release it flags is in Needs you with the deploys and stops (the watch line no longer counts it again).
 - Settings in the terminal: `,` in `factory board --watch` changes each agent's model, effort and cards at once, cards in flight and the budgets, shows what a crew change costs per story, and saves to `factory.local.json`; `e` opens `factory.json` in your editor and checks it.
 - Pin a model version: an agent's `model` can be a model ID such as `claude-opus-5-6` as well as `opus`, `sonnet` or `haiku` (the newest one Claude Code knows). Both Settings pages offer Opus 5.6, Opus 5.5, Sonnet 5.6 and the newest of each. A pinned version is priced by its family.
+- Deploy in the terminal: `d` in `factory board --watch` shows whether CI passed on the base branch's head, each target's environments and what ships, and deploys (`⏎`, then `y`) or rolls back (`r`). `c` or `:ci` runs CI on the base branch with local CI, or the `handoff.ci` workflow (`GET`/`POST /api/ci-main`).
+- Your own commands in the terminal: factory.json `commands` (name, run, about, confirm) puts commands such as a Terraform plan and apply in `:` and on the Deploy screen. They run in that terminal, so an MFA prompt works; one with `confirm` asks first. No agent runs them.
 - `node scripts/tui-shots.mjs` draws the terminal screenshots in `docs/screenshots` from the sample board.
 
 ## [1.2.0] - 2026-12-23
