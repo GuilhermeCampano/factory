@@ -59,6 +59,7 @@ targets and a release watcher.
   "owners": ["your-user"],
   "port": 4400,
   "inboxLabel": "factory",
+  "bugsAhead": "P1",
   "setup": [
     {
       "run": "npm --prefix web ci"
@@ -326,6 +327,7 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `devServer.services[].ready` | string | `factory.json` | a URL that answers once the service is up; the factory waits for every one before the Verifier starts (required) |
 | `devServer.timeoutSec` | number | `factory.json` | seconds to wait for every ready URL before the card stops (default 120) |
 | `inboxLabel` | string | `factory.json` | only issues with this label reach the Inbox; empty for every open issue |
+| `bugsAhead` | "" \| "P0" \| "P1" \| "P2" \| "P3" | `factory.json` | bugs at this priority or higher go ahead of stories in the Inbox, other bugs after them; empty for P0 to P3 whatever the type |
 | `permissionMode` | "auto" \| "acceptEdits" \| "bypassPermissions" \| "dontAsk" \| "default" | `factory.json` | what agents may do without asking |
 | `maxFixRounds` | integer | `factory.json` | how often review and verify can send a card back before it stops for you |
 | `dailyBudgetUsd` | number or null | `factory.local.json` | Auto stops taking cards, and running agents stop, past this many dollars a day (UTC); null for no cap |

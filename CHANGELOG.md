@@ -5,6 +5,14 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 
 ## [Unreleased]
 
+### Added
+
+- `bugsAhead` in `factory.json` (`"P1"`): bugs at that priority or higher go ahead of stories in the Inbox and the other bugs after them, so Auto works through stories unless a bug is urgent. Unset, the Inbox is P0 to P3 whatever the type, as before. The owner's drag still wins.
+
+### Changed
+
+- The Planner's triage rates priority on one written scale for bugs and features (what the issue does to the people who use the product), and follows the project's own priorities page where it has one.
+
 ## [1.4.0] - 2026-12-27
 
 Installing and updating the factory are one command each.

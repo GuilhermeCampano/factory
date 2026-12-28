@@ -5,6 +5,7 @@
   "owners": ["your-user"],
   "port": 4400,
   "inboxLabel": "factory",
+  "bugsAhead": "P1",
   "setup": [
     {
       "run": "npm --prefix web ci"

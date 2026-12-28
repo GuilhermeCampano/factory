@@ -64,6 +64,9 @@ export interface Config {
   /** A card's branch: placeholders {type} {code} {slug} {n} {change} (src/naming.ts). Default `feature/{change}`. */
   branch?: string;
   inboxLabel: string;
+  /** Bugs at this priority or higher (`P1`) go ahead of stories in the Inbox, other bugs after them (src/rating.ts
+   * `pickGroup`). Empty or unset: the Inbox is P0 to P3 whatever the type. */
+  bugsAhead?: '' | 'P0' | 'P1' | 'P2' | 'P3';
   permissionMode: PermissionMode;
   maxFixRounds: number;
   dailyBudgetUsd: number | null;

@@ -51,7 +51,7 @@ This opens your own Claude Code session with the factory's skills loaded, on `/f
 ## The board
 
 - **Stations, not GitHub columns.** The columns are Inbox → Plan → Build → Review → Verify → Merge → Done. Card state lives in `.factory/`, not in a GitHub Project.
-- **Inbox:** every open issue (or only those with `inboxLabel`). It's sorted by a `P0`–`P3` label (`P1` or `priority:P1`); drag cards, or press Alt+↑/↓, to set your own order.
+- **Inbox:** every open issue (or only those with `inboxLabel`). It's sorted by a `P0`–`P3` label (`P1` or `priority:P1`); with `bugsAhead` (`"P1"`) a bug at that priority or higher goes first, then the stories, then the other bugs, so stories go ahead unless a bug is urgent; drag cards, or press Alt+↑/↓, to set your own order.
 - **The crew:** each agent works on one card at a time by default; Settings → Crew → *At once* lets one take up to four (`crew.<agent>.limit`), each card in its own worktree. A card that needs a busy agent waits its turn ("Waiting for the Builder").
 - **Cards in flight:** `maxInFlight` caps how many cards are between plan and merge, waiting ones included, before Auto takes another from the Inbox (Saolora starts at 1). Cards already in flight always carry on, and starting a card yourself ignores the cap. While it is full, the Inbox says "Auto waits: 1 of 1 card in flight." Unset, there is no cap. Auto takes the next card as soon as the Planner hands one on, not at the next minute's tick.
 - **Auto** takes the top Inbox card whenever the Planner is free, until `dailyBudgetUsd` is spent.

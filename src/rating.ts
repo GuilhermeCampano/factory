@@ -29,6 +29,18 @@ export function triageOf(labels: string[]) {
     type: t ? (t[1] ?? '').toLowerCase() : '',
   };
 }
+/**
+ * Where a card sits in the Inbox after the owner's own order: 0 ahead of the rest, 1 in the middle, 2 after. With
+ * `bugsAhead` empty every card is 1, so the Inbox is P0 to P3 then issue number, as before. With `bugsAhead` set to a
+ * priority (`P1`), a bug at that priority or higher goes ahead of everything, the other cards (stories, chores, docs)
+ * follow, and the remaining bugs come last: stories first unless a bug is urgent. A bug is `type:bug` or plain `bug`.
+ */
+export function pickGroup(labels: string[], priority: string, bugsAhead: string): number {
+  if (!bugsAhead) return 1;
+  const bug = triageOf(labels).type === 'bug' || labels.some((l) => l.toLowerCase() === 'bug');
+  if (!bug) return 1;
+  return priority && priority <= bugsAhead ? 0 : 2;
+}
 export const untriaged = (i: Item) => Object.values(triageOf(i.labels)).some((v) => !v);
 
 /** The labels a row adds: only what the issue does not have yet, and only valid values. */

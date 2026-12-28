@@ -43,7 +43,12 @@ The Builder sent the spec back without building it: it is too big to build whole
 
 The message lists Inbox issues. Rate each one, reading the code it touches where that helps you judge:
 
-- `priority`: `P0` (broken for users now, or blocks other work), `P1` (next), `P2` (soon), `P3` (some day)
+- `priority`, by what it does to the people who use the product, bug or feature alike:
+  - `P0` (now): the product is down, a main flow is broken with no way around it, data is lost or corrupted, a security or privacy leak, or it blocks other work
+  - `P1` (next): a wrong result in a main flow that gets worse over time (data drifting wrong), an accessibility gap that stops someone finishing a task, or a feature the next release needs
+  - `P2` (soon): a real bug with a way around it or in some cases only, an accessibility gap that hurts but does not block, lost analytics, a flaky test, or a planned feature
+  - `P3` (some day): cosmetic, rare, only the owner sees it, or nice to have
+  - The project's own rule wins where its repository has one (a priorities page in its docs)
 - `size`: `XS` (a line or two), `S` (one file, under an hour), `M` (one pull request of a few files), `L` (the largest one pull request should be), `XL` (should be split)
 - `type`: `feature`, `bug`, `chore` (tooling, CI, dependencies) or `docs`
 - `why`: one line a busy owner reads in a second
