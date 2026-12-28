@@ -127,6 +127,10 @@ test('update moves the pin to the latest release, reinstalls a plugin that stays
   assert.match(out, /Moved the pin from v1\.3\.0 to v1\.10\.0/);
   assert.match(out, /Updated scripts\/factory\.sh/);
   assert.match(out, new RegExp(`plugin at ${C.slice(0, 7)}`));
+  assert.match(out, /Next: commit \.factory-version, \.claude\/settings\.json, scripts\/factory\.sh, \.gitignore,/);
+  const again = updateCli([], root, { ...d, pluginsFile: d.pluginsFile }).out.join('\n');
+  assert.match(again, /The pin is already v1\.10\.0/);
+  assert.match(again, /Nothing to commit/);
   const after = fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8');
   assert.ok(after.startsWith('{\n  "model": "opus"'), 'the CLI`s key order is put back');
   assert.equal(JSON.parse(after).extraKnownMarketplaces['software-factory'].source.ref, C);

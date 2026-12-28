@@ -236,16 +236,22 @@ export function updateCli(argv: string[], root: string, deps: Deps): Out {
   }
   const release = ref ? { tag: nameOf(releases, ref), sha: ref } : pickRelease(releases, want);
   if (!release) return { out: [], err: [`factory update: no release ${want ?? ''} in ${REPO_URL}.`], code: 2 };
+  const tracked = [PIN_FILE, SETTINGS_FILE, WRAPPER, '.gitignore'];
+  const read = (f: string) => (fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : '');
+  const before = tracked.map(read);
   const lines = [
     pin === release.sha
       ? `The pin is already ${release.tag}; checking what follows it.`
       : `Moved the pin from ${nameOf(releases, pin)} to ${release.tag} (${release.sha.slice(0, 7)}).`,
   ];
   lines.push(...pinTo(root, release, deps, !argv.includes('--no-plugin')));
+  const changed = tracked.filter((f, i) => read(f) !== before[i]);
   const checked = validate([], root);
   lines.push(...checked.out);
   lines.push(
-    `Next: commit ${PIN_FILE} and ${SETTINGS_FILE} (and anything above that changed), then /reload-plugins in Claude Code and restart the board.`,
+    changed.length
+      ? `Next: commit ${changed.join(', ')}, then /reload-plugins in Claude Code and restart the board.`
+      : 'Nothing to commit. If the board or Claude Code was already open, /reload-plugins and restart the board.',
   );
   return { out: lines, err: checked.err, code: checked.code };
 }
