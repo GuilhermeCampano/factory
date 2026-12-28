@@ -18,7 +18,7 @@ import { epics, features, isEpic, isFeature, isOwner, issues, refreshIssues } fr
 import { allMerged } from './journey.js';
 import { triage, triaging } from './triage.js';
 import { changeStop, pendingChange } from './change.js';
-import { untriaged } from './rating.js';
+import { pickGroup, untriaged } from './rating.js';
 import { closeDoneEpics, closeSplitParents, issueClosed, prClosed } from './sync.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
@@ -28,6 +28,7 @@ export function inboxCards() {
     const k = state.order.indexOf(i.number);
     return k < 0 ? 1e6 : k;
   };
+  const group = (i: Item) => pickGroup(i.labels, i.priority, cfg.bugsAhead ?? '');
   return issues
     .filter(
       (i) =>
@@ -37,7 +38,13 @@ export function inboxCards() {
         i.trusted &&
         (!cfg.inboxLabel || i.labels.includes(cfg.inboxLabel)),
     )
-    .sort((a, b) => rank(a) - rank(b) || (a.priority || 'P9').localeCompare(b.priority || 'P9') || a.number - b.number);
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        group(a) - group(b) ||
+        (a.priority || 'P9').localeCompare(b.priority || 'P9') ||
+        a.number - b.number,
+    );
 }
 
 /** The newest owner reply since the stop, and the other people's replies not logged yet (marked as seen on `w`). */

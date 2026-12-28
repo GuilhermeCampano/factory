@@ -99,6 +99,10 @@
       "type": "string",
       "description": "only issues with this label reach the Inbox; empty for every open issue"
     },
+    "bugsAhead": {
+      "enum": ["", "P0", "P1", "P2", "P3"],
+      "description": "bugs at this priority or higher go ahead of stories in the Inbox, other bugs after them; empty for P0 to P3 whatever the type"
+    },
     "permissionMode": {
       "enum": ["auto", "acceptEdits", "bypassPermissions", "dontAsk", "default"],
       "description": "what agents may do without asking"
