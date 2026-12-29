@@ -88,6 +88,8 @@ export interface GateCheck {
   excerpt?: string[];
   /** For a failing check: how many lines it printed in all. */
   lines?: number;
+  /** For a failing check: what on the machine made it fail (a full disk, Docker down), when its output says so. */
+  machine?: string;
 }
 
 /** What Gate A found on one head, kept on the card for the board (the gate chip) and the next run. */
@@ -248,4 +250,25 @@ export function verifierNote(gate: Gate | null, run: GateRun | undefined, head: 
   if (!gate || !run || !passedOn(run, head)) return '';
   const ran = run.checks.map((k) => `\`${k.run}\`${k.result === 'flaky' ? ' (flaky: passed when run again)' : ''}`);
   return `\n\nGate A already passed on ${head.slice(0, 7)}, run by the factory: ${ran.join(', ')}. Don't run those again. Record them as one \`ci\` line in \`ran\` and spend your turns on the proof only you can give: each case in the browser and on the wire.`;
+}
+
+// A check that failed because of the machine, not the code: the Builder can't fix a full disk or a stopped Docker, so
+// these stop for the owner instead of costing a fix round. Only read on a failed run, and only these exact phrases.
+const MACHINE: [RegExp, string][] = [
+  [/\bENOSPC\b|no space left on device|disk quota exceeded/i, 'the disk is full'],
+  [
+    /Cannot connect to the Docker daemon|Is the docker daemon running|Docker is not running|docker: command not found/i,
+    'Docker is not running',
+  ],
+  [/\bENOMEM\b|Cannot allocate memory/i, 'the machine ran out of memory'],
+  [/\bEMFILE\b|too many open files/i, 'the machine ran out of file handles'],
+  [/Could not resolve host|getaddrinfo EAI_AGAIN|Temporary failure in name resolution/i, 'the network is down'],
+  [/^local CI could not start:/m, 'local CI could not start'],
+];
+
+/** What on the machine made a failed check fail (a full disk, Docker down), or null when it reads like the code. */
+export function machineTrouble(output: string): string | null {
+  const text = plain(output);
+  for (const [re, why] of MACHINE) if (re.test(text)) return why;
+  return null;
 }

@@ -252,3 +252,33 @@ test('a high-impact card gets the whole review again after a review fix', async 
   assert.equal(reviews.length, 2);
   assert.doesNotMatch(reviews[1].prompt, /Review only the commits since/);
 });
+
+// Seen on saolora (#1003): a full disk went to the Builder as a code failure and cost a fix round for nothing.
+test('a check that fails on a full disk stops for the owner, and "rerun" carries on with no fix round', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-disk-'));
+  const f = await factory(
+    { planner: [plan], builder: [built], reviewer: [clean], verifier: [pass] },
+    {
+      config: {
+        gate: {
+          checks: [
+            {
+              run: 'test -f "$GATE_MARK/freed" || { echo "Error: ENOSPC: no space left on device, write"; exit 1; }',
+              name: 'Unit',
+            },
+          ],
+          retries: 0,
+        },
+      },
+      env: { GATE_MARK: dir },
+    },
+  );
+  t.after(f.close);
+  await f.run();
+  const c = await f.stopped('Gate A could not run: the disk is full');
+  assert.match(c.waiting.questions[0].text, /not because of the code/);
+  fs.writeFileSync(path.join(dir, 'freed'), '');
+  await f.answer('rerun');
+  await f.until('merge');
+  assert.equal(f.sessions().filter((s) => s.agent === 'builder').length, 1, 'the Builder was never sent the disk');
+});

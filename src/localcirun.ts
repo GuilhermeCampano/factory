@@ -7,8 +7,9 @@ import path from 'node:path';
 import { record } from './activity.js';
 import { DATA, cfg, sh } from './config.js';
 import { gh } from './github.js';
-import { expand, unreported } from './localci.js';
-import { failingLines } from './gate.js';
+import { matches } from './checks.js';
+import { expand, provenByGate, unreported } from './localci.js';
+import { failingLines, gateOf, machineTrouble } from './gate.js';
 import { inMainCheckout } from './pipeline.js';
 import { emit, save, state } from './state.js';
 import { errText } from './types.js';
@@ -22,6 +23,12 @@ export interface LocalCiRun {
   end?: number;
   /** Whether this head was run a second time after a failure (`retryLocalCi`). */
   retried?: boolean;
+  /** The required checks this run was limited to (FACTORY_CI_ONLY): those that failed on the run before. */
+  only?: string[];
+  /** The Gate A commands the command was told passed on the same code (FACTORY_GATE_PASSED). */
+  gatePassed?: string[];
+  /** The logs of the earlier runs of this head, kept when a rerun starts (under .factory/log/). */
+  earlier?: string[];
 }
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -59,16 +66,68 @@ export const localCiBusy = (sha: string | undefined) => {
  * Runs a finished, failed head once more, so a flaky test does not cost the card a fix round: the newer statuses
  * replace the red ones. False when the head never ran, still runs, passed, or was retried already.
  */
-export function retryLocalCi(o: { card: number; pr: number; sha: string; branch: string }): boolean {
+export function retryLocalCi(
+  o: { card: number; pr: number; sha: string; branch: string },
+  only: string[] = [],
+  force = false,
+): boolean {
   const run = state.localCi?.[o.sha];
-  if (!run || run.retried || !run.end || run.code === 0) return false;
+  if (!run || (run.retried && !force) || !run.end || run.code === 0) return false;
   run.retried = true;
   run.code = null;
   delete run.end;
+  // Only the checks that failed run again: the passing ones keep their statuses on this head (FACTORY_CI_ONLY).
+  if (only.length) run.only = only;
+  else delete run.only;
   save();
-  tell(o.card, `local CI failed on ${o.sha.slice(0, 7)}: running it once more before a fix round`);
+  const which = only.length ? ` (only ${only.join(', ')})` : '';
+  tell(
+    o.card,
+    force
+      ? `local CI running again on ${o.sha.slice(0, 7)}${which}, as you asked`
+      : `local CI failed on ${o.sha.slice(0, 7)}: running it once more${which} before a fix round`,
+  );
   chain = chain.catch(() => {}).then(() => runOne(o));
   return true;
+}
+
+/** The log of an earlier run, kept when the head runs again: ci-<sha>.1.log, .2, … (the newest is ci-<sha>.log). */
+function keepEarlier(log: string): string | null {
+  try {
+    if (!fs.statSync(log).size) return null;
+  } catch {
+    return null;
+  }
+  for (let k = 1; ; k++) {
+    const to = log.replace(/\.log$/, `.${String(k)}.log`);
+    if (fs.existsSync(to)) continue;
+    fs.renameSync(log, to);
+    return to;
+  }
+}
+
+/** The Gate A commands proven on this head (src/localci.ts provenByGate), read with git in the run's checkout. */
+async function gatePassedOn(o: { card: number; sha: string }, dir: string): Promise<string[]> {
+  const gate = gateOf(cfg.gate);
+  const g = o.card ? state.cards[o.card]?.gate : undefined;
+  if (!gate || !g || g.state !== 'pass' || !g.sha) return [];
+  const ok = (args: string[]) =>
+    sh('git', args, dir).then(
+      (out) => ({ ok: true, out }),
+      () => ({ ok: false, out: '' }),
+    );
+  const ancestor = (await ok(['merge-base', '--is-ancestor', g.sha, o.sha])).ok;
+  if (!ancestor) return [];
+  const merges = await ok(['rev-list', '--merges', `${g.sha}..${o.sha}`]);
+  const diff = await ok(['diff', '--name-only', g.sha, o.sha]);
+  return provenByGate({
+    gate: g,
+    checks: gate.checks,
+    ancestor,
+    merged: !merges.ok || !!merges.out.trim(),
+    changed: diff.ok ? diff.out.split('\n').filter(Boolean) : null,
+    matches,
+  });
 }
 
 async function runOne(o: { card: number; pr: number; sha: string; branch: string }) {
@@ -77,6 +136,9 @@ async function runOne(o: { card: number; pr: number; sha: string; branch: string
   if (!local || !run) return;
   const dir = path.join(DATA, 'ci', o.sha);
   const log = logFileFor(o.sha);
+  // A failed run's log is kept when the head runs again, so what failed the first time can still be read.
+  const kept = keepEarlier(log);
+  if (kept) run.earlier = [...(run.earlier ?? []), path.relative(DATA, kept)];
   fs.writeFileSync(log, '');
   tell(o.card, `local CI running on ${o.sha.slice(0, 7)}`);
   try {
@@ -85,7 +147,23 @@ async function runOne(o: { card: number; pr: number; sha: string; branch: string
       if (fs.existsSync(dir)) await sh('git', ['worktree', 'remove', '--force', dir]).catch(() => '');
       await sh('git', ['worktree', 'add', '--detach', dir, o.sha]);
     });
-    run.code = await exec(expand(local.run, o), dir, log, (local.timeoutMin ?? 60) * 60_000, o);
+    const passed = await gatePassedOn(o, dir).catch(() => []);
+    if (passed.length) {
+      run.gatePassed = passed;
+      fs.appendFileSync(
+        log,
+        `# Gate A passed these on the same code (FACTORY_GATE_PASSED):\n${passed.map((p) => `#   ${p}`).join('\n')}\n`,
+      );
+    } else delete run.gatePassed;
+    if (run.only?.length)
+      fs.appendFileSync(log, `# Rerun of the failed checks only (FACTORY_CI_ONLY): ${run.only.join(' ')}\n`);
+    save();
+    run.code = await exec(expand(local.run, o), dir, log, (local.timeoutMin ?? 60) * 60_000, {
+      ...o,
+      gatePassed: passed,
+      gateSha: passed.length ? (state.cards[o.card]?.gate?.sha ?? '') : '',
+      only: run.only ?? [],
+    });
   } catch (e) {
     fs.appendFileSync(log, `\nlocal CI could not start: ${errText(e)}\n`);
     run.code = null;
@@ -104,7 +182,13 @@ async function runOne(o: { card: number; pr: number; sha: string; branch: string
   save();
 }
 
-function exec(cmd: string, cwd: string, log: string, timeout: number, o: { sha: string; branch: string; pr: number }) {
+function exec(
+  cmd: string,
+  cwd: string,
+  log: string,
+  timeout: number,
+  o: { sha: string; branch: string; pr: number; gatePassed: string[]; gateSha: string; only: string[] },
+) {
   return new Promise<number | null>((ok) => {
     fs.appendFileSync(log, `$ ${cmd}\n`);
     const child = spawn('sh', ['-c', cmd], {
@@ -117,6 +201,11 @@ function exec(cmd: string, cwd: string, log: string, timeout: number, o: { sha: 
         FACTORY_BRANCH: o.branch,
         FACTORY_PR: String(o.pr),
         FACTORY_REPO: cfg.repo,
+        // The Gate A commands that passed on exactly this code, one per line: the command may skip them.
+        FACTORY_GATE_PASSED: o.gatePassed.join('\n'),
+        FACTORY_GATE_SHA: o.gateSha,
+        // On a rerun, the required checks that failed before, space-separated: the command may run only those.
+        FACTORY_CI_ONLY: o.only.join(' '),
       },
     });
     const timer = setTimeout(() => {
@@ -189,4 +278,13 @@ export function localCiFailing(sha: string, max = 150): string | null {
   if (!lines.length) return null;
   const all = text.split('\n').length;
   return `Gate B (local CI) failed on ${sha.slice(0, 7)}. ${lines.length < all ? `The ${String(lines.length)} failing lines of its ${String(all)}` : 'Its output'}:\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n\nThe whole log is \`${logFileFor(sha)}\`: read it only if the lines above are not enough.`;
+}
+
+/** What on the machine made local CI fail on this head (a full disk, Docker down), from its log; null for the code. */
+export function localCiMachine(sha: string): string | null {
+  try {
+    return machineTrouble(fs.readFileSync(logFileFor(sha), 'utf8'));
+  } catch {
+    return null;
+  }
 }

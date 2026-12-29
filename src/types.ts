@@ -299,6 +299,9 @@ export interface Card {
   ciSent?: string;
   /** The head whose CI was already run once more (Actions re-run), so a refused or flaky run retries only once (#234). */
   ciRetried?: string;
+  /** The head whose local CI failed because of the machine (a full disk, Docker down): stopped for the owner, whose
+   * answer runs the failed checks again (src/cired.ts answerGateB). */
+  ciMachine?: string;
   /** The hand-off workflows run for this card, the last run of each. */
   handoffRuns?: WorkflowResult[];
   /** The dev stack failed to start: a "retry" answer starts it again instead of going to the Builder. */
