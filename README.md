@@ -4,7 +4,7 @@
 
 **Install:** in Claude Code, `/plugin install factory --marketplace GuilhermeCampano/factory`, then `/factory:setup` ([install and update](#install-and-update)).
 
-You write the idea, the UX and the architecture, and click merge and deploy. The crew plans, builds, reviews and verifies each GitHub issue as a pull request, so you read proof instead of re-testing the change yourself. It runs on Claude Code and drives [Saolora](https://github.com/GuilhermeCampano/saolora).
+Each GitHub issue comes back as a pull request with its evidence, so you read proof instead of re-testing the change yourself. It drives [Saolora](https://github.com/GuilhermeCampano/saolora), and fits most stacks ([does it fit mine?](#does-it-fit-my-stack)).
 
 ## Where your time goes
 
@@ -23,34 +23,26 @@ Most of your time goes in before any code: the epic, the UX and the high-level a
 | **A split** | The story is too big, and the Planner proposes cutting it into several issues. |
 | **Stuck** | Fixes still fail after `maxFixRounds` (review, verify) or `gate.maxRounds` (Gate A), the spec came back more than twice, a feature's journey fails across its stories, or the dev stack, CI or a hand-off workflow won't run. |
 | **A budget cap** | Only if you set one: a card or the day reached it. |
-| **Merge and deploy** | Always. The factory never merges or deploys by itself. |
+| **Merge and deploy** | Always. The factory never merges or deploys by itself ([ADR 0004](docs/decisions/0004-never-merges.md)). |
 
-Everything else the crew settles and logs: names, helpers, file layout, a failing test, a reviewer's blocker, a red CI. Each stop comes with lettered options, what each one leads to, and a recommended answer, so most answers are one letter (`factory answer 12 "1a 2b"`, the board, or a reply on the issue).
+Everything else the crew settles and logs: names, helpers, file layout, a failing test, a reviewer's blocker, a red CI. A stop is a `Factory · needs you` comment on the issue and a row in the board's **Your turn**, with lettered options, what each leads to, and a recommended one, so most answers are one letter: on the board, in a reply on GitHub, or `factory answer 12 "1a 2b"`.
 
 ![The board in a terminal: a row per card with its pipeline, what needs you first, and only the selected row's keys at the bottom](docs/screenshots/tui.png)
-<sub>`factory board --watch`, with sample data: one row per card, its whole pipeline as a line of steps (circle an agent, square a script, diamond you), with what needs you first. The footer shows only the keys the selected row can use; `?` shows them all, `:` finds any command by name ([terminal guide](docs/terminal.md)).</sub>
+<sub>`factory board --watch`, with sample data: one row per card, its pipeline as a line of steps, what needs you first. `?` shows the keys, `:` finds any command ([terminal guide](docs/terminal.md)).</sub>
 
-![The keys and the marks in a frame over the board, opened with ?](docs/screenshots/tui-help.png)
-
-The same board runs in the browser, with drag to reorder, the epic pages, Settings and the evidence:
+The same board in the browser adds drag to reorder, the epic pages, Settings and the evidence:
 
 ![The board in the browser: a row per card, grouped into Working, Waiting, Inbox and Done](docs/screenshots/board.png)
 
-## What you do, what the crew does
-
-- **You:** decide the idea, the UX and the architecture, answer the odd question, read the evidence, click merge, click deploy.
-- **The crew:** plans each story, builds it with tests, reviews the diff, and proves each criterion in a browser.
-- **Scripts, with no agent and no tokens:** run your checks before review (Gate A) and follow CI before merge (Gate B).
+## Everything it does, in short
 
 ![The pipeline on one line: Idea, Plan, Build, Gate A, Review, Verify, Gate B, Merge, Deploy, Watch. A failure at a gate, Review or Verify goes back to Build; what the watcher finds becomes a new issue for Plan](docs/pipeline-flow.svg)
-
-## Everything it does, in short
 
 | Stage | What happens |
 |---|---|
 | **Idea** | You bring a sentence; `factory idea "…"` turns it into a plan, one decision at a time. Forge decides go, smaller or drop. Then come the product requirements, the user journeys with a mockup of every state, the high-level architecture, and the user stories. It ends with an `epic` issue and one issue per story. |
 | **Inbox** | Your open stories and bugs, ordered by priority (`P0` first, then `P1`–`P3`) or by your drag. A story that depends on another (`Depends on: #12`) waits until that one is done. With Auto on, the crew keeps taking the next ready one, up to `maxInFlight` at once. |
-| **Plan** | The Planner writes a spec: criteria, tasks, and a QA matrix that lists the happy path and also the unhappy ones (bad input, errors, edge cases, interruptions, accessibility). It rates the impact, takes the small decisions itself, and asks you only the rest, each with a recommended answer. A high-impact plan waits for your approval. |
+| **Plan** | The Planner writes a spec: criteria, tasks, and a QA matrix that lists the happy path and also the unhappy ones (bad input, errors, edge cases, interruptions, accessibility). It rates the impact and stops only for the decisions listed above. |
 | **Build** | The Builder works in its own git worktree, one task at a time with a test for each, reviews its own diff, and opens a draft PR. |
 | **Gate A** | Is it worth a reviewer's tokens? A script, no agent, runs the fast checks you list in factory.json `gate` on each new head: for example type checks, linting with a complexity limit, formatting, unit tests, the e2e tests for what changed, and the build with its size limit. A failure sends the Builder only the failing lines; a flaky check is retried, not sent back. |
 | **Review** | Only the judgment no script can make, in parallel lenses that send back real blockers only: **blind** reads the diff alone, with no spec; **acceptance** checks it against the spec and each QA row's test; **edge cases** traces the code for paths nothing handles, including ones the QA matrix missed; **standards and structure** checks your written rules on a larger diff. One walkthrough with a diagram is posted for you. |
@@ -61,7 +53,7 @@ The same board runs in the browser, with drag to reorder, the epic pages, Settin
 | **Watch** | After a release, the watcher reads your sources at 1 h, 24 h and 72 h and files what it finds as new issues. |
 | **Learn** | Retros, change requests mid-epic (`factory impact`), and a log of deferred work. |
 
-Lanes keep small changes cheap: a docs-only change skips Review and Verify, a test or CI change skips Verify. Every stop is a `Factory · needs you` comment on the issue and a card on the board's **Your turn**, so you can answer from the board, the terminal (`factory answer 12 "1a 2b"`) or GitHub. Nothing merges or deploys without your click ([ADR 0004](docs/decisions/0004-never-merges.md)).
+Lanes keep small changes cheap: a docs-only change skips Review and Verify, a test or CI change skips Verify.
 
 ## Does it fit my stack?
 
@@ -80,10 +72,7 @@ Two places still lean on Node projects: the first run guesses `setup` and `verif
 
 ## Why the evidence report exists
 
-Every card ends with a report you can read in a minute, for two reasons:
-
-1. **To confirm the feature really works.** Each acceptance criterion and edge case has its proof next to it: a screenshot, a test, or the request and response.
-2. **To show what happens inside the app.** The flow, the wire and the code that decides each outcome, so you learn the system as it grows.
+Every card ends with a report you can read in a minute. It confirms the feature works, with the proof beside each criterion and edge case, and it shows what happens inside the app: the flow, the wire and the code that decides each outcome, so you learn the system as it grows.
 
 The score is honest: "6 pass, 1 partial, 1 for you". A partial case names the proof it lacks, and a case only you can check is listed for you, never hidden.
 
