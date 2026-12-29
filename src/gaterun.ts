@@ -9,6 +9,7 @@ import {
   failingLines,
   gateChecks,
   keptFrom,
+  machineTrouble,
   shareOf,
   straysOf,
   type Gate,
@@ -130,6 +131,8 @@ async function runOne(c: Card, gate: Gate, files: string[], only?: string[]): Pr
   for (const f of failed) {
     f.k.excerpt = failingLines(f.out, share);
     f.k.lines = f.out.split('\n').length;
+    const machine = machineTrouble(f.out);
+    if (machine) f.k.machine = machine;
   }
   run.end = Date.now();
   run.logLines = countLines(log);

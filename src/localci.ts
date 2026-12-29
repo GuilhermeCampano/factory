@@ -49,3 +49,51 @@ export function expand(run: string, vars: { sha: string; branch: string; pr: num
 export function unreported(required: string[] | undefined, reported: Record<string, string>): string[] {
   return (required ?? []).filter((r) => !['success', 'failure', 'error'].includes(reported[r] ?? ''));
 }
+
+/**
+ * The Gate A checks Gate B need not run again on this head: those that ran and passed (or passed on a rerun) on Gate
+ * A's last passing head, when that head is an ancestor of this one, no merge came in between (the base merged in is
+ * new code), and none of the files changed since is in the check's paths. A check with no paths holds only when
+ * nothing changed at all. A check kept from an earlier head, or no longer in factory.json as it ran, never counts.
+ * The command reads the list from FACTORY_GATE_PASSED, one command per line, exactly as factory.json writes it.
+ */
+export function provenByGate(o: {
+  gate: { sha: string; state: string; checks: { run: string; result: string; kept?: boolean }[] } | undefined;
+  checks: { run: string; paths: string[] }[];
+  /** Whether Gate A's head is an ancestor of this one. */
+  ancestor: boolean;
+  /** Whether a merge commit lies between the two heads. */
+  merged: boolean;
+  /** The files changed between the two heads; null when git could not say. */
+  changed: string[] | null;
+  matches: (file: string, glob: string) => boolean;
+}): string[] {
+  const g = o.gate;
+  if (!g || g.state !== 'pass' || !o.ancestor || o.merged || o.changed == null) return [];
+  const changed = o.changed;
+  return g.checks
+    .filter((k) => (k.result === 'pass' || k.result === 'flaky') && !k.kept)
+    .flatMap((k) => {
+      const now = o.checks.find((x) => x.run === k.run);
+      if (!now) return [];
+      const touched = now.paths.length
+        ? changed.some((f) => now.paths.some((p) => o.matches(f, p)))
+        : changed.length > 0;
+      return touched ? [] : [k.run];
+    });
+}
+
+/**
+ * The required checks that failed on a head, as its commit statuses say: what a rerun runs again (FACTORY_CI_ONLY),
+ * while the passing ones keep their statuses. Empty when none failed or none is required.
+ */
+export function failedContexts(checks: GhCheck[], required: string[] | undefined): string[] {
+  // The newest status of each context is how it stands: a rerun's statuses replace the first run's.
+  const newest = new Map<string, { at: number; state: string }>();
+  for (const k of checks.filter(isStatus)) {
+    const at = Date.parse(k.createdAt ?? '') || 0;
+    const seen = newest.get(k.context ?? '');
+    if (!seen || at >= seen.at) newest.set(k.context ?? '', { at, state: (k.state ?? '').toUpperCase() });
+  }
+  return (required ?? []).filter((r) => ['FAILURE', 'ERROR'].includes(newest.get(r)?.state ?? ''));
+}

@@ -104,7 +104,7 @@ Every finding names the lens that raised it in `lens`, as the lens list names it
 
 A gap in the tests alone, where the code does what the spec says but a test wouldn't catch it breaking, is a **nit**, never a blocker. The Verifier judges whether each QA row's test really proves it. A gap blocks only when the code is wrong too.
 
-One exception: a QA matrix row whose check is `unit` or `component` and that no test names by its id is a **blocker** ("no test for E2"). The build owes that test, and the Verifier fails the row without it, so finding it now saves a verify round. Whether an existing test is strong enough stays the Verifier's call.
+A QA matrix row whose check is `unit` or `component` and that no test names by its id is a **nit** too ("no test names E2"), when the behaviour is right. The factory already checks, before Review, that the branch's tests name each such row, and sends the Builder back when one is missing, so a blocker for the name alone only costs a round. It blocks only when the row's behaviour is missing or wrong in the code. Whether an existing test is strong enough stays the Verifier's call.
 
 ## 5. Post
 

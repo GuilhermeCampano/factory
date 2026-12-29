@@ -5,7 +5,7 @@ import { STAGES, afterStage, drive, driving, inMainCheckout, refreshChecks } fro
 import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from './cifix.js';
 import { needsRun } from './localci.js';
 import { queueLocalCi } from './localcirun.js';
-import { handleRed } from './cired.js';
+import { answerGateB, handleRed } from './cired.js';
 import { handoffPush } from './notify.js';
 import { push } from './push.js';
 import { answerStop } from './stops.js';
@@ -230,6 +230,8 @@ export async function tick(): Promise<void> {
           void push(handoffPush(c, c.pr ?? 0, `https://github.com/${cfg.repo}/pull/${String(c.pr)}`, c.fixRounds));
         // Handed over but red or conflicting: retried, merged or sent back to the Builder, once per head (src/cired.ts).
         // Only while Auto is on, as for any other agent work the owner didn't start.
+        // The owner answered a Gate B machine stop (a full disk, Docker down): the failed checks run again.
+        if (local && pr.state === 'OPEN' && !c.waiting) answerGateB(c, pr);
         const problems = ciProblems(pr, cfg.requiredChecks, cfg.base, local);
         if (
           auto &&

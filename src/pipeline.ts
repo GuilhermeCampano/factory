@@ -1105,7 +1105,9 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       // only the failed checks again; other words go to the Builder as a fix, with one more gate round after it.
       const a = c.answer;
       await followBranch(c);
-      c.gateRounds = gate?.maxRounds ?? 0;
+      // After a machine stop (a full disk) the Builder never had its rounds, so it keeps them; after a code stop, one more.
+      const machine = (c.gate?.checks ?? []).some((k) => k.result === 'fail' && k.machine);
+      if (!machine) c.gateRounds = gate?.maxRounds ?? 0;
       if (/^\s*rerun\b/i.test(a)) only = (c.gate?.checks ?? []).filter((k) => k.result === 'fail').map((k) => k.run);
       else if (!/^\s*(fixed|retry)\b/i.test(a)) return ownerFix(c);
       c.answer = null;
@@ -1162,6 +1164,20 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     ]
       .filter(Boolean)
       .join(' and ');
+    // A full disk or a stopped Docker is the machine's, not the code's: the owner fixes it, the Builder gets no round.
+    const machine = failing.find((k) => k.machine)?.machine;
+    if (machine) {
+      record('factory', `Gate A could not judge ${run.sha.slice(0, 7)}: ${machine}. Not a fix round.`, {
+        card: c.number,
+        kind: 'error',
+      });
+      return stop(c, `Gate A could not run: ${machine}`, [
+        {
+          text: `Gate A failed on ${run.sha.slice(0, 7)} because ${machine}, not because of the code (the log is \`${gateLogFor(c.number, run.sha)}\`). Fix it on this machine, then reply "rerun" to run only the failed checks again.`,
+          options: [],
+        },
+      ]);
+    }
     c.gateRounds = (c.gateRounds ?? 0) + 1;
     const items = gateItems(run, gateLogFor(c.number, run.sha));
     if (c.gateRounds > gate.maxRounds)
