@@ -6,6 +6,27 @@
 
 You write the idea, the UX and the architecture, and click merge and deploy. The crew plans, builds, reviews and verifies each GitHub issue as a pull request, so you read proof instead of re-testing the change yourself. It runs on Claude Code and drives [Saolora](https://github.com/GuilhermeCampano/saolora).
 
+## Where your time goes
+
+Most of your time goes in before any code: the epic, the UX and the high-level architecture. That is where the decisions that shape the product are made, so the factory has you take them there, one question at a time, with a mockup of every state. After that it runs on its own: each story is planned, built, checked, reviewed and verified without you, and the card stops only when a decision is yours. While one card waits, the others keep moving.
+
+**A decision is yours when it changes what the product does, accepts a risk, or can't be undone.** In practice a card stops for you on:
+
+| Stop | Why it's yours |
+|---|---|
+| **A high-impact plan** | It touches an area you list in `highImpact` (by default data writes, sync, auth, permissions, quotas or limits, money, infra, public API contracts), so you approve the plan before any code. |
+| **A risk** | The only way forward accepts a security, privacy, data-loss, cost or irreversible risk. |
+| **A change of scope** | The story needs more than its issue asks: another layer, a new route, a migration. |
+| **A contradiction** | The issue and your docs disagree, and nothing says which one wins. |
+| **A missing design decision** | The epic's UX or architecture should have settled it. The card goes back to that step of the epic instead of guessing. |
+| **An open behaviour on a change users see** | On a low-impact change the Planner takes its own recommended answer and posts it as a decision taken. Above that, you choose. |
+| **A split** | The story is too big, and the Planner proposes cutting it into several issues. |
+| **Stuck** | Fixes still fail after `maxFixRounds` (review, verify) or `gate.maxRounds` (Gate A), the spec came back more than twice, a feature's journey fails across its stories, or the dev stack, CI or a hand-off workflow won't run. |
+| **A budget cap** | Only if you set one: a card or the day reached it. |
+| **Merge and deploy** | Always. The factory never merges or deploys by itself. |
+
+Everything else the crew settles and logs: names, helpers, file layout, a failing test, a reviewer's blocker, a red CI. Each stop comes with lettered options, what each one leads to, and a recommended answer, so most answers are one letter (`factory answer 12 "1a 2b"`, the board, or a reply on the issue).
+
 ![The board in a terminal: a row per card with its pipeline, what needs you first, and only the selected row's keys at the bottom](docs/screenshots/tui.png)
 <sub>`factory board --watch`, with sample data: one row per card, its whole pipeline as a line of steps (circle an agent, square a script, diamond you), with what needs you first. The footer shows only the keys the selected row can use; `?` shows them all, `:` finds any command by name ([terminal guide](docs/terminal.md)).</sub>
 
