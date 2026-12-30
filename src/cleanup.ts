@@ -9,7 +9,7 @@ import { DATA, cfg, sh } from './config.js';
 import { straysOf } from './gate.js';
 import { gh } from './github.js';
 import { inMainCheckout } from './pipeline.js';
-import { save } from './state.js';
+import { emit, save } from './state.js';
 import { errText, type Card } from './types.js';
 
 /** Why a card's leftovers may go: the card is finished in one of these ways. */
@@ -123,13 +123,17 @@ export async function tidy(c: Card, why: Finished): Promise<void> {
       if (goes === 'delete') await sh('git', ['branch', '-D', c.branch]);
       if (goes !== 'gone') branch = goes === 'delete' ? ` and branch ${c.branch}` : '';
       if (goes === 'keep' && why !== 'closed')
-        record('factory', `Kept branch ${c.branch}: it has commits that are not in ${cfg.base}.`, { card: c.number });
+        emit(c.number, {
+          kind: 'progress',
+          text: `kept branch ${c.branch}: it has commits that are not in ${cfg.base}`,
+        });
     } catch (e) {
       tell(c, `Couldn't delete branch ${c.branch}: ${errText(e)}. It is tried again at the next read.`, 'error');
       return;
     }
     c.leftovers = { cleared: true };
-    record('factory', `Removed its worktree${branch} (${why}).`, { card: c.number });
+    // On the card's own log: the Activity log is for what the crew and the owner did, and what needs the owner.
+    emit(c.number, { kind: 'progress', text: `removed its worktree${branch} (${why})` });
   });
   save();
 }

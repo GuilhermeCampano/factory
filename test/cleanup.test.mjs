@@ -57,7 +57,7 @@ test('a closed card’s clean worktree and its empty branch go at the next read'
   await f.eventually(() => !!saved(f).leftovers?.cleared);
   assert.ok(!branches(f).includes(c.branch), 'its branch held nothing beyond main');
   assert.ok(!git(f.proj, 'worktree', 'list').includes(c.worktree), 'git forgot it too');
-  assert.match(await activity(f), /Removed its worktree and branch .* \(closed\)/);
+  assert.ok(!/Removed its worktree/.test(await activity(f)), 'a removal is on the card’s log, not the Activity log');
 });
 
 test('a closed card with uncommitted or unpushed work keeps its worktree, says why once, and goes once it is safe', async (t) => {
@@ -104,7 +104,6 @@ test('a merged card’s worktree and branch go after a squash merge, even once t
   await f.eventually(() => !fs.existsSync(c.worktree));
   await f.eventually(() => !branches(f).includes(c.branch));
   assert.equal(saved(f).mergedHead, head);
-  assert.match(await activity(f), /Removed its worktree and branch .* \(merged\)/);
 });
 
 test('Local CI folders a crash left are removed when the board starts', async (t) => {
