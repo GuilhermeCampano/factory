@@ -185,6 +185,7 @@ export async function issueClosed(c: Card, open: Set<number>, merged: boolean): 
   if (open.has(c.number)) {
     if (c.closedAt) {
       c.closedAt = undefined;
+      c.leftovers = undefined; // its worktree is made again when it runs (ensureWorktree)
       record('factory', 'Its issue was reopened. The card stays paused: press Run to carry on.', { card: c.number });
       save();
     }

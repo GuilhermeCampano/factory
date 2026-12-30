@@ -1,7 +1,7 @@
 // The loop: the Inbox order, and the tick that reads GitHub, releases answered stops and starts cards.
 import { record } from './activity.js';
 import { errText, type Item, type Waiting } from './types.js';
-import { STAGES, afterStage, drive, driving, inMainCheckout, refreshChecks } from './pipeline.js';
+import { STAGES, afterStage, drive, driving, refreshChecks } from './pipeline.js';
 import { ciKey, ciProblems, ciState, latestChecks, mergeReady } from './cifix.js';
 import { needsRun } from './localci.js';
 import { queueLocalCi } from './localcirun.js';
@@ -13,12 +13,13 @@ import { move } from './transitions.js';
 import { auto, broadcast, card, emit, overBudget, save, state } from './state.js';
 import { agents, busy } from './crew.js';
 import { agentFree, roomForCard } from './concurrency.js';
-import { cfg, sh } from './config.js';
+import { cfg } from './config.js';
 import { epics, features, isEpic, isFeature, isOwner, issues, refreshIssues } from './github.js';
 import { allMerged } from './journey.js';
 import { triage, triaging } from './triage.js';
 import { changeStop, pendingChange } from './change.js';
 import { pickGroup, untriaged } from './rating.js';
+import { tidy, tidyAll } from './cleanup.js';
 import { closeDoneEpics, closeSplitParents, issueClosed, prClosed } from './sync.js';
 import { RateLimited, holdUntil, nextAllowed, readSnapshot, type GhComment, type Snapshot } from './snapshot.js';
 
@@ -252,7 +253,8 @@ export async function tick(): Promise<void> {
           move(c, 'done');
           record('you', `Merged PR #${String(c.pr)}.`, { card: c.number, kind: 'decision' });
           c.doneAt = Date.now();
-          await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => ''));
+          if (pr.head) c.mergedHead = pr.head;
+          await tidy(c, 'merged');
           emit(c.number, { kind: 'stop', text: `merged · PR #${String(c.pr)}` });
         }
         save();
@@ -264,6 +266,8 @@ export async function tick(): Promise<void> {
       for (const c of Object.values(state.cards))
         await issueClosed(c, open, snap.prs.get(c.pr ?? 0)?.state === 'MERGED');
     if (!snap.truncated) await closeSplitParents(Object.values(state.cards), open);
+    // Finished cards whose worktree or branch is still here (closed, or a removal that failed): src/cleanup.ts.
+    if (!snap.truncated) await tidyAll(Object.values(state.cards), (n) => driving.has(n));
     journeysDue(open);
     await closeDoneEpics(epics, features);
     broadcast({ type: 'board' });

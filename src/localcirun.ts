@@ -11,6 +11,7 @@ import { matches } from './checks.js';
 import { expand, provenByGate, unreported } from './localci.js';
 import { failingLines, gateOf, machineTrouble } from './gate.js';
 import { inMainCheckout } from './pipeline.js';
+import { removeWorktree } from './cleanup.js';
 import { emit, save, state } from './state.js';
 import { errText } from './types.js';
 
@@ -169,7 +170,10 @@ async function runOne(o: { card: number; pr: number; sha: string; branch: string
     run.code = null;
   } finally {
     run.end = Date.now();
-    await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', dir]).catch(() => ''));
+    // A folder left here (a failed removal, a crash) is removed when the board next starts (clearCiLeftovers).
+    await inMainCheckout(() => removeWorktree(dir)).catch((e: unknown) => {
+      record('factory', `Couldn't remove the Local CI folder ${dir}: ${errText(e)}.`, { kind: 'error' });
+    });
   }
   const missed = await markUnreported(o.sha, run.code ?? null);
   const how = run.code === 0 ? 'finished' : `ended (${run.code == null ? 'stopped' : `exit ${String(run.code)}`})`;
