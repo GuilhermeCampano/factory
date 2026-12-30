@@ -10,10 +10,12 @@ Releases follow [Semantic Versioning](https://semver.org): from 1.0, a change th
 - Gate B (`localCi`) is told which Gate A checks passed on the same code, in `FACTORY_GATE_PASSED` (one command per line) and `FACTORY_GATE_SHA`, so the project's command can skip them. Any change in a check's paths, or the base merged in since, leaves it out.
 - A failed Gate B head runs once more with only its failed required checks, named in `FACTORY_CI_ONLY`; the passing ones keep their statuses. Before, the whole command ran again.
 - A Gate A or Gate B failure caused by the machine (a full disk, Docker not running, out of memory, no network) stops for the owner, and "rerun" runs the failed checks again. Before, it went to the Builder as a code failure and cost a fix round.
+- A card whose issue is closed before it merges has its worktree removed at the next read, and a merged or split card's local branch is deleted with its worktree (its head is the merged PR's head, or it holds nothing beyond the base). Local CI folders under `.factory/ci/` that a crash or reboot left are removed when the board starts (#289).
 - `bugsAhead` in `factory.json` (`"P1"`): bugs at that priority or higher go ahead of stories in the Inbox and the other bugs after them, so Auto works through stories unless a bug is urgent. Unset, the Inbox is P0 to P3 whatever the type, as before. The owner's drag still wins.
 
 ### Changed
 
+- A worktree with uncommitted files or unpushed commits is never removed: the card keeps it and the Activity log says why. A removal that fails is said and tried again at the next read; before, it was tried once and the error dropped, and a merged card's worktree was removed with `--force` whatever it held.
 - The log of a failed Gate B run is kept when the head runs again (`ci-<sha>.1.log`, …); before, the rerun overwrote it.
 - Review reports a `unit` or `component` QA row that no test names by its id as a nit when the behaviour is right: the factory already sends the Builder back for it before Review.
 - The Planner's triage rates priority on one written scale for bugs and features (what the issue does to the people who use the product), and follows the project's own priorities page where it has one.

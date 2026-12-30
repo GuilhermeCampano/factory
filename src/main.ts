@@ -1,6 +1,7 @@
 // Starts the factory on the repo config.ts set up: labels, the first read of the issues, the loop and the board.
 import { ensureLabels } from './github.js';
 import { onTick, read, tick } from './loop.js';
+import { clearCiLeftovers } from './cleanup.js';
 import { awaitingMerge, mergePollMs } from './cifix.js';
 import { mirrorBoard, mirrorCards } from './projects.js';
 import { boardView } from './views.js';
@@ -12,6 +13,8 @@ import { startWatcher } from './watcher.js';
 
 export async function start() {
   await ensureLabels();
+  // Local CI folders a crash or a reboot left (src/cleanup.ts): no run is in progress yet.
+  await clearCiLeftovers();
   // OPS-06: the GitHub Project follows the board after each read.
   onTick(() => void mirrorBoard(mirrorCards(boardView().cards)));
   await read();

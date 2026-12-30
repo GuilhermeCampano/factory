@@ -338,6 +338,10 @@ export interface Card {
   /** The cards in flight it waits for before Build, because they change the same files. */
   heldBy?: number[];
   doneAt?: number;
+  /** The merged PR's head, so its local branch can be deleted after a squash merge (src/cleanup.ts). */
+  mergedHead?: string;
+  /** A finished card's worktree and branch: removed (`cleared`), or the last thing said about keeping them. */
+  leftovers?: { cleared?: boolean; note?: string };
 }
 export interface State {
   /** The file's schema version; see MIGRATIONS in state.ts. */

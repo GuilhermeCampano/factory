@@ -3,9 +3,9 @@
 // labelled `factory:split`, and the slices reach the Inbox as cards of their own. Safe to repeat after a restart:
 // each slice's issue number is saved as soon as it exists.
 import { record } from './activity.js';
-import { cfg, sh } from './config.js';
+import { cfg } from './config.js';
 import { addSubIssue, commentOnce, epics, gh, issues, repo } from './github.js';
-import { inMainCheckout } from './pipeline.js';
+import { tidy } from './cleanup.js';
 import { tick } from './loop.js';
 import { needsFirst, sliceCodes, sliceIssue } from './slicing.js';
 import { TYPE } from './rating.js';
@@ -58,10 +58,10 @@ export async function splitCard(c: Card): Promise<void> {
     `Factory · split into ${String(made.length)} stories, as you approved:\n\n${list.join('\n')}\n\nThis issue stays open as their parent; the factory closes it once every slice is closed.`,
   );
   await gh('issue', 'edit', String(c.number), ...repo, '--add-label', SPLIT_LABEL).catch(() => '');
-  await inMainCheckout(() => sh('git', ['worktree', 'remove', '--force', c.worktree]).catch(() => ''));
   move(c, 'split');
   c.doneAt = Date.now();
   save();
+  await tidy(c, 'split');
   void tick(); // read GitHub again now: the slices reach the Inbox without waiting for the next tick
   record('factory', `Split it into ${made.map((n) => `#${String(n)}`).join(', ')}; the card is parked.`, {
     card: c.number,
