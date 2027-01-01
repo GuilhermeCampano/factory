@@ -140,7 +140,7 @@ Write `- AWS guidance consulted: n/a` when the card changes none of those paths.
 
 ## 5. Size
 
-If the change is over about 400 changed lines, or it crosses layers (data, API, UI), propose slices instead of a spec: answer `status: split` with the `slices`, one layer each where you can, each with its value line, its acceptance criteria and the slices it needs first. Do not create issues: once the owner approves, the factory makes one sub-issue per slice (with the epic's next codes and `Depends on` lines) and parks this story.
+If the change is over the size limit the factory gives in your prompt (about 400 changed lines outside tests by default; an epic's page can raise it with `sliceLines`), or it crosses layers (data, API, UI), propose slices instead of a spec: answer `status: split` with the `slices`, one layer each where you can, each with its value line, its acceptance criteria and the slices it needs first. Do not create issues: once the owner approves, the factory makes one sub-issue per slice (with the epic's next codes and `Depends on` lines) and parks this story.
 
 ## 6. Commit
 

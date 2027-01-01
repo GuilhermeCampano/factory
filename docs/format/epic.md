@@ -18,6 +18,8 @@ steps wrote. The board shows it as the epic's page.
 | `status` | yes | `forging`, `prd`, `ux`, `mockups`, `architecture`, `stories`, `ready`, `building`, `done`, `dropped` | the step it is on; never a PR's or a merge's state, which goes stale. The hand-off leaves it `ready`; while stories are built the epic issue and the Project show the progress (the factory closes the issue once every story is merged and every feature's journey passed); the retro step sets `done`. `building` is accepted but nothing writes it |
 | `impact` | yes | `high`, `medium`, `low` | the highest impact of its stories |
 | `issue` | once created | `#<n>` | the parent issue, labelled `epic` |
+| `sliceLines` | no | a whole number | about how many changed lines outside tests one of its stories' PRs may hold before the Planner slices it; wins over factory.json's `sliceLines` (default 400). For an epic that ships in a few large PRs, such as a reskin behind a switch |
+| `maxTasks` | no | a whole number | the most tasks one of its stories' specs may have; wins over factory.json's `maxTasks` (default 12) |
 | `created` | yes | `YYYY-MM-DD` | |
 | `updated` | yes | `YYYY-MM-DD` | |
 

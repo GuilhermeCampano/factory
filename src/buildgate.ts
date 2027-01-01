@@ -7,11 +7,43 @@ export const DEFAULT_MAX_TASKS = 12;
 /** How often the Builder may send one card's spec back before the card stops for the owner instead. */
 export const MAX_RESPECS = 2;
 
-/** Why a spec is too big to build whole, or null. */
-export function sizeProblem(tasks: number, max: number | null | undefined): string | null {
-  const limit = max ?? DEFAULT_MAX_TASKS;
+/** About how many changed lines one pull request may hold before it is sliced, when nothing else says. */
+export const DEFAULT_SLICE_LINES = 400;
+
+/** A story's size limits and where they come from: its epic's page wins over factory.json, then the defaults. */
+export interface SizeLimits {
+  lines: number;
+  tasks: number;
+  /** The epic code whose page set a limit, or null when both come from factory.json or the defaults. */
+  epic: string | null;
+}
+const whole = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined);
+/** The limits for one story, from factory.json (`sliceLines`, `maxTasks`) and its epic's frontmatter (same names). */
+export function sizeLimits(
+  cfg: { sliceLines?: number; maxTasks?: number },
+  epic?: Record<string, unknown> | null,
+): SizeLimits {
+  const lines = whole(epic?.sliceLines);
+  const tasks = whole(epic?.maxTasks);
+  return {
+    lines: lines ?? whole(cfg.sliceLines) ?? DEFAULT_SLICE_LINES,
+    tasks: tasks ?? whole(cfg.maxTasks) ?? DEFAULT_MAX_TASKS,
+    epic: (lines ?? tasks) !== undefined && typeof epic?.code === 'string' ? epic.code : null,
+  };
+}
+/** The line the Planner and the Builder get: how big one pull request may be. */
+export function sizePrompt(l: SizeLimits): string {
+  const from = l.epic ? `epic ${l.epic}'s page` : 'factory.json';
+  return `\n\nSize limit (${from}): about ${String(l.lines)} changed lines outside tests, and at most ${String(l.tasks)} tasks, per pull request.`;
+}
+
+/** Why a spec is too big to build whole, or null. `max` is a task limit or the story's size limits. */
+export function sizeProblem(tasks: number, max: number | SizeLimits | null | undefined): string | null {
+  const l = typeof max === 'number' || max == null ? null : max;
+  const limit = l ? l.tasks : typeof max === 'number' ? max : DEFAULT_MAX_TASKS;
+  const from = l?.epic ? `epic ${l.epic}'s \`maxTasks\`` : 'factory.json `maxTasks`';
   return tasks > limit
-    ? `The spec has ${String(tasks)} tasks, over the limit of ${String(limit)} (factory.json \`maxTasks\`): slice it into stories that each build alone.`
+    ? `The spec has ${String(tasks)} tasks, over the limit of ${String(limit)} (${from}): slice it into stories that each build alone.`
     : null;
 }
 

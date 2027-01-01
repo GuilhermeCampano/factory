@@ -474,7 +474,12 @@
     "maxTasks": {
       "type": "integer",
       "minimum": 1,
-      "description": "the most tasks a spec may have before the Builder sends it back for slicing; default 12"
+      "description": "the most tasks a spec may have before the Builder sends it back for slicing; default 12. An epic's page can set its own `maxTasks` for its stories"
+    },
+    "sliceLines": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "about how many changed lines outside tests one pull request may hold before the Planner slices the story; default 400. An epic's page can set its own `sliceLines` for its stories"
     },
     "maxInFlight": {
       "type": ["integer", "null"],

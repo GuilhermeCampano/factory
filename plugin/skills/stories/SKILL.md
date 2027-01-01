@@ -10,7 +10,8 @@ The epic becomes stories the factory can build one pull request at a time.
 ## Steps
 
 1. **Split.** Make each story one layer where you can (`ui`, `api`, `data`, `infra` or `docs`), small enough for one
-   pull request of about 400 changed lines or fewer. Every requirement the epic added (`FR-<n> … (<CODE>)` in the PRD)
+   pull request of about 400 changed lines or fewer (or the epic page's `sliceLines`, when the owner set one, then
+   factory.json's `sliceLines`). Every requirement the epic added (`FR-<n> … (<CODE>)` in the PRD)
    is served by at least one story; every story serves at least one requirement.
 2. **Each story** has a code `<CODE>-<NN>` (from `01`, in order), a title, one or two lines on its value, acceptance
    criteria as `Given …, when …, then …` (each one a requirement could be checked against), its layer, the

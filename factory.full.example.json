@@ -59,6 +59,7 @@
   "permissionMode": "auto",
   "maxFixRounds": 2,
   "maxTasks": 12,
+  "sliceLines": 400,
   "highImpact": "data writes, auth, quotas or limits, money, infra, the wire contract (api/openapi.json)",
   "requiredChecks": ["check", "e2e", "api"],
   "branch": "{type}/{code}-{slug}",

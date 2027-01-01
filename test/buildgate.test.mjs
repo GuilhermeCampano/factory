@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { rulesSection, sizeProblem, unaddressed, withRules } from '../dist/buildgate.js';
+import { rulesSection, sizeLimits, sizeProblem, sizePrompt, unaddressed, withRules } from '../dist/buildgate.js';
 import { factory } from './fakes/factory.mjs';
 
 const plan = (extra = {}) => ({ status: 'ready', summary: 'Sort by title.', impact: 'low', ...extra });
@@ -17,6 +17,35 @@ const pass = {
   cases: [{ id: 'H1', kind: 'happy', text: 'sorted', result: 'pass' }],
 };
 const RULES = ['Check screens at 390x844 and 1280x800.', 'Learner-facing strings are catalog keys.'];
+
+test("an epic's page raises the size limits over factory.json's, and the prompts say where they come from", () => {
+  assert.deepEqual(sizeLimits({}, null), { lines: 400, tasks: 12, epic: null }, 'the defaults');
+  assert.deepEqual(sizeLimits({ sliceLines: 600, maxTasks: 15 }, { code: 'PAY' }), {
+    lines: 600,
+    tasks: 15,
+    epic: null,
+  });
+  const paper = sizeLimits({ sliceLines: 600 }, { code: 'PAPER', sliceLines: 4000, maxTasks: 30 });
+  assert.deepEqual(paper, { lines: 4000, tasks: 30, epic: 'PAPER' });
+  assert.deepEqual(
+    sizeLimits({ maxTasks: 15 }, { code: 'PAPER', sliceLines: 4000 }),
+    { lines: 4000, tasks: 15, epic: 'PAPER' },
+    'each limit falls back on its own',
+  );
+  assert.deepEqual(sizeLimits({}, { code: 'X', sliceLines: 0, maxTasks: 'lots' }), {
+    lines: 400,
+    tasks: 12,
+    epic: null,
+  });
+  assert.match(
+    sizePrompt(paper),
+    /Size limit \(epic PAPER's page\): about 4000 changed lines outside tests, and at most 30 tasks/,
+  );
+  assert.match(sizePrompt(sizeLimits({}, null)), /\(factory\.json\): about 400 changed lines/);
+  assert.equal(sizeProblem(30, paper), null);
+  assert.match(sizeProblem(31, paper), /over the limit of 30 \(epic PAPER's `maxTasks`\)/);
+  assert.match(sizeProblem(13, sizeLimits({}, null)), /over the limit of 12 \(factory\.json `maxTasks`\)/);
+});
 
 test('the size limit, the rules the Builder did not account for, and the PR section', () => {
   assert.equal(sizeProblem(12, undefined), null, 'the default limit is 12 tasks');
