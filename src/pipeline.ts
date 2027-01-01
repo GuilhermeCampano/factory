@@ -50,7 +50,7 @@ import { copyDesign, DESIGN_DIR, pullDesign } from './media.js';
 import { codesFor } from './slices.js';
 import { parseSpec } from './spec.js';
 import { designBlock, designDefects, mockupFlag } from './designrefs.js';
-import { backToPlanning } from './design.js';
+import { backToPlanning, epicOf } from './design.js';
 import { sliceCodes, splitQuestion } from './slicing.js';
 import { decidable } from './policy.js';
 import { record, type Who } from './activity.js';
@@ -74,7 +74,9 @@ import {
   respecNote,
   rulesPrompt,
   rulesSection,
+  sizeLimits,
   sizeProblem,
+  sizePrompt,
   unaddressed,
   untestedAsk,
   untestedRows,
@@ -114,6 +116,14 @@ const plural = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 
 export const ctx = (c: Card) =>
   `Repo ${cfg.repo}. Issue #${c.number}. Change \`${c.change}\`. Spec \`${specPath(c)}\`. Base branch ${cfg.base}.`;
 export { specPath };
+/** A story's size limits: its epic page's `sliceLines` and `maxTasks` (read in the card's worktree, else the main checkout) over factory.json's. */
+export function limitsFor(c: Card) {
+  const slug = epicOf(c.number)?.slug;
+  const page = slug
+    ? [c.worktree, ROOT].map((d) => path.join(d, 'docs/epics', `${slug}.md`)).find((f) => fs.existsSync(f))
+    : undefined;
+  return sizeLimits(cfg, page ? readFrontmatter(fs.readFileSync(page, 'utf8')).data : null);
+}
 
 export let gitChain: Promise<unknown> = Promise.resolve(); // worktree changes in the main checkout, one at a time
 export function inMainCheckout<T>(fn: () => Promise<T>): Promise<T> {
@@ -948,7 +958,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
       ? `${ctx(c)} Job: respec. The Builder sent the spec back without building it:\n\n${c.respec}`
       : c.answer
         ? `${ctx(c)} Job: replan. The owner answered:\n\n${c.answer}`
-        : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.${sourcesFor(c)}${awsPlanPrompt(cfg.awsGuidance)}`;
+        : `${ctx(c)} Job: plan. High-impact areas: ${cfg.highImpact}.${sourcesFor(c)}${awsPlanPrompt(cfg.awsGuidance)}${sizePrompt(limitsFor(c))}`;
     let r = await runAgent(c, 'planner', prompt, {
       resume: c.answer || c.respec ? c.sessions.planner : undefined,
     });
@@ -1040,7 +1050,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     if (!c.answer && !c.rebuild) {
       const file = path.join(c.worktree, specPath(c));
       const tasks = fs.existsSync(file) ? parseSpec(fs.readFileSync(file, 'utf8')).tasks.length : 0;
-      const tooBig = sizeProblem(tasks, cfg.maxTasks);
+      const tooBig = sizeProblem(tasks, limitsFor(c));
       if (tooBig) return sendBack(c, tooBig);
     }
     // A card sharing files with one already building waits for it to merge (factory.json `holdSharedFiles`).
@@ -1048,7 +1058,7 @@ export const STAGES: Partial<Record<Stage, (c: Card) => Promise<void>>> = {
     c.buildStarted = true;
     // Scoped setup the plan calls for (the code map names the paths), before the Builder needs it.
     await scopedSetup(c, codeMapPaths(c));
-    const verify = `${describe(checksOf(cfg.verify))}${builderNote(gateOf(cfg.gate))}${rulesPrompt(cfg.persistentFacts ?? [])}`;
+    const verify = `${describe(checksOf(cfg.verify))}${builderNote(gateOf(cfg.gate))}${rulesPrompt(cfg.persistentFacts ?? [])}${sizePrompt(limitsFor(c))}`;
     const r = c.answer
       ? await runAgent(c, 'builder', `${ctx(c)} Job: answer. The owner answered:\n\n${c.answer}`, {
           resume: c.sessions.builder,

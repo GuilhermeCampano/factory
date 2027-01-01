@@ -113,6 +113,7 @@ targets and a release watcher.
   "permissionMode": "auto",
   "maxFixRounds": 2,
   "maxTasks": 12,
+  "sliceLines": 400,
   "highImpact": "data writes, auth, quotas or limits, money, infra, the wire contract (api/openapi.json)",
   "requiredChecks": ["check", "e2e", "api"],
   "branch": "{type}/{code}-{slug}",
@@ -391,7 +392,8 @@ And this machine's [`factory.local.example.json`](../factory.local.example.json)
 | `awsGuidance` | object | `factory.json` | check changes to your API, data and infrastructure against AWS guidance: the Planner and Reviewer read AWS documentation and skills (read-only, no account), and the Reviewer runs the aws-guidance lens when a diff touches these paths |
 | `awsGuidance.paths` | list of string | `factory.json` | globs of the files that count, such as apps/api/** and infra/**; empty or unset turns the feature off |
 | `persistentFacts` | list of string | `factory.json` | standing rules every build follows and its PR reports on, such as a visual check at set widths or a localisation rule |
-| `maxTasks` | integer | `factory.json` | the most tasks a spec may have before the Builder sends it back for slicing; default 12 |
+| `maxTasks` | integer | `factory.json` | the most tasks a spec may have before the Builder sends it back for slicing; default 12. An epic's page can set its own `maxTasks` for its stories |
+| `sliceLines` | integer | `factory.json` | about how many changed lines outside tests one pull request may hold before the Planner slices the story; default 400. An epic's page can set its own `sliceLines` for its stories |
 | `maxInFlight` | integer or null | `factory.local.json` | the most cards in flight (plan to merge, waiting ones included) before Auto takes another from the Inbox; null for no cap ([more](guide.md#factoryjson)) |
 | `highImpact` | string | `factory.json` | plans that touch these areas wait for the owner's approval |
 | `port` | integer | `factory.json` | where the board runs |

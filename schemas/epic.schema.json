@@ -25,6 +25,16 @@
     "issue": {
       "$ref": "common.schema.json#/$defs/issueRef"
     },
+    "sliceLines": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "about how many changed lines outside tests one of its stories' pull requests may hold; over factory.json's `sliceLines` (default 400)"
+    },
+    "maxTasks": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the most tasks one of its stories' specs may have; over factory.json's `maxTasks` (default 12)"
+    },
     "created": {
       "$ref": "common.schema.json#/$defs/date"
     },

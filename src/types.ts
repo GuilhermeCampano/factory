@@ -109,6 +109,8 @@ export interface Config {
   persistentFacts?: string[];
   /** The most tasks a spec may have before the Builder sends it back for slicing (default 12). */
   maxTasks?: number;
+  /** About how many changed lines outside tests one PR may hold before the Planner slices it (default 400). An epic's page can raise it. */
+  sliceLines?: number;
   /** The most cards in flight (plan to merge, waiting ones too) before Auto takes another from the Inbox. Null: no cap. */
   maxInFlight?: number | null;
   /** What the Planner reads as the repo's truth, highest precedence first (src/context.ts). Unset: the defaults. */
